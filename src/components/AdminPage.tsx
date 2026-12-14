@@ -8,6 +8,7 @@ interface AdminPageProps {
   customDecks: VocabDeck[];
   onSaveCustomDeck: (deck: VocabDeck, isEdit: boolean) => void;
   onDeleteCustomDeck: (deckId: string) => void;
+  onHideBuiltInDeck: (deckId: string) => void;
   onOpenDeckLink: (deck: VocabDeck) => void;
 }
 
@@ -74,6 +75,7 @@ export function AdminPage({
   customDecks,
   onSaveCustomDeck,
   onDeleteCustomDeck,
+  onHideBuiltInDeck,
   onOpenDeckLink,
 }: AdminPageProps) {
   const [activeTab, setActiveTab] = useState<'list' | 'editor'>('list');
@@ -247,8 +249,9 @@ export function AdminPage({
             </button>
             <button
               type="button"
+              disabled={!builtInDecks[0]}
               onClick={() => onOpenDeckLink(builtInDecks[0])}
-              className="py-1.5 border-b-2 border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300 transition-colors whitespace-nowrap shrink-0"
+              className="py-1.5 border-b-2 border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300 transition-colors whitespace-nowrap shrink-0 disabled:opacity-40 disabled:hover:border-transparent"
             >
               Trang học mặc định
             </button>
@@ -294,8 +297,9 @@ export function AdminPage({
           </button>
           <button
             type="button"
+            disabled={!builtInDecks[0]}
             onClick={() => onOpenDeckLink(builtInDecks[0])}
-            className="px-3 py-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors whitespace-nowrap shrink-0"
+            className="px-3 py-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors whitespace-nowrap shrink-0 disabled:opacity-40 disabled:hover:bg-transparent"
           >
             Trang học mặc định
           </button>
@@ -445,16 +449,16 @@ export function AdminPage({
                               <Pencil className="w-4 h-4" />
                             </button>
 
-                            {deck.isCustom && (
-                              <button
-                                type="button"
-                                onClick={() => onDeleteCustomDeck(deck.id)}
-                                title="Xóa bộ từ"
-                                className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                deck.isCustom ? onDeleteCustomDeck(deck.id) : onHideBuiltInDeck(deck.id)
+                              }
+                              title={deck.isCustom ? 'Xóa bộ từ' : 'Xóa khỏi danh sách'}
+                              className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
                           </div>
                         </td>
                       </tr>

@@ -21,6 +21,7 @@ import {
 
 const STORAGE_KEYS = {
   customDecks: 'flyers_custom_decks_v1',
+  hiddenBuiltIns: 'flyers_hidden_decks_v1',
   mastery: 'flyers_mastery_v1',
   bestScores: 'flyers_best_scores_v1',
   settings: 'flyers_settings_v3',
@@ -49,6 +50,9 @@ export default function App() {
 
   const [customDecks, setCustomDecks] = useState<VocabDeck[]>(() =>
     readStorage<VocabDeck[]>(STORAGE_KEYS.customDecks, [])
+  );
+  const [hiddenBuiltInIds, setHiddenBuiltInIds] = useState<string[]>(() =>
+    readStorage<string[]>(STORAGE_KEYS.hiddenBuiltIns, [])
   );
   const [masteryMap, setMasteryMap] = useState<Record<string, boolean>>(() =>
     readStorage<Record<string, boolean>>(STORAGE_KEYS.mastery, {})
@@ -315,6 +319,15 @@ export default function App() {
     fetch(`/api/decks/${deckId}`, { method: 'DELETE' }).catch(() => {});
   };
 
+  const handleHideBuiltInDeck = (deckId: string) => {
+    if (!window.confirm('Xóa bộ từ có sẵn này khỏi danh sách quản lý?')) return;
+    setHiddenBuiltInIds((prev) => {
+      const next = prev.includes(deckId) ? prev : [...prev, deckId];
+      localStorage.setItem(STORAGE_KEYS.hiddenBuiltIns, JSON.stringify(next));
+      return next;
+    });
+  };
+
   const handlePracticeWordFromBank = (index: number) => {
     setSessionItems(null);
     setShuffled(false);
@@ -484,10 +497,11 @@ export default function App() {
   if (route.view === 'admin') {
     return (
       <AdminPage
-        builtInDecks={DEFAULT_DECKS}
+        builtInDecks={DEFAULT_DECKS.filter((d) => !hiddenBuiltInIds.includes(d.id))}
         customDecks={customDecks}
         onSaveCustomDeck={handleSaveCustomDeck}
         onDeleteCustomDeck={handleDeleteCustomDeck}
+        onHideBuiltInDeck={handleHideBuiltInDeck}
         onOpenDeckLink={(deck) => {
           void buildDeckUrl(deck, false).then(navigateTo);
         }}
