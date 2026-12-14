@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, CheckCircle2, HelpCircle, RotateCcw, SkipForward, Volume2, XCircle } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
-import { speakEnglish } from '../utils/speech';
+import { speakEnglish, formatPos } from '../utils/speech';
 import { ExampleSentence } from './ExampleSentence';
 
 export type Direction = 'vi-to-en' | 'en-to-vi';
@@ -321,7 +321,7 @@ export function TypingQuiz({
           {currentItem?.pos && (
             <>
               <span aria-hidden="true">·</span>
-              <span>{currentItem.pos}</span>
+              <span>{formatPos(currentItem.pos)}</span>
             </>
           )}
           <span aria-hidden="true">·</span>

@@ -188,7 +188,7 @@ export function Header({ mode, onModeChange, onRestart }: HeaderProps) {
           onClick={() => onModeChange('typing')}
           className="text-[15px] lg:text-sm xl:text-lg font-bold tracking-tight text-[#1769AA] whitespace-nowrap shrink-0 text-left"
         >
-          Prepare 3_Online Dictation
+          Cambridge Dictation
         </button>
 
         <nav

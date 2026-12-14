@@ -15,7 +15,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
-import { speakEnglish } from '../utils/speech';
+import { speakEnglish, formatPos } from '../utils/speech';
 import {
   playBossHitPlayerFx,
   playFreezeFx,
@@ -745,7 +745,7 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
                 {currentWave.target.pos && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span>{currentWave.target.pos}</span>
+                    <span>{formatPos(currentWave.target.pos)}</span>
                   </>
                 )}
                 {currentWave.target.ipa && (

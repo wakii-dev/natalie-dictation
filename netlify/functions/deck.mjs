@@ -31,6 +31,7 @@ function validateDeck(deck) {
         ? deck.subtitle
         : `Bộ từ vựng · ${items.length} từ`,
     isCustom: true,
+    grade: typeof deck.grade === 'string' && deck.grade ? deck.grade : undefined,
     items,
   };
 }
@@ -69,6 +70,9 @@ export default async (req, context) => {
     const existing = await store.get(slug, { type: 'json' });
     deck.createdAt =
       existing && typeof existing.createdAt === 'string' ? existing.createdAt : new Date().toISOString();
+    if (!(typeof deck.grade === 'string' && deck.grade) && existing && typeof existing.grade === 'string') {
+      deck.grade = existing.grade;
+    }
     deck.updatedAt = new Date().toISOString();
     await store.setJSON(slug, deck);
     return json(deck);

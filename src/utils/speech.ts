@@ -97,3 +97,32 @@ export function speakEnglishPromise(
 export function isSpeechSupported(): boolean {
   return typeof window !== 'undefined' && 'speechSynthesis' in window;
 }
+
+export function formatPos(pos?: string): string {
+  switch (pos?.toLowerCase()) {
+    case 'n':
+      return 'danh từ';
+    case 'v':
+      return 'động từ';
+    case 'adj':
+      return 'tính từ';
+    case 'adv':
+      return 'trạng từ';
+    case 'phr':
+      return 'cụm từ';
+    case 'prep':
+      return 'giới từ';
+    case 'conj':
+      return 'liên từ';
+    case 'pron':
+      return 'đại từ';
+    case 'det':
+      return 'mạo từ';
+    case 'num':
+      return 'số từ';
+    case 'int':
+      return 'thán từ';
+    default:
+      return pos || '';
+  }
+}

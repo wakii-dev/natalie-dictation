@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, RotateCw, Volume2, X } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
-import { speakEnglish } from '../utils/speech';
+import { speakEnglish, formatPos } from '../utils/speech';
 import { Direction } from './TypingQuiz';
 import { ExampleSentence } from './ExampleSentence';
 
@@ -90,7 +90,7 @@ export function FlashcardDeck({
           {currentItem.pos && (
             <>
               <span aria-hidden="true">·</span>
-              <span>{currentItem.pos}</span>
+              <span>{formatPos(currentItem.pos)}</span>
             </>
           )}
           <span aria-hidden="true">·</span>

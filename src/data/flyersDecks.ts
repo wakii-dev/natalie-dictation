@@ -16,6 +16,7 @@ export interface VocabDeck {
   id: string;
   title: string;
   subtitle: string;
+  grade?: string;
   isCustom?: boolean;
   items: VocabItem[];
   createdAt?: string;

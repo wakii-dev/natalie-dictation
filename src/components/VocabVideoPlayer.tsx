@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
 import { splitExampleHighlights } from '../utils/highlightExample';
-import { speakEnglishPromise, stopSpeaking } from '../utils/speech';
+import { speakEnglishPromise, stopSpeaking, formatPos } from '../utils/speech';
 
 interface VocabVideoPlayerProps {
   items: VocabItem[];
@@ -231,7 +231,7 @@ export function VocabVideoPlayer({
                     transition={{ delay: 0.08 }}
                     className="inline-block px-2 py-0.5 rounded-md bg-white/15 text-[11px] font-mono text-sky-100 mb-1.5"
                   >
-                    {currentItem.pos}
+                    {formatPos(currentItem.pos)}
                   </motion.span>
                 )}
 

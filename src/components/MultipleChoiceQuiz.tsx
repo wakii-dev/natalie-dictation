@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, CheckCircle2, RotateCcw, Volume2, XCircle } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
-import { speakEnglish } from '../utils/speech';
+import { speakEnglish, formatPos } from '../utils/speech';
 import { Direction } from './TypingQuiz';
 
 interface MultipleChoiceQuizProps {
@@ -197,7 +197,7 @@ export function MultipleChoiceQuiz({
           {currentItem?.pos && (
             <>
               <span aria-hidden="true">·</span>
-              <span>{currentItem.pos}</span>
+              <span>{formatPos(currentItem.pos)}</span>
             </>
           )}
           <span aria-hidden="true">·</span>

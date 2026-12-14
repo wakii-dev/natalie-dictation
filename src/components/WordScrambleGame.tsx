@@ -15,7 +15,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
-import { speakEnglish } from '../utils/speech';
+import { speakEnglish, formatPos } from '../utils/speech';
 import { ExampleSentence } from './ExampleSentence';
 import {
   playBlitzCorrectFx,
@@ -563,7 +563,7 @@ export function WordScrambleGame({ items, deckTitle }: WordScrambleGameProps) {
             {currentItem.pos && (
               <>
                 <span aria-hidden="true">·</span>
-                <span>{currentItem.pos}</span>
+                <span>{formatPos(currentItem.pos)}</span>
               </>
             )}
             {currentItem.ipa && (

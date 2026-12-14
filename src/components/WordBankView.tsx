@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Check, Search, Volume2 } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
-import { speakEnglish } from '../utils/speech';
+import { speakEnglish, formatPos } from '../utils/speech';
 import { ExampleSentence } from './ExampleSentence';
 
 interface WordBankViewProps {
@@ -132,7 +132,7 @@ export function WordBankView({
                           <div className="mt-0.5 text-xs text-slate-500 flex items-center gap-1.5 flex-wrap">
                             {item.ipa && <span className="font-mono">{item.ipa}</span>}
                             {item.ipa && item.pos && <span aria-hidden="true">·</span>}
-                            {item.pos && <span>{item.pos}</span>}
+                            {item.pos && <span>{formatPos(item.pos)}</span>}
                           </div>
                         )}
                       </div>
@@ -223,7 +223,7 @@ export function WordBankView({
                               <div className="mt-0.5 text-xs text-slate-500 flex items-center gap-1.5">
                                 {item.ipa && <span className="font-mono">{item.ipa}</span>}
                                 {item.ipa && item.pos && <span aria-hidden="true">·</span>}
-                                {item.pos && <span>{item.pos}</span>}
+                                {item.pos && <span>{formatPos(item.pos)}</span>}
                               </div>
                             )}
                             <ExampleSentence item={item} className="text-slate-600" />

@@ -13,7 +13,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
-import { speakEnglish } from '../utils/speech';
+import { speakEnglish, formatPos } from '../utils/speech';
 import {
   playFlipCardFx,
   playMatchPairFx,
@@ -530,7 +530,7 @@ export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
               ) : card.kind === 'en' ? (
                 <div className="w-full space-y-1">
                   <div className="text-[10px] font-bold tracking-wide text-[#1769AA]">
-                    ENGLISH{card.item.pos ? ` · ${card.item.pos}` : ''}
+                    ENGLISH{card.item.pos ? ` · ${formatPos(card.item.pos)}` : ''}
                   </div>
                   <p className="text-sm sm:text-base font-extrabold leading-snug break-words [text-wrap:balance]">
                     {card.item.en}

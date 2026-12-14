@@ -13,7 +13,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
-import { speakEnglish } from '../utils/speech';
+import { speakEnglish, formatPos } from '../utils/speech';
 import {
   playBlitzCorrectFx,
   playFeverUpFx,
@@ -591,7 +591,7 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
             {question.item.pos && (
               <>
                 <span aria-hidden="true">·</span>
-                <span>{question.item.pos}</span>
+                <span>{formatPos(question.item.pos)}</span>
               </>
             )}
             {question.askEn && question.item.ipa && (
