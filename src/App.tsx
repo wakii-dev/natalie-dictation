@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Shuffle, Volume2, VolumeX } from 'lucide-react';
+import { Eye, EyeOff, Shuffle, Star, TriangleAlert, Volume2, VolumeX } from 'lucide-react';
 import { DEFAULT_DECKS, VocabDeck, VocabItem } from './data/flyersDecks';
 import { Header, PracticeMode } from './components/Header';
 import { Direction, TypingQuiz } from './components/TypingQuiz';
@@ -85,6 +85,7 @@ export default function App() {
   );
   const [authInput, setAuthInput] = useState('');
   const [authError, setAuthError] = useState(false);
+  const [showPass, setShowPass] = useState(false);
 
   useEffect(() => {
     const onPopState = () => {
@@ -203,6 +204,27 @@ export default function App() {
     }
   }, [customDecks]);
 
+  // Nạp danh sách bộ từ từ server — admin thấy đủ bộ trên bất kỳ thiết bị nào
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/decks')
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('list failed'))))
+      .then((remote: VocabDeck[]) => {
+        if (cancelled || !Array.isArray(remote)) return;
+        setCustomDecks((prev) => {
+          const remoteIds = new Set(remote.map((d) => d.id));
+          const localOnly = prev.filter((d) => !remoteIds.has(d.id));
+          return [...remote, ...localOnly];
+        });
+      })
+      .catch(() => {
+        // offline / server lỗi → giữ nguyên bản localStorage
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEYS.mastery, JSON.stringify(masteryMap));
@@ -288,7 +310,9 @@ export default function App() {
   };
 
   const handleDeleteCustomDeck = (deckId: string) => {
+    if (!window.confirm('Xóa bộ từ này? Link của học sinh sẽ hết hiệu lực.')) return;
     setCustomDecks((prev) => prev.filter((d) => d.id !== deckId));
+    fetch(`/api/decks/${deckId}`, { method: 'DELETE' }).catch(() => {});
   };
 
   const handlePracticeWordFromBank = (index: number) => {
@@ -301,52 +325,158 @@ export default function App() {
   const needsAdminPass = route.view === 'admin' && authRole !== 'admin';
   if (!authRole || needsAdminPass) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] px-4">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (authInput === 'minhnhu2610') {
-              sessionStorage.setItem('flyers_role', 'admin');
-              setAuthRole('admin');
-            } else if (authInput === 'MsNhuCambridge2610' && !needsAdminPass) {
-              sessionStorage.setItem('flyers_role', 'user');
-              setAuthRole('user');
-            } else {
-              setAuthError(true);
-            }
-          }}
-          className="bg-white border border-slate-200 rounded-xl p-8 w-full max-w-sm shadow-sm"
-        >
-          <h1 className="text-xl font-bold text-slate-900">
-            {needsAdminPass ? 'Đăng nhập Admin' : 'Đăng nhập'}
-          </h1>
-          <label
-            className="block mt-4 text-sm font-medium text-slate-700"
-            htmlFor="site-password"
-          >
-            Mật khẩu
-          </label>
-          <input
-            id="site-password"
-            type="password"
-            value={authInput}
-            onChange={(e) => {
-              setAuthError(false);
-              setAuthInput(e.target.value);
+      <div className="min-h-screen relative bg-[#FFF9EC] text-[#1A3A5C] overflow-hidden">
+        <div aria-hidden="true" className="fixed inset-0 z-0 pointer-events-none">
+          <div
+            className="absolute inset-0 opacity-50"
+            style={{
+              backgroundImage: 'radial-gradient(#D9CBA8 1px, transparent 1px)',
+              backgroundSize: '26px 26px',
             }}
-            autoFocus
-            className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1769AA] focus:border-transparent"
           />
-          {authError && (
-            <p className="mt-1 text-sm text-red-600">Mật khẩu không đúng</p>
-          )}
-          <button
-            type="submit"
-            className="mt-4 w-full px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors"
-          >
-            Đăng nhập
-          </button>
-        </form>
+          <div className="anim-blob absolute -top-20 -right-20 w-[300px] h-[300px] rounded-full bg-[#FFC93C] blur-[30px] opacity-55" />
+          <div className="anim-blob-rev absolute -bottom-16 -left-16 w-[240px] h-[240px] rounded-full bg-[#FF6B9D] blur-[30px] opacity-55" />
+          <div className="anim-blob-mid absolute top-[40%] right-[15%] w-[180px] h-[180px] rounded-full bg-[#2EC4B6] blur-[30px] opacity-35" />
+          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[20%] left-[5%] -rotate-6 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#1769AA]">
+            apple · <span className="font-semibold text-[#5C7A99]">danh từ (noun)</span>
+          </span>
+          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[65%] left-[8%] rotate-5 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#FF6B9D]" style={{ animationDelay: '-1.5s' }}>
+            balloon · <span className="font-semibold text-[#5C7A99]">danh từ (noun)</span>
+          </span>
+          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[25%] right-[6%] rotate-7 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#2EC4B6]" style={{ animationDelay: '-2.5s' }}>
+            kite · <span className="font-semibold text-[#5C7A99]">danh từ (noun)</span>
+          </span>
+          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[78%] right-[10%] -rotate-4 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#FF6B6B]" style={{ animationDelay: '-0.5s' }}>
+            pencil · <span className="font-semibold text-[#5C7A99]">danh từ (noun)</span>
+          </span>
+          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[42%] left-[4%] -rotate-8 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#1769AA]" style={{ animationDelay: '-3s' }}>
+            run · <span className="font-semibold text-[#5C7A99]">động từ (verb)</span>
+          </span>
+          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[55%] right-[5%] rotate-3 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#FF6B9D]" style={{ animationDelay: '-1s' }}>
+            happy · <span className="font-semibold text-[#5C7A99]">tính từ (adjective)</span>
+          </span>
+          <div className="anim-plane absolute top-[34%] right-[8%] md:top-[22%] md:right-[12%] opacity-50 md:opacity-100">
+            <svg viewBox="0 0 120 80" fill="none" className="w-[100px] md:w-[130px] h-auto">
+              <path d="M4 60 C 30 55, 50 65, 75 48 S 100 22, 112 12" stroke="#1A3A5C" strokeWidth="2.5" strokeDasharray="4 8" strokeLinecap="round" opacity="0.5" fill="none" />
+              <g transform="translate(88,4)">
+                <path d="M0 24 L36 4 L26 22 Z" fill="#FFC93C" stroke="#1A3A5C" strokeWidth="2.5" strokeLinejoin="round" />
+                <path d="M0 24 L26 22 L30 34 L18 28 Z" fill="#1769AA" stroke="#1A3A5C" strokeWidth="2.5" strokeLinejoin="round" />
+                <path d="M0 24 L36 4 L18 28 Z" fill="#fff" opacity="0.65" />
+              </g>
+            </svg>
+          </div>
+        </div>
+
+        <div className="relative z-10 min-h-screen flex flex-col px-5 pt-7 pb-15 md:px-6 md:pt-11 md:pb-20">
+          <header className="flex items-center gap-2.5">
+            <span className="w-[42px] h-[42px] shrink-0 grid place-items-center bg-[#FFC93C] border-[3px] border-[#1A3A5C] rounded-[14px] shadow-[3px_3px_0_#1A3A5C] -rotate-6">
+              <svg viewBox="0 0 24 24" className="w-[22px] h-[22px] fill-[#1A3A5C]">
+                <path d="M4 12 L20 4 L14 20 L10 14 Z" />
+                <path d="M4 12 L20 4 L14 14 Z" opacity="0.55" />
+              </svg>
+            </span>
+            <p className="text-[19px] font-extrabold tracking-tight leading-[1.15]">
+              Flyers <span className="text-[#1769AA]">Vocab Master</span>
+            </p>
+          </header>
+
+          <main className="flex-1 flex items-center justify-center w-full max-w-[440px] mx-auto py-8">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (authInput === 'minhnhu2610') {
+                  sessionStorage.setItem('flyers_role', 'admin');
+                  setAuthRole('admin');
+                } else if (authInput === 'minhnhu@123' && !needsAdminPass) {
+                  sessionStorage.setItem('flyers_role', 'user');
+                  setAuthRole('user');
+                } else {
+                  setAuthError(true);
+                }
+              }}
+              className="w-full bg-white border-[3.5px] border-[#1A3A5C] rounded-[22px] md:rounded-[26px] px-[26px] pt-9 pb-8 md:px-10 md:pt-12 md:pb-10 shadow-[8px_8px_0_#FFC93C]"
+            >
+              {!needsAdminPass && (
+                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-white bg-[#FF6B9D] border-[2.5px] border-[#1A3A5C] rounded-full px-3.5 py-[5px] shadow-[2.5px_2.5px_0_#1A3A5C] -rotate-2 mb-[18px]">
+                  <Star className="w-[13px] h-[13px]" fill="currentColor" strokeWidth={0} />
+                  Cambridge A2 Flyers
+                </span>
+              )}
+              <h1 className="text-[28px] md:text-[34px] font-extrabold leading-[1.2] tracking-[-0.5px] mb-2">
+                {needsAdminPass ? (
+                  'Đăng nhập Admin'
+                ) : (
+                  <>
+                    Chào mừng trở lại
+                    <br />
+                    <span className="relative inline-block isolate text-[#1769AA]">
+                      phi hành gia
+                      <span aria-hidden="true" className="absolute left-0 right-0 bottom-[2px] h-[7px] bg-[#FFC93C] rounded -z-10" />
+                    </span>
+                    !
+                  </>
+                )}
+              </h1>
+              <p className="text-[15px] md:text-base text-[#5C7A99] leading-[1.55] font-medium mb-7">
+                {needsAdminPass
+                  ? 'Nhập mật khẩu quản trị để tiếp tục.'
+                  : 'Nhập mật khẩu cô giáo gửi để mở khoá buổi luyện từ hôm nay nhé.'}
+              </p>
+
+              <div className="mb-[22px]">
+                <label className="block text-[13px] font-extrabold mb-2" htmlFor="site-password">
+                  {needsAdminPass ? 'Mật khẩu' : '🔑 Mật khẩu của lớp'}
+                </label>
+                <div className="relative">
+                  <input
+                    id="site-password"
+                    type={showPass ? 'text' : 'password'}
+                    value={authInput}
+                    onChange={(e) => {
+                      setAuthError(false);
+                      setAuthInput(e.target.value);
+                    }}
+                    autoFocus
+                    placeholder="Gõ mật khẩu vào đây..."
+                    className="w-full bg-[#FFF9EC] border-[3px] border-[#1A3A5C] rounded-[14px] px-4 py-3.5 pr-12 text-base font-semibold text-[#1A3A5C] placeholder:text-[#A9BBCC] placeholder:font-normal outline-none transition-[box-shadow,transform] duration-150 focus:shadow-[4px_4px_0_#2EC4B6] focus:-translate-x-0.5 focus:-translate-y-0.5"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPass((prev) => !prev)}
+                    title={showPass ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                    aria-label={showPass ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                    aria-pressed={showPass}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1.5 text-[#5C7A99] hover:text-[#1769AA] transition-colors rounded-lg"
+                  >
+                    {showPass ? <EyeOff className="w-[19px] h-[19px]" /> : <Eye className="w-[19px] h-[19px]" />}
+                  </button>
+                </div>
+              </div>
+
+              {authError && (
+                <p role="alert" className="flex items-center gap-2 px-4 py-[11px] mb-[22px] bg-[#FFF0EB] border-[2.5px] border-[#E4572E] rounded-xl text-[#C4451F] text-[13.5px] leading-snug font-bold">
+                  <TriangleAlert className="w-[17px] h-[17px] shrink-0" strokeWidth={2.5} />
+                  Mật khẩu chưa đúng — thử lại nhé.
+                </p>
+              )}
+
+              <button
+                type="submit"
+                className="group w-full flex items-center justify-center gap-2 bg-[#1769AA] hover:bg-[#1B7BC5] border-[3px] border-[#1A3A5C] rounded-2xl py-3.5 text-white font-extrabold text-[16.5px] shadow-[5px_5px_0_#1A3A5C] transition-[box-shadow,transform,background-color] duration-100 active:translate-x-[3px] active:translate-y-[3px] active:shadow-[2px_2px_0_#1A3A5C]"
+              >
+                {needsAdminPass ? 'Đăng nhập' : 'Cất cánh nào'}
+                <svg viewBox="0 0 24 24" className="w-[18px] h-[18px] fill-current transition-transform duration-200 group-hover:translate-x-1">
+                  <path d="M4 12 L20 4 L14 20 L10 14 Z" />
+                </svg>
+              </button>
+
+              <p className="mt-6 text-[13px] text-[#5C7A99] text-center font-semibold">
+                Chưa có mật khẩu?{' '}
+                <span className="font-extrabold text-[#1769AA] underline">Hỏi cô Nhu nhé</span>
+              </p>
+            </form>
+          </main>
+        </div>
       </div>
     );
   }

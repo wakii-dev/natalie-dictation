@@ -37,8 +37,17 @@ function validateDeck(deck) {
 
 export default async (req, context) => {
   const slug = context.params.slug;
-  if (!SLUG_RE.test(slug)) return json({ error: 'invalid slug' }, 400);
   const store = getStore({ name: 'decks', consistency: 'strong' });
+
+  if (!slug) {
+    // GET /api/decks — danh sách toàn bộ bộ từ
+    if (req.method !== 'GET') return json({ error: 'method not allowed' }, 405);
+    const keys = await store.list();
+    const decks = await Promise.all(keys.blobs.map((b) => store.get(b.key, { type: 'json' })));
+    return json(decks.filter(Boolean));
+  }
+
+  if (!SLUG_RE.test(slug)) return json({ error: 'invalid slug' }, 400);
 
   if (req.method === 'GET') {
     const deck = await store.get(slug, { type: 'json' });
@@ -57,6 +66,10 @@ export default async (req, context) => {
     const deck = validateDeck(parsed);
     if (!deck) return json({ error: 'invalid deck' }, 400);
     deck.id = slug;
+    const existing = await store.get(slug, { type: 'json' });
+    deck.createdAt =
+      existing && typeof existing.createdAt === 'string' ? existing.createdAt : new Date().toISOString();
+    deck.updatedAt = new Date().toISOString();
     await store.setJSON(slug, deck);
     return json(deck);
   }
@@ -69,4 +82,4 @@ export default async (req, context) => {
   return json({ error: 'method not allowed' }, 405);
 };
 
-export const config = { path: '/api/decks/:slug' };
+export const config = { path: ['/api/decks/:slug', '/api/decks'] };

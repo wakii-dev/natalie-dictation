@@ -80,9 +80,7 @@ export function getBasePath(): string {
 }
 
 export async function buildDeckUrl(deck: VocabDeck, absolute = true): Promise<string> {
-  const params = new URLSearchParams();
-  params.set('deck', deck.id);
-  const relative = `${getBasePath()}?${params.toString()}`;
+  const relative = `${getBasePath()}deck/${deck.id}`;
   if (!absolute || typeof window === 'undefined') {
     return relative;
   }
@@ -90,7 +88,7 @@ export async function buildDeckUrl(deck: VocabDeck, absolute = true): Promise<st
 }
 
 export function buildAdminUrl(absolute = false): string {
-  const relative = `${getBasePath()}?page=admin`;
+  const relative = `${getBasePath()}admin`;
   if (!absolute || typeof window === 'undefined') {
     return relative;
   }
@@ -111,14 +109,19 @@ export function readAppRoute(): AppRoute {
   const path = window.location.pathname.replace(/\/+$/, '');
   const isAdmin = params.get('page') === 'admin' || path.endsWith('/admin');
 
-  if (isAdmin) {
-    return { view: 'admin', deckId: null, encodedData: null };
-  }
-
   let deckId = params.get('deck');
   const deckSegIndex = path.indexOf('/deck/');
   if (!deckId && deckSegIndex !== -1) {
     deckId = decodeURIComponent(path.slice(deckSegIndex + '/deck/'.length)) || null;
+  }
+
+  // Chuẩn hoá URL cũ (?deck=…, ?page=admin) sang path chuẩn /deck/…, /admin
+  if (params.has('deck') || params.has('page')) {
+    window.history.replaceState(null, '', isAdmin ? '/admin' : deckId ? `/deck/${deckId}` : '/');
+  }
+
+  if (isAdmin) {
+    return { view: 'admin', deckId: null, encodedData: null };
   }
 
   return {

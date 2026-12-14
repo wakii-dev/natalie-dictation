@@ -18,6 +18,8 @@ export interface VocabDeck {
   subtitle: string;
   isCustom?: boolean;
   items: VocabItem[];
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export const MY_PLACE_DEC03_ITEMS: VocabItem[] = [

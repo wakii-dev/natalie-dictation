@@ -59,15 +59,14 @@ function serializeDeckLines(items: VocabItem[]): string {
     .join('\n');
 }
 
-function slugifyId(text: string): string {
-  const base = text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 28);
-  return `${base || 'bo-tu'}-${Date.now().toString(36).slice(-4)}`;
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
 export function AdminPage({
@@ -179,7 +178,7 @@ export function AdminPage({
       return;
     }
 
-    const deckId = editingDeckId || slugifyId(cleanTitle);
+    const deckId = editingDeckId || crypto.randomUUID?.() || `d-${Date.now().toString(36)}`;
     const items = parseDeckLines(rawLines, deckId);
 
     if (items.length === 0) {
@@ -375,6 +374,7 @@ export function AdminPage({
                     <th className="py-3 px-4">Tên bộ từ</th>
                     <th className="py-3 px-4">Số từ</th>
                     <th className="py-3 px-4">Đường dẫn riêng</th>
+                    <th className="py-3 px-4">Ngày tạo link</th>
                     <th className="py-3 px-4 text-right">Thao tác</th>
                   </tr>
                 </thead>
@@ -399,6 +399,9 @@ export function AdminPage({
                           <code className="block text-xs font-mono text-slate-600 truncate">
                             {sharePath}
                           </code>
+                        </td>
+                        <td className="py-4 px-4 align-top text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                          {deck.createdAt ? formatDate(deck.createdAt) : '—'}
                         </td>
                         <td className="py-4 px-4 align-top">
                           <div className="flex items-center justify-end gap-2">

@@ -1,0 +1,2 @@
+# SPA fallback: /admin, /deck/<id> v.v. đều trả index.html (functions chạy trước redirect)
+/*    /index.html    200
