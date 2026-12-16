@@ -1,0 +1,521 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Security Primitives ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (
+          'email' in request.auth.token &&
+          request.auth.token.email is string &&
+          (
+            request.auth.token.email == 'minhnhu2610.NTMN@gmail.com' ||
+            request.auth.token.email.lower() == 'minhnhu2610.ntmn@gmail.com'
+          )
+        )
+      );
+    }
+
+    function isValidDeckItem(item) {
+      return item is map
+        && item.keys().hasAll(['id', 'vi', 'en'])
+        && item.keys().hasOnly([
+          'id', 'vi', 'en', 'acceptedEn', 'pos', 'ipa', 'example', 'exampleVi',
+          'image', 'speaker', 'startSec', 'endSec', 'clozeWords'
+        ])
+        && item.id is string && item.id.size() >= 1 && item.id.size() <= 160
+        && item.vi is string && item.vi.size() <= 1000
+        && item.en is string && item.en.size() >= 1 && item.en.size() <= 1000
+        && (!('acceptedEn' in item) || (item.acceptedEn is list && item.acceptedEn.size() <= 20 && (item.acceptedEn.size() == 0 || item.acceptedEn[0] is string)))
+        && (!('pos' in item) || (item.pos is string && item.pos.size() <= 40))
+        && (!('ipa' in item) || (item.ipa is string && item.ipa.size() <= 200))
+        && (!('example' in item) || (item.example is string && item.example.size() <= 1000))
+        && (!('exampleVi' in item) || (item.exampleVi is string && item.exampleVi.size() <= 1000))
+        && (!('image' in item) || (item.image is string && item.image.size() <= 500))
+        && (!('speaker' in item) || (item.speaker is string && item.speaker.size() <= 60))
+        && (!('startSec' in item) || (item.startSec is number && item.startSec >= 0 && item.startSec <= 3600))
+        && (!('endSec' in item) || (item.endSec is number && item.endSec >= 0 && item.endSec <= 3600))
+        && (!('clozeWords' in item) || (item.clozeWords is list && item.clozeWords.size() <= 20 && (item.clozeWords.size() == 0 || item.clozeWords[0] is string)));
+    }
+
+    function isValidDeck(data, deckId) {
+      return data.keys().hasAll(['id', 'title', 'subtitle', 'isCustom', 'ownerId', 'items', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'title', 'subtitle', 'grade', 'deckType', 'accent', 'audioUrl',
+          'audioStorageMode', 'audioMimeType', 'audioDurationSec',
+          'isCustom', 'ownerId', 'items', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == deckId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.subtitle is string && data.subtitle.size() <= 300
+        && (!('grade' in data) || (data.grade is string && data.grade.size() <= 60))
+        && (!('deckType' in data) || (data.deckType in ['vocab', 'dictation']))
+        && (!('accent' in data) || (data.accent in ['en-GB', 'en-US']))
+        && (!('audioUrl' in data) || (data.audioUrl is string && data.audioUrl.size() <= 1000))
+        && (!('audioStorageMode' in data) || (data.audioStorageMode in ['none', 'url', 'storage', 'chunks']))
+        && (!('audioMimeType' in data) || (data.audioMimeType is string && data.audioMimeType.size() <= 80))
+        && (!('audioDurationSec' in data) || (data.audioDurationSec is number && data.audioDurationSec >= 0 && data.audioDurationSec <= 3600))
+        && data.isCustom is bool && data.isCustom == true
+        && isValidId(data.ownerId)
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 500
+        && isValidDeckItem(data.items[0])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAudioChunk(data, chunkIndex) {
+      return data.keys().hasAll(['chunkIndex', 'totalChunks', 'mimeType', 'data', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['chunkIndex', 'totalChunks', 'mimeType', 'data', 'ownerId', 'createdAt', 'updatedAt'])
+        && chunkIndex.matches('^[0-9]{1,2}$')
+        && data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex < 30
+        && data.totalChunks is int && data.totalChunks >= 1 && data.totalChunks <= 30
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 80
+        && data.data is string && data.data.size() >= 1 && data.data.size() <= 550000
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserProgress(data, userId) {
+      return data.keys().hasAll(['userId', 'masteryMap', 'bestScores', 'hiddenBuiltInIds', 'direction', 'autoSpeak', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'masteryMap', 'bestScores', 'hiddenBuiltInIds', 'direction', 'autoSpeak', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.masteryMap is map && data.masteryMap.size() <= 2000
+        && data.bestScores is map && data.bestScores.size() <= 200
+        && data.hiddenBuiltInIds is list && data.hiddenBuiltInIds.size() <= 50
+        && (data.hiddenBuiltInIds.size() == 0 || (data.hiddenBuiltInIds[0] is string && data.hiddenBuiltInIds[0].size() <= 128))
+        && data.direction is string && (data.direction == 'vi-to-en' || data.direction == 'en-to-vi')
+        && data.autoSpeak is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRole(data, userId) {
+      return data.keys().hasAll(['userId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'createdAt'])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.createdAt is timestamp;
+    }
+
+    function isValidClass(data, classId) {
+      return data.keys().hasAll(['id', 'name', 'description', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'description', 'ownerId', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == classId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.description is string && data.description.size() <= 300
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudent(data, username) {
+      return data.keys().hasAll(['username', 'displayName', 'classId', 'className', 'active', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['username', 'displayName', 'classId', 'className', 'active', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 64
+        && data.username.matches('^[a-z0-9_\\-]+$')
+        && data.username == username
+        && data.displayName is string && data.displayName.size() <= 120
+        && isValidId(data.classId)
+        && data.className is string && data.className.size() >= 1 && data.className.size() <= 120
+        && data.active is bool
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProgressId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 240 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDeckProgress(data, progressId) {
+      return data.keys().hasAll([
+          'id', 'username', 'displayName', 'classId', 'className', 'ownerId',
+          'deckId', 'deckTitle', 'score', 'bestScore', 'totalItems',
+          'correctCount', 'wrongCount', 'masteredCount', 'completed', 'lastMode',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'username', 'displayName', 'classId', 'className', 'ownerId',
+          'deckId', 'deckTitle', 'score', 'bestScore', 'totalItems',
+          'correctCount', 'wrongCount', 'masteredCount', 'completed', 'lastMode',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidProgressId(data.id)
+        && data.id == progressId
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 64
+        && data.username.matches('^[a-z0-9_\\-]+$')
+        && isValidId(data.deckId)
+        && data.lastMode in ['typing', 'dictation', 'cloze', 'scramble', 'choice', 'flashcards', 'wordbank', 'video', 'game']
+        && (
+          data.id == data.username + '__' + data.deckId + '__' + data.lastMode ||
+          data.id == data.username + '__' + data.deckId
+        )
+        && data.displayName is string && data.displayName.size() <= 120
+        && isValidId(data.classId)
+        && data.className is string && data.className.size() >= 1 && data.className.size() <= 120
+        && isValidId(data.ownerId)
+        && data.deckTitle is string && data.deckTitle.size() >= 1 && data.deckTitle.size() <= 200
+        && data.score is int && data.score >= 0 && data.score <= 100000
+        && data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 100000
+        && data.totalItems is int && data.totalItems >= 1 && data.totalItems <= 500
+        && data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 500
+        && data.wrongCount is int && data.wrongCount >= 0 && data.wrongCount <= 500
+        && data.masteredCount is int && data.masteredCount >= 0 && data.masteredCount <= 500
+        && data.completed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data, classId, username) {
+      return data.keys().hasAll([
+          'username', 'displayName', 'classId', 'className', 'ownerId', 'active',
+          'studyScore', 'gameScore', 'completedCount', 'masteredTotal',
+          'correctTotal', 'wrongTotal', 'records', 'lastDeckTitle', 'lastMode',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'username', 'displayName', 'classId', 'className', 'ownerId', 'active',
+          'studyScore', 'gameScore', 'completedCount', 'masteredTotal',
+          'correctTotal', 'wrongTotal', 'records', 'lastDeckTitle', 'lastMode',
+          'createdAt', 'updatedAt'
+        ])
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 64
+        && data.username.matches('^[a-z0-9_\\-]+$')
+        && data.username == username
+        && data.displayName is string && data.displayName.size() <= 120
+        && isValidId(data.classId)
+        && data.classId == classId
+        && data.className is string && data.className.size() >= 1 && data.className.size() <= 120
+        && isValidId(data.ownerId)
+        && data.active is bool
+        && data.studyScore is int && data.studyScore >= 0 && data.studyScore <= 1000000
+        && data.gameScore is int && data.gameScore >= 0 && data.gameScore <= 1000000
+        && data.completedCount is int && data.completedCount >= 0 && data.completedCount <= 5000
+        && data.masteredTotal is int && data.masteredTotal >= 0 && data.masteredTotal <= 50000
+        && data.correctTotal is int && data.correctTotal >= 0 && data.correctTotal <= 500000
+        && data.wrongTotal is int && data.wrongTotal >= 0 && data.wrongTotal <= 500000
+        && data.records is map && data.records.size() <= 300
+        && data.lastDeckTitle is string && data.lastDeckTitle.size() <= 200
+        && data.lastMode in ['', 'typing', 'dictation', 'cloze', 'scramble', 'choice', 'flashcards', 'wordbank', 'video', 'game']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection: decks ---
+    match /decks/{deckId} {
+      // Single-document lookup by exact ID allows students with a shared link to open the deck
+      allow get: if isValidId(deckId);
+
+      // Listing decks is strictly restricted to admins or decks owned by the authenticated user
+      allow list: if isVerifiedUser() && (
+        isAdmin() ||
+        existing().ownerId == request.auth.uid
+      );
+
+      allow create: if isVerifiedUser()
+        && isValidId(deckId)
+        && isValidDeck(incoming(), deckId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(deckId)
+        && isValidDeck(incoming(), deckId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'subtitle', 'grade', 'deckType', 'accent', 'audioUrl',
+            'audioStorageMode', 'audioMimeType', 'audioDurationSec', 'items', 'updatedAt'
+          ])) ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'subtitle', 'grade', 'deckType', 'accent', 'audioUrl',
+            'audioStorageMode', 'audioMimeType', 'audioDurationSec', 'items', 'updatedAt'
+          ]))
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(deckId)
+        && (isAdmin() || existing().ownerId == request.auth.uid);
+
+      // --- Subcollection: audioChunks (<5 min dictation audio slices) ---
+      match /audioChunks/{chunkIndex} {
+        allow get: if isValidId(deckId) && chunkIndex.matches('^[0-9]{1,2}$');
+
+        allow list: if isValidId(deckId)
+          && exists(/databases/$(database)/documents/decks/$(deckId))
+          && request.query.limit != null
+          && request.query.limit <= 30;
+
+        allow create: if isVerifiedUser()
+          && isValidId(deckId)
+          && isValidAudioChunk(incoming(), chunkIndex)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/decks/$(deckId))
+          && (isAdmin() || get(/databases/$(database)/documents/decks/$(deckId)).data.ownerId == request.auth.uid);
+
+        allow update: if isVerifiedUser()
+          && isValidId(deckId)
+          && isValidAudioChunk(incoming(), chunkIndex)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/decks/$(deckId))
+          && (isAdmin() || get(/databases/$(database)/documents/decks/$(deckId)).data.ownerId == request.auth.uid)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['chunkIndex', 'totalChunks', 'mimeType', 'data', 'updatedAt']);
+
+        allow delete: if isVerifiedUser()
+          && isValidId(deckId)
+          && exists(/databases/$(database)/documents/decks/$(deckId))
+          && (isAdmin() || get(/databases/$(database)/documents/decks/$(deckId)).data.ownerId == request.auth.uid);
+      }
+    }
+
+    // --- Collection: users ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProgress(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProgress(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['masteryMap', 'bestScores', 'hiddenBuiltInIds', 'direction', 'autoSpeak', 'updatedAt'])) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['masteryMap', 'bestScores', 'hiddenBuiltInIds', 'direction', 'autoSpeak', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // --- Collection: admins ---
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isAdmin()
+        && isValidAdminRole(incoming(), userId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // --- Collection: classes ---
+    match /classes/{classId} {
+      allow get: if isVerifiedUser() && isValidId(classId) && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(classId)
+        && isValidClass(incoming(), classId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(classId)
+        && isValidClass(incoming(), classId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'updatedAt'])) ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'updatedAt']))
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(classId)
+        && (isAdmin() || existing().ownerId == request.auth.uid);
+
+      // --- Subcollection: leaderboard (per-class student rankings) ---
+      match /leaderboard/{username} {
+        allow get: if isValidId(classId)
+          && username is string && username.size() >= 1 && username.size() <= 64
+          && username.matches('^[a-z0-9_\\-]+$');
+
+        // Scoped to a specific classId path with bounded query limit
+        allow list: if isValidId(classId)
+          && exists(/databases/$(database)/documents/classes/$(classId))
+          && request.query.limit != null
+          && request.query.limit <= 100;
+
+        allow create: if isValidId(classId)
+          && isValidLeaderboardEntry(incoming(), classId, username)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/classes/$(classId))
+          && exists(/databases/$(database)/documents/students/$(username))
+          && get(/databases/$(database)/documents/students/$(username)).data.classId == classId
+          && incoming().ownerId == get(/databases/$(database)/documents/students/$(username)).data.ownerId
+          && (
+            (isVerifiedUser() && (isAdmin() || get(/databases/$(database)/documents/classes/$(classId)).data.ownerId == request.auth.uid)) ||
+            (
+              get(/databases/$(database)/documents/students/$(username)).data.active == true
+              && incoming().active == true
+            )
+          );
+
+        allow update: if isValidId(classId)
+          && isValidLeaderboardEntry(incoming(), classId, username)
+          && incoming().username == existing().username
+          && incoming().classId == existing().classId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/students/$(username))
+          && get(/databases/$(database)/documents/students/$(username)).data.classId == classId
+          && (
+            (isVerifiedUser()
+              && (isAdmin() || get(/databases/$(database)/documents/classes/$(classId)).data.ownerId == request.auth.uid)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'displayName', 'className', 'active', 'studyScore', 'gameScore',
+                'completedCount', 'masteredTotal', 'correctTotal', 'wrongTotal',
+                'records', 'lastDeckTitle', 'lastMode', 'updatedAt'
+              ])
+            ) ||
+            (
+              get(/databases/$(database)/documents/students/$(username)).data.active == true
+              && incoming().active == existing().active
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'displayName', 'className', 'studyScore', 'gameScore',
+                'completedCount', 'masteredTotal', 'correctTotal', 'wrongTotal',
+                'records', 'lastDeckTitle', 'lastMode', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isVerifiedUser()
+          && isValidId(classId)
+          && (isAdmin() || existing().ownerId == request.auth.uid);
+      }
+    }
+
+    // --- Collection: students ---
+    match /students/{username} {
+      // Exact-username lookup lets students verify their assigned username without listing other students
+      allow get: if isValidId(username) && username.size() <= 64 && username.matches('^[a-z0-9_\\-]+$');
+
+      allow list: if isVerifiedUser() && (
+        isAdmin() ||
+        existing().ownerId == request.auth.uid
+      );
+
+      allow create: if isVerifiedUser()
+        && isValidId(username)
+        && isValidStudent(incoming(), username)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/classes/$(incoming().classId))
+        && (isAdmin() || get(/databases/$(database)/documents/classes/$(incoming().classId)).data.ownerId == request.auth.uid);
+
+      allow update: if isVerifiedUser()
+        && isValidId(username)
+        && isValidStudent(incoming(), username)
+        && incoming().username == existing().username
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/classes/$(incoming().classId))
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'classId', 'className', 'active', 'updatedAt'])) ||
+          (existing().ownerId == request.auth.uid && get(/databases/$(database)/documents/classes/$(incoming().classId)).data.ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'classId', 'className', 'active', 'updatedAt']))
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(username)
+        && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // --- Collection: deckProgress ---
+    match /deckProgress/{progressId} {
+      // Exact composite-ID lookup allows the active student session to read its own bestScore
+      allow get: if isValidProgressId(progressId);
+
+      // Listing/querying progress across decks or classes is restricted to admins and class owners
+      allow list: if isVerifiedUser() && (
+        isAdmin() ||
+        existing().ownerId == request.auth.uid
+      );
+
+      allow create: if isValidProgressId(progressId)
+        && isValidDeckProgress(incoming(), progressId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/students/$(incoming().username))
+        && get(/databases/$(database)/documents/students/$(incoming().username)).data.active == true
+        && incoming().ownerId == get(/databases/$(database)/documents/students/$(incoming().username)).data.ownerId
+        && incoming().classId == get(/databases/$(database)/documents/students/$(incoming().username)).data.classId;
+
+      allow update: if isValidProgressId(progressId)
+        && isValidDeckProgress(incoming(), progressId)
+        && incoming().id == existing().id
+        && incoming().username == existing().username
+        && incoming().deckId == existing().deckId
+        && incoming().classId == existing().classId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/students/$(existing().username))
+        && get(/databases/$(database)/documents/students/$(existing().username)).data.active == true
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'className', 'deckTitle', 'score', 'bestScore',
+          'totalItems', 'correctCount', 'wrongCount', 'masteredCount',
+          'completed', 'lastMode', 'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidProgressId(progressId)
+        && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+  }
+}

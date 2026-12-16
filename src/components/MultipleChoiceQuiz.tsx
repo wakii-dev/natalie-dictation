@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, CheckCircle2, RotateCcw, Volume2, XCircle } from 'lucide-react';
+import { ArrowRight, CheckCircle2, RotateCcw, Sparkles, Trophy, Volume2, XCircle } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
 import { speakEnglish, formatPos } from '../utils/speech';
+import { playCelebrationFanfareFx } from '../utils/soundFx';
+import { FireworksOverlay } from './FireworksOverlay';
 import { Direction } from './TypingQuiz';
 
 interface MultipleChoiceQuizProps {
@@ -65,9 +67,25 @@ export function MultipleChoiceQuiz({
 }: MultipleChoiceQuizProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const nextBtnRef = useRef<HTMLButtonElement>(null);
+  const celebratedRef = useRef(false);
+  const [celebrationKey, setCelebrationKey] = useState(0);
 
   const isCompleted = currentIndex >= items.length;
   const currentItem = !isCompleted ? items[currentIndex] : null;
+  const completionAccuracy =
+    items.length > 0 ? Math.round((score / items.length) * 100) : 0;
+  const isExcellentCompletion =
+    isCompleted && items.length > 0 && completionAccuracy >= 75;
+
+  useEffect(() => {
+    if (isExcellentCompletion && !celebratedRef.current) {
+      celebratedRef.current = true;
+      setCelebrationKey((k) => k + 1);
+      playCelebrationFanfareFx();
+    } else if (!isCompleted) {
+      celebratedRef.current = false;
+    }
+  }, [isExcellentCompletion, isCompleted]);
 
   const options = useMemo(() => {
     if (!currentItem) return [];
@@ -129,57 +147,83 @@ export function MultipleChoiceQuiz({
 
   if (isCompleted) {
     const missedItems = items.filter((item) => answeredIds[item.id] !== 'correct');
-    const accuracy = Math.round((score / items.length) * 100);
+    const accuracy = completionAccuracy;
 
     return (
-      <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-10">
-        <div className="max-w-lg mx-auto text-center">
-          <p className="text-sm font-medium text-[#1769AA]">{deckTitle}</p>
-          <h1 className="mt-2 text-3xl font-bold text-slate-900">Hoàn thành trắc nghiệm</h1>
-          <p className="mt-2 text-slate-600">
-            Bạn đã trả lời xong toàn bộ câu hỏi trắc nghiệm.
-          </p>
+      <>
+        <FireworksOverlay active={isExcellentCompletion} triggerKey={celebrationKey} />
+        <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-10">
+          <div className="max-w-lg mx-auto text-center">
+            {isExcellentCompletion && (
+              <div className="mb-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-xs font-bold">
+                <Trophy className="w-4 h-4 text-amber-500" />
+                Xuất sắc! Chúc mừng bạn!
+              </div>
+            )}
+            <p className="text-sm font-medium text-[#1769AA]">{deckTitle}</p>
+            <h1 className="mt-2 text-3xl font-bold text-slate-900">
+              {isExcellentCompletion ? 'Hoàn thành xuất sắc!' : 'Hoàn thành trắc nghiệm'}
+            </h1>
+            <p className="mt-2 text-slate-600">
+              {isExcellentCompletion
+                ? 'Tuyệt vời! Bạn đã trả lời rất chính xác các câu hỏi trắc nghiệm.'
+                : 'Bạn đã trả lời xong toàn bộ câu hỏi trắc nghiệm.'}
+            </p>
 
-          <div className="mt-8 grid grid-cols-3 gap-4 border-y border-slate-200 py-6">
-            <div>
-              <p className="text-xs font-medium text-slate-500">Điểm số</p>
-              <p className="mt-1 text-2xl font-bold text-slate-900 tabular-nums">
-                {score}/{items.length}
-              </p>
+            <div className="mt-8 grid grid-cols-3 gap-4 border-y border-slate-200 py-6">
+              <div>
+                <p className="text-xs font-medium text-slate-500">Điểm số</p>
+                <p className="mt-1 text-2xl font-bold text-slate-900 tabular-nums">
+                  {score}/{items.length}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-slate-500">Độ chính xác</p>
+                <p className="mt-1 text-2xl font-bold text-[#1769AA] tabular-nums">{accuracy}%</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-slate-500">Cần ôn lại</p>
+                <p className="mt-1 text-2xl font-bold text-slate-900 tabular-nums">
+                  {missedItems.length}
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="text-xs font-medium text-slate-500">Độ chính xác</p>
-              <p className="mt-1 text-2xl font-bold text-[#1769AA] tabular-nums">{accuracy}%</p>
-            </div>
-            <div>
-              <p className="text-xs font-medium text-slate-500">Cần ôn lại</p>
-              <p className="mt-1 text-2xl font-bold text-slate-900 tabular-nums">
-                {missedItems.length}
-              </p>
-            </div>
-          </div>
 
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-            {missedItems.length > 0 && (
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+              {isExcellentCompletion && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCelebrationKey((k) => k + 1);
+                    playCelebrationFanfareFx();
+                  }}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-amber-900 bg-amber-100 hover:bg-amber-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Sparkles className="w-4 h-4 text-amber-600" />
+                  Pháo hoa chúc mừng
+                </button>
+              )}
+              {missedItems.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onRetryMissed(missedItems)}
+                  className="px-5 py-2.5 text-sm font-semibold text-white bg-[#1769AA] rounded-lg hover:bg-[#12558B] transition-colors whitespace-nowrap shrink-0"
+                >
+                  Ôn lại {missedItems.length} từ chưa đúng
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => onRetryMissed(missedItems)}
-                className="px-5 py-2.5 text-sm font-semibold text-white bg-[#1769AA] rounded-lg hover:bg-[#12558B] transition-colors whitespace-nowrap shrink-0"
+                onClick={onRestart}
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors whitespace-nowrap shrink-0"
               >
-                Ôn lại {missedItems.length} từ chưa đúng
+                <RotateCcw className="w-4 h-4" />
+                Làm lại toàn bộ
               </button>
-            )}
-            <button
-              type="button"
-              onClick={onRestart}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors whitespace-nowrap shrink-0"
-            >
-              <RotateCcw className="w-4 h-4" />
-              Làm lại toàn bộ
-            </button>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </>
     );
   }
 

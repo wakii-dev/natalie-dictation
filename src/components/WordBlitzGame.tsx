@@ -16,14 +16,17 @@ import { VocabItem } from '../data/flyersDecks';
 import { speakEnglish, formatPos } from '../utils/speech';
 import {
   playBlitzCorrectFx,
+  playCelebrationFanfareFx,
   playFeverUpFx,
   playMissLetterFx,
   playVictoryFx,
 } from '../utils/soundFx';
+import { FireworksOverlay } from './FireworksOverlay';
 
 interface WordBlitzGameProps {
   items: VocabItem[];
   deckTitle: string;
+  onProgress?: (stats: { score: number; correctCount: number; wrongCount: number; completed: boolean }) => void;
 }
 
 type GameState = 'TITLE_MENU' | 'PLAYING' | 'GAME_OVER';
@@ -83,7 +86,7 @@ function buildQuestion(
   return { item: target, askEn, options };
 }
 
-export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
+export function WordBlitzGame({ items, deckTitle, onProgress }: WordBlitzGameProps) {
   const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
   const [blitzDir, setBlitzDir] = useState<BlitzDirection>('mixed');
   const [durationSec, setDurationSec] = useState<BlitzDuration>(60);
@@ -102,11 +105,23 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
   const [totalAnswered, setTotalAnswered] = useState<number>(0);
   const [missedItems, setMissedItems] = useState<VocabItem[]>([]);
   const [feedbackBanner, setFeedbackBanner] = useState<string>('');
+  const [celebrationKey, setCelebrationKey] = useState<number>(0);
 
   const queueRef = useRef<VocabItem[]>([]);
   const nextTimerRef = useRef<number | null>(null);
   const soundEnabledRef = useRef(soundEnabled);
   soundEnabledRef.current = soundEnabled;
+  const prevGameStateRef = useRef<GameState>('TITLE_MENU');
+
+  useEffect(() => {
+    if (gameState === 'TITLE_MENU') return;
+    onProgress?.({
+      score,
+      correctCount,
+      wrongCount: Math.max(0, totalAnswered - correctCount),
+      completed: gameState === 'GAME_OVER',
+    });
+  }, [gameState, score, correctCount, totalAnswered, onProgress]);
 
   const uniquePool = useMemo(() => {
     const seenEn = new Set<string>();
@@ -190,7 +205,6 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
       setTimeLeft((prev) => {
         if (prev <= 1) {
           clearNextTimer();
-          if (soundEnabledRef.current) playVictoryFx();
           setGameState('GAME_OVER');
           return 0;
         }
@@ -199,6 +213,23 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
     }, 1000);
     return () => window.clearInterval(interval);
   }, [gameState]);
+
+  const blitzAccuracy =
+    totalAnswered > 0 ? Math.round((correctCount / totalAnswered) * 100) : 0;
+  const isExcellentBlitz =
+    gameState === 'GAME_OVER' && correctCount >= 3 && blitzAccuracy >= 70;
+
+  useEffect(() => {
+    if (gameState === 'GAME_OVER' && prevGameStateRef.current !== 'GAME_OVER') {
+      if (isExcellentBlitz) {
+        setCelebrationKey((k) => k + 1);
+        if (soundEnabledRef.current) playCelebrationFanfareFx();
+      } else if (soundEnabledRef.current) {
+        playVictoryFx();
+      }
+    }
+    prevGameStateRef.current = gameState;
+  }, [gameState, isExcellentBlitz]);
 
   const handleSelectOption = (optionId: string) => {
     if (gameState !== 'PLAYING' || !question || selectedOptionId !== null) return;
@@ -406,20 +437,23 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
   }
 
   if (gameState === 'GAME_OVER') {
-    const accuracy =
-      totalAnswered > 0 ? Math.round((correctCount / totalAnswered) * 100) : 0;
+    const accuracy = blitzAccuracy;
 
     return (
-      <section className="bg-[#1E1B4B] text-white border border-indigo-900 rounded-2xl p-5 sm:p-8 shadow-lg">
-        <div className="max-w-lg mx-auto text-center">
-          <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-400/20 border border-amber-300/40 text-amber-300 flex items-center justify-center">
-            <Trophy className="w-8 h-8" />
-          </div>
+      <>
+        <FireworksOverlay active={isExcellentBlitz} triggerKey={celebrationKey} />
+        <section className="bg-[#1E1B4B] text-white border border-indigo-900 rounded-2xl p-5 sm:p-8 shadow-lg">
+          <div className="max-w-lg mx-auto text-center">
+            <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-400/20 border border-amber-300/40 text-amber-300 flex items-center justify-center">
+              <Trophy className="w-8 h-8" />
+            </div>
 
-          <h1 className="mt-4 text-2xl sm:text-3xl font-extrabold">Hết giờ!</h1>
-          <p className="mt-1.5 text-xs sm:text-sm text-indigo-100/85">
-            Bạn đã trả lời đúng {correctCount}/{totalAnswered} từ trong {durationSec} giây.
-          </p>
+            <h1 className="mt-4 text-2xl sm:text-3xl font-extrabold">
+              {isExcellentBlitz ? 'Xuất sắc! Hết giờ!' : 'Hết giờ!'}
+            </h1>
+            <p className="mt-1.5 text-xs sm:text-sm text-indigo-100/85">
+              Bạn đã trả lời đúng {correctCount}/{totalAnswered} từ trong {durationSec} giây.
+            </p>
 
           <div className="mt-6 grid grid-cols-3 gap-2.5 bg-indigo-950/70 border border-indigo-800 rounded-xl p-4">
             <div>
@@ -465,6 +499,19 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
           )}
 
           <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+            {isExcellentBlitz && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCelebrationKey((k) => k + 1);
+                  if (soundEnabled) playCelebrationFanfareFx();
+                }}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-amber-200 bg-indigo-950 hover:bg-indigo-900 border border-indigo-800 rounded-xl transition-colors"
+              >
+                <Sparkles className="w-4 h-4 text-amber-300" />
+                Pháo hoa
+              </button>
+            )}
             <button
               type="button"
               onClick={() => startGame(blitzDir, durationSec)}
@@ -483,6 +530,7 @@ export function WordBlitzGame({ items, deckTitle }: WordBlitzGameProps) {
           </div>
         </div>
       </section>
+      </>
     );
   }
 

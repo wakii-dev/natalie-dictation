@@ -106,5 +106,68 @@ export function playFreezeFx(): void {
   playTone(587.33, 0.16, 'sine', 0.06, 0.12);
 }
 
+function playFireworkPop(delaySec: number, centerFreq = 1200, gainValue = 0.05): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
 
+    const sampleRate = ctx.sampleRate;
+    const length = Math.floor(sampleRate * 0.18);
+    const buffer = ctx.createBuffer(1, length, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i += 1) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sampleRate * 0.045));
+    }
 
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = centerFreq;
+    filter.Q.value = 1.4;
+
+    const gain = ctx.createGain();
+    const startAt = ctx.currentTime + delaySec;
+    gain.gain.setValueAtTime(gainValue, startAt);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.18);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    noise.start(startAt);
+    noise.stop(startAt + 0.19);
+  } catch {
+    // Ignore audio context restriction errors
+  }
+}
+
+export function playCelebrationFanfareFx(): void {
+  // Upbeat major fanfare arpeggio: C5 -> E5 -> G5 -> C6 -> G5 -> C6!
+  playTone(523.25, 0.12, 'triangle', 0.09, 0.0);
+  playTone(659.25, 0.12, 'triangle', 0.09, 0.09);
+  playTone(783.99, 0.12, 'triangle', 0.1, 0.18);
+  playTone(1046.5, 0.22, 'triangle', 0.12, 0.27);
+  playTone(783.99, 0.1, 'sine', 0.08, 0.44);
+  playTone(1046.5, 0.45, 'triangle', 0.13, 0.54);
+  playTone(1318.51, 0.45, 'sine', 0.08, 0.54);
+  playTone(1567.98, 0.48, 'sine', 0.06, 0.56);
+
+  // Subtle celebratory firework pops
+  playFireworkPop(0.25, 1100, 0.055);
+  playFireworkPop(0.55, 1500, 0.065);
+  playFireworkPop(0.88, 950, 0.05);
+  playFireworkPop(1.18, 1700, 0.045);
+}
+
+export function playBoostDashFx(): void {
+  playTone(440, 0.07, 'sine', 0.05, 0);
+  playTone(660, 0.09, 'triangle', 0.06, 0.04);
+}
+
+export function playCollectStarFx(streak = 1): void {
+  const step = Math.min(streak, 6) * 40;
+  playTone(587.33 + step, 0.08, 'triangle', 0.08, 0);
+  playTone(880 + step, 0.14, 'triangle', 0.09, 0.05);
+}

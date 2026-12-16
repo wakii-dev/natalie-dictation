@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Shuffle,
   SkipForward,
+  Sparkles,
   Trophy,
   Volume2,
   VolumeX,
@@ -19,14 +20,16 @@ import { speakEnglish, formatPos } from '../utils/speech';
 import { ExampleSentence } from './ExampleSentence';
 import {
   playBlitzCorrectFx,
+  playCelebrationFanfareFx,
   playFlipCardFx,
   playMissLetterFx,
-  playVictoryFx,
 } from '../utils/soundFx';
+import { FireworksOverlay } from './FireworksOverlay';
 
 interface WordScrambleGameProps {
   items: VocabItem[];
   deckTitle: string;
+  onProgress?: (stats: { score: number; correctCount: number; wrongCount: number; completed: boolean }) => void;
 }
 
 type GameState = 'TITLE_MENU' | 'PLAYING' | 'ROUND_SOLVED' | 'VICTORY';
@@ -91,7 +94,7 @@ function buildScrambleChallenge(rawEn: string): ScrambleChallenge {
   };
 }
 
-export function WordScrambleGame({ items, deckTitle }: WordScrambleGameProps) {
+export function WordScrambleGame({ items, deckTitle, onProgress }: WordScrambleGameProps) {
   const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
   const [roundOption, setRoundOption] = useState<RoundCountOption>(8);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
@@ -111,6 +114,17 @@ export function WordScrambleGame({ items, deckTitle }: WordScrambleGameProps) {
   const [cleanSolves, setCleanSolves] = useState<number>(0);
   const [solvedTotal, setSolvedTotal] = useState<number>(0);
   const [statusBanner, setStatusBanner] = useState<string>('');
+  const [celebrationKey, setCelebrationKey] = useState<number>(0);
+
+  useEffect(() => {
+    if (gameState === 'TITLE_MENU') return;
+    onProgress?.({
+      score,
+      correctCount: solvedTotal,
+      wrongCount: Math.max(0, solvedTotal - cleanSolves),
+      completed: gameState === 'VICTORY',
+    });
+  }, [gameState, score, solvedTotal, cleanSolves, onProgress]);
 
   const usablePool = useMemo(
     () =>
@@ -305,7 +319,8 @@ export function WordScrambleGame({ items, deckTitle }: WordScrambleGameProps) {
 
   const handleNextRound = () => {
     if (roundIndex + 1 >= roundItems.length) {
-      if (soundEnabled) playVictoryFx();
+      if (soundEnabled) playCelebrationFanfareFx();
+      setCelebrationKey((k) => k + 1);
       setGameState('VICTORY');
       return;
     }
@@ -446,7 +461,9 @@ export function WordScrambleGame({ items, deckTitle }: WordScrambleGameProps) {
 
   if (gameState === 'VICTORY') {
     return (
-      <section className="bg-[#2E1065] text-white border border-purple-900 rounded-2xl p-5 sm:p-8 shadow-lg">
+      <>
+        <FireworksOverlay active={true} triggerKey={celebrationKey} />
+        <section className="bg-[#2E1065] text-white border border-purple-900 rounded-2xl p-5 sm:p-8 shadow-lg">
         <div className="max-w-lg mx-auto text-center">
           <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-400/20 border border-amber-300/40 text-amber-300 flex items-center justify-center">
             <Trophy className="w-8 h-8" />
@@ -481,6 +498,17 @@ export function WordScrambleGame({ items, deckTitle }: WordScrambleGameProps) {
           <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
             <button
               type="button"
+              onClick={() => {
+                setCelebrationKey((k) => k + 1);
+                if (soundEnabled) playCelebrationFanfareFx();
+              }}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-amber-200 bg-purple-950 hover:bg-purple-900 border border-purple-800 rounded-xl transition-colors"
+            >
+              <Sparkles className="w-4 h-4 text-amber-300" />
+              Pháo hoa
+            </button>
+            <button
+              type="button"
               onClick={() => startGame(roundOption)}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-extrabold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-xl transition-colors"
             >
@@ -497,6 +525,7 @@ export function WordScrambleGame({ items, deckTitle }: WordScrambleGameProps) {
           </div>
         </div>
       </section>
+      </>
     );
   }
 

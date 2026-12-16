@@ -15,15 +15,17 @@ import {
 import { VocabItem } from '../data/flyersDecks';
 import { speakEnglish, formatPos } from '../utils/speech';
 import {
+  playCelebrationFanfareFx,
   playFlipCardFx,
   playMatchPairFx,
   playMissLetterFx,
-  playVictoryFx,
 } from '../utils/soundFx';
+import { FireworksOverlay } from './FireworksOverlay';
 
 interface MemoryMatchGameProps {
   items: VocabItem[];
   deckTitle: string;
+  onProgress?: (stats: { score: number; correctCount: number; wrongCount: number; completed: boolean }) => void;
 }
 
 type GameState = 'TITLE_MENU' | 'PLAYING' | 'VICTORY';
@@ -52,7 +54,7 @@ function formatDuration(sec: number): string {
   return `${mins}:${rem.toString().padStart(2, '0')}`;
 }
 
-export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
+export function MemoryMatchGame({ items, deckTitle, onProgress }: MemoryMatchGameProps) {
   const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
   const [matchMode, setMatchMode] = useState<MatchMode>('flip');
   const [pairSize, setPairSize] = useState<PairSize>(6);
@@ -71,8 +73,19 @@ export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
   const [elapsedSec, setElapsedSec] = useState<number>(0);
   const [lastMatchedItem, setLastMatchedItem] = useState<VocabItem | null>(null);
   const [statusMessage, setStatusMessage] = useState<string>('');
+  const [celebrationKey, setCelebrationKey] = useState<number>(0);
 
   const lockTimeoutRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (gameState === 'TITLE_MENU') return;
+    onProgress?.({
+      score,
+      correctCount: matchedPairIds.length,
+      wrongCount: Math.max(0, moves - matchedPairIds.length),
+      completed: gameState === 'VICTORY',
+    });
+  }, [gameState, score, matchedPairIds.length, moves, onProgress]);
 
   const uniquePool = useMemo(() => {
     const seenEn = new Set<string>();
@@ -208,7 +221,8 @@ export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
         if (nextMatched.length >= roundItems.length) {
           const speedBonus = Math.max(0, roundItems.length * 25 - elapsedSec * 2);
           setScore((prev) => prev + speedBonus);
-          if (soundEnabled) playVictoryFx();
+          if (soundEnabled) playCelebrationFanfareFx();
+          setCelebrationKey((k) => k + 1);
           clearPendingTimeout();
           lockTimeoutRef.current = window.setTimeout(() => {
             setGameState('VICTORY');
@@ -365,7 +379,9 @@ export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
     const accuracy = moves > 0 ? Math.min(100, Math.round((roundItems.length / moves) * 100)) : 100;
 
     return (
-      <section className="bg-[#0B3B24] text-white border border-emerald-900 rounded-2xl p-5 sm:p-8 shadow-lg">
+      <>
+        <FireworksOverlay active={true} triggerKey={celebrationKey} />
+        <section className="bg-[#0B3B24] text-white border border-emerald-900 rounded-2xl p-5 sm:p-8 shadow-lg">
         <div className="max-w-lg mx-auto text-center">
           <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-400/20 border border-amber-300/40 text-amber-300 flex items-center justify-center">
             <Trophy className="w-8 h-8" />
@@ -413,6 +429,17 @@ export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
           <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
             <button
               type="button"
+              onClick={() => {
+                setCelebrationKey((k) => k + 1);
+                if (soundEnabled) playCelebrationFanfareFx();
+              }}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-amber-200 bg-emerald-900/90 hover:bg-emerald-800 border border-emerald-700 rounded-xl transition-colors"
+            >
+              <Sparkles className="w-4 h-4 text-amber-300" />
+              Pháo hoa
+            </button>
+            <button
+              type="button"
               onClick={() => startGame(matchMode, pairSize)}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-extrabold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-xl transition-colors"
             >
@@ -429,6 +456,7 @@ export function MemoryMatchGame({ items, deckTitle }: MemoryMatchGameProps) {
           </div>
         </div>
       </section>
+      </>
     );
   }
 

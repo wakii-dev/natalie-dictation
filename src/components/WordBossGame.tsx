@@ -20,14 +20,16 @@ import { ExampleSentence } from './ExampleSentence';
 import {
   playAttackBossFx,
   playBossHitPlayerFx,
+  playCelebrationFanfareFx,
   playHitLetterFx,
   playMissLetterFx,
-  playVictoryFx,
 } from '../utils/soundFx';
+import { FireworksOverlay } from './FireworksOverlay';
 
 interface WordBossGameProps {
   items: VocabItem[];
   deckTitle: string;
+  onProgress?: (stats: { score: number; correctCount: number; wrongCount: number; completed: boolean }) => void;
 }
 
 type GameState = 'TITLE_MENU' | 'PLAYING' | 'ROUND_RESULT' | 'VICTORY' | 'GAME_OVER';
@@ -93,7 +95,7 @@ function maskTargetInSentence(sentence: string, target: string): string {
   return sentence.replace(new RegExp(escaped, 'gi'), '_____');
 }
 
-export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
+export function WordBossGame({ items, deckTitle, onProgress }: WordBossGameProps) {
   const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
   const [difficulty, setDifficulty] = useState<Difficulty>('medium');
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
@@ -117,12 +119,23 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
   const [failedCount, setFailedCount] = useState<number>(0);
 
   const [battleBanner, setBattleBanner] = useState<string>('');
+  const [celebrationKey, setCelebrationKey] = useState<number>(0);
   const [roundOutcome, setRoundOutcome] = useState<{
     won: boolean;
     damage: number;
     isCrit: boolean;
     targetWord: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (gameState === 'TITLE_MENU') return;
+    onProgress?.({
+      score,
+      correctCount: solvedCount,
+      wrongCount: failedCount,
+      completed: gameState === 'VICTORY' || gameState === 'GAME_OVER',
+    });
+  }, [gameState, score, solvedCount, failedCount, onProgress]);
 
   const config = DIFFICULTY_CONFIG[difficulty];
   const currentItem = roundItems[roundIndex] ?? null;
@@ -219,7 +232,8 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
         speakEnglish(currentItem.en);
 
         if (nextBossHp <= 0) {
-          if (soundEnabled) playVictoryFx();
+          if (soundEnabled) playCelebrationFanfareFx();
+          setCelebrationKey((k) => k + 1);
           setGameState('VICTORY');
         } else {
           if (soundEnabled) playAttackBossFx(isCrit);
@@ -276,7 +290,8 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
     if (roundIndex + 1 >= roundItems.length) {
       // If all deck rounds finished and boss somehow still has HP, decide win/loss cleanly
       if (bossHp <= 0) {
-        if (soundEnabled) playVictoryFx();
+        if (soundEnabled) playCelebrationFanfareFx();
+        setCelebrationKey((k) => k + 1);
         setGameState('VICTORY');
       } else {
         // Sudden death: keep cycling remaining pool until Boss HP hits 0 or Hearts hit 0
@@ -442,7 +457,9 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
     const accuracy = totalPlayed > 0 ? Math.round((solvedCount / totalPlayed) * 100) : 0;
 
     return (
-      <section className="bg-[#0F172A] text-white border border-slate-800 rounded-2xl p-5 sm:p-8 shadow-lg">
+      <>
+        <FireworksOverlay active={isWin} triggerKey={celebrationKey} />
+        <section className="bg-[#0F172A] text-white border border-slate-800 rounded-2xl p-5 sm:p-8 shadow-lg">
         <div className="max-w-lg mx-auto text-center">
           <div
             className={`w-16 h-16 mx-auto rounded-2xl flex items-center justify-center ${
@@ -481,6 +498,19 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
           </div>
 
           <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+            {isWin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCelebrationKey((k) => k + 1);
+                  if (soundEnabled) playCelebrationFanfareFx();
+                }}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-amber-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl transition-colors"
+              >
+                <Sparkles className="w-4 h-4 text-amber-300" />
+                Pháo hoa
+              </button>
+            )}
             <button
               type="button"
               onClick={() => startGame(difficulty)}
@@ -499,6 +529,7 @@ export function WordBossGame({ items, deckTitle }: WordBossGameProps) {
           </div>
         </div>
       </section>
+      </>
     );
   }
 

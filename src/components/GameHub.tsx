@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Gamepad2,
   Layers,
+  Plane,
   Play,
   Puzzle,
   ShieldAlert,
@@ -11,17 +12,26 @@ import {
 } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
 import { MemoryMatchGame } from './MemoryMatchGame';
+import { SkyPilotGame } from './SkyPilotGame';
 import { WordBlitzGame } from './WordBlitzGame';
 import { WordBossGame } from './WordBossGame';
 import { WordRainGame } from './WordRainGame';
 import { WordScrambleGame } from './WordScrambleGame';
 
+export interface GameProgressPayload {
+  score: number;
+  correctCount: number;
+  wrongCount: number;
+  completed: boolean;
+}
+
 interface GameHubProps {
   items: VocabItem[];
   deckTitle: string;
+  onProgress?: (stats: GameProgressPayload) => void;
 }
 
-type SelectedGame = 'memory' | 'boss' | 'blitz' | 'rain' | 'scramble' | null;
+type SelectedGame = 'memory' | 'boss' | 'blitz' | 'rain' | 'scramble' | 'pilot' | null;
 
 const GAME_OPTIONS = [
   {
@@ -89,10 +99,81 @@ const GAME_OPTIONS = [
     tabActiveClass: 'bg-white text-purple-700 shadow-sm',
     icon: Puzzle,
   },
+  {
+    id: 'pilot' as const,
+    numberLabel: 'Game 06',
+    title: 'Phi Cơ Săn Từ',
+    subtitle: 'Sky Pilot Arcade · Tăng tốc & Né bão',
+    description:
+      'Lái phi cơ bay qua tầng mây, né mây sấm sét và đón đúng biển từ Tiếng Anh theo nghĩa Tiếng Việt.',
+    accentBg: 'bg-cyan-50 border-cyan-200 hover:border-cyan-400',
+    iconBg: 'bg-cyan-600 text-white',
+    btnClass: 'bg-cyan-600 hover:bg-cyan-700 text-white',
+    tabActiveClass: 'bg-white text-cyan-700 shadow-sm',
+    icon: Plane,
+  },
 ];
 
-export function GameHub({ items, deckTitle }: GameHubProps) {
+export function GameHub({ items, deckTitle, onProgress }: GameHubProps) {
   const [selectedGame, setSelectedGame] = useState<SelectedGame>(null);
+  const perGameStatsRef = useRef<Partial<Record<Exclude<SelectedGame, null>, GameProgressPayload>>>({});
+
+  const emitGameProgress = useCallback(
+    (gameId: Exclude<SelectedGame, null>, stats: GameProgressPayload) => {
+      const prev = perGameStatsRef.current[gameId];
+      perGameStatsRef.current[gameId] = {
+        score: Math.max(prev?.score || 0, stats.score),
+        correctCount: Math.max(prev?.correctCount || 0, stats.correctCount),
+        wrongCount: Math.max(prev?.wrongCount || 0, stats.wrongCount),
+        completed: Boolean(prev?.completed || stats.completed),
+      };
+
+      const entries = Object.values(perGameStatsRef.current);
+      let totalScore = 0;
+      let totalCorrect = 0;
+      let totalWrong = 0;
+      let anyCompleted = false;
+      for (const entry of entries) {
+        if (!entry) continue;
+        totalScore += entry.score;
+        totalCorrect += entry.correctCount;
+        totalWrong += entry.wrongCount;
+        if (entry.completed) anyCompleted = true;
+      }
+      onProgress?.({
+        score: Math.min(100000, totalScore),
+        correctCount: Math.min(500, totalCorrect),
+        wrongCount: Math.min(500, totalWrong),
+        completed: anyCompleted,
+      });
+    },
+    [onProgress]
+  );
+
+  const handleMemoryProgress = useCallback(
+    (stats: GameProgressPayload) => emitGameProgress('memory', stats),
+    [emitGameProgress]
+  );
+  const handleBossProgress = useCallback(
+    (stats: GameProgressPayload) => emitGameProgress('boss', stats),
+    [emitGameProgress]
+  );
+  const handleBlitzProgress = useCallback(
+    (stats: GameProgressPayload) => emitGameProgress('blitz', stats),
+    [emitGameProgress]
+  );
+  const handleRainProgress = useCallback(
+    (stats: GameProgressPayload) => emitGameProgress('rain', stats),
+    [emitGameProgress]
+  );
+  const handleScrambleProgress = useCallback(
+    (stats: GameProgressPayload) => emitGameProgress('scramble', stats),
+    [emitGameProgress]
+  );
+  const handlePilotProgress = useCallback(
+    (stats: GameProgressPayload) => emitGameProgress('pilot', stats),
+    [emitGameProgress]
+  );
 
   if (selectedGame === null) {
     return (
@@ -205,15 +286,17 @@ export function GameHub({ items, deckTitle }: GameHubProps) {
       </div>
 
       {selectedGame === 'memory' ? (
-        <MemoryMatchGame items={items} deckTitle={deckTitle} />
+        <MemoryMatchGame items={items} deckTitle={deckTitle} onProgress={handleMemoryProgress} />
       ) : selectedGame === 'boss' ? (
-        <WordBossGame items={items} deckTitle={deckTitle} />
+        <WordBossGame items={items} deckTitle={deckTitle} onProgress={handleBossProgress} />
       ) : selectedGame === 'blitz' ? (
-        <WordBlitzGame items={items} deckTitle={deckTitle} />
+        <WordBlitzGame items={items} deckTitle={deckTitle} onProgress={handleBlitzProgress} />
       ) : selectedGame === 'rain' ? (
-        <WordRainGame items={items} deckTitle={deckTitle} />
+        <WordRainGame items={items} deckTitle={deckTitle} onProgress={handleRainProgress} />
+      ) : selectedGame === 'scramble' ? (
+        <WordScrambleGame items={items} deckTitle={deckTitle} onProgress={handleScrambleProgress} />
       ) : (
-        <WordScrambleGame items={items} deckTitle={deckTitle} />
+        <SkyPilotGame items={items} deckTitle={deckTitle} onProgress={handlePilotProgress} />
       )}
     </div>
   );

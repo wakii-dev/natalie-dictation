@@ -39,7 +39,9 @@ export function ControlSidebar({
   onRestart,
   onJumpToIndex,
 }: ControlSidebarProps) {
+  const isDictation = activeDeck.deckType === 'dictation';
   const masteredInDeck = items.filter((item) => masteryMap[item.id]).length;
+  const answeredInSession = items.filter((item) => answeredIds[item.id] !== undefined).length;
 
   return (
     <aside className="space-y-4 sm:space-y-5">
@@ -61,9 +63,9 @@ export function ControlSidebar({
             <p className="mt-0.5 text-xl font-bold text-slate-900 tabular-nums">{streak}</p>
           </div>
           <div>
-            <p className="text-xs text-slate-500">Đã thuộc</p>
+            <p className="text-xs text-slate-500">{isDictation ? 'Đã qua' : 'Đã thuộc'}</p>
             <p className="mt-0.5 text-xl font-bold text-emerald-700 tabular-nums">
-              {masteredInDeck}/{items.length}
+              {isDictation ? answeredInSession : masteredInDeck}/{items.length}
             </p>
           </div>
         </div>
@@ -71,7 +73,16 @@ export function ControlSidebar({
 
       <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4 sm:space-y-5">
         <div>
-          <p className="text-xs font-medium text-slate-500">Bộ từ vựng đang học</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-slate-500">
+              {isDictation ? 'Bài nghe Dictation' : 'Bộ từ vựng đang học'}
+            </p>
+            {isDictation && (
+              <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 text-[11px] font-semibold">
+                {activeDeck.audioDurationSec ? 'Audio thật' : activeDeck.accent === 'en-US' ? 'Giọng Mỹ' : 'Giọng Anh'}
+              </span>
+            )}
+          </div>
           <h2 className="mt-1 text-sm font-bold text-slate-900">{activeDeck.title}</h2>
           {activeDeck.subtitle && (
             <p className="mt-1.5 text-xs text-slate-500 leading-relaxed">
@@ -80,50 +91,54 @@ export function ControlSidebar({
           )}
         </div>
 
-        <div className="border-t border-slate-100 pt-4">
-          <p className="text-sm font-bold text-slate-900">Chiều luyện tập</p>
-          <div className="mt-2 grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
-            <button
-              type="button"
-              onClick={() => onDirectionChange('vi-to-en')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                direction === 'vi-to-en'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Việt → Anh
-            </button>
-            <button
-              type="button"
-              onClick={() => onDirectionChange('en-to-vi')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                direction === 'en-to-vi'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Anh → Việt
-            </button>
+        {!isDictation && (
+          <div className="border-t border-slate-100 pt-4">
+            <p className="text-sm font-bold text-slate-900">Chiều luyện tập</p>
+            <div className="mt-2 grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
+              <button
+                type="button"
+                onClick={() => onDirectionChange('vi-to-en')}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                  direction === 'vi-to-en'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Việt → Anh
+              </button>
+              <button
+                type="button"
+                onClick={() => onDirectionChange('en-to-vi')}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                  direction === 'en-to-vi'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Anh → Việt
+              </button>
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="border-t border-slate-100 pt-4 space-y-2.5">
-          <button
-            type="button"
-            onClick={onToggleShuffle}
-            className={`w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-medium rounded-lg border transition-colors ${
-              shuffled
-                ? 'bg-[#1769AA]/10 border-[#1769AA]/30 text-[#1769AA]'
-                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            <span className="inline-flex items-center gap-2">
-              <Shuffle className="w-4 h-4" />
-              Xáo trộn thứ tự từ
-            </span>
-            <span>{shuffled ? 'Đang bật' : 'Đang tắt'}</span>
-          </button>
+          {!isDictation && (
+            <button
+              type="button"
+              onClick={onToggleShuffle}
+              className={`w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-medium rounded-lg border transition-colors ${
+                shuffled
+                  ? 'bg-[#1769AA]/10 border-[#1769AA]/30 text-[#1769AA]'
+                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Shuffle className="w-4 h-4" />
+                Xáo trộn thứ tự từ
+              </span>
+              <span>{shuffled ? 'Đang bật' : 'Đang tắt'}</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -136,7 +151,7 @@ export function ControlSidebar({
           >
             <span className="inline-flex items-center gap-2">
               <Volume2 className="w-4 h-4" />
-              Tự động đọc phát âm
+              {isDictation ? 'Tự động phát khi sang câu' : 'Tự động đọc phát âm'}
             </span>
             <span>{autoSpeak ? 'Đang bật' : 'Đang tắt'}</span>
           </button>
@@ -154,7 +169,9 @@ export function ControlSidebar({
 
       <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-bold text-slate-900">Danh sách câu</h2>
+          <h2 className="text-sm font-bold text-slate-900">
+            {isDictation ? 'Thứ tự câu trong bài' : 'Danh sách câu'}
+          </h2>
           <span className="text-xs text-slate-500 tabular-nums">
             {Math.min(currentIndex + 1, items.length)}/{items.length}
           </span>
@@ -182,7 +199,11 @@ export function ControlSidebar({
                 key={item.id}
                 type="button"
                 onClick={() => onJumpToIndex(idx)}
-                title={`${idx + 1}. ${item.vi} — ${item.en}`}
+                title={
+                  isDictation
+                    ? `Câu ${idx + 1}${item.speaker ? ` (${item.speaker})` : ''}`
+                    : `${idx + 1}. ${item.vi} — ${item.en}`
+                }
                 className={`h-9 sm:h-8 text-xs font-mono font-medium border rounded-md transition-colors tabular-nums ${btnClass}`}
               >
                 {idx + 1}
@@ -194,3 +215,4 @@ export function ControlSidebar({
     </aside>
   );
 }
+

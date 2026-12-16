@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, RotateCw, Volume2, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, ChevronLeft, ChevronRight, RotateCw, Sparkles, Trophy, Volume2, X } from 'lucide-react';
 import { VocabItem } from '../data/flyersDecks';
 import { speakEnglish, formatPos } from '../utils/speech';
+import { playCelebrationFanfareFx } from '../utils/soundFx';
 import { Direction } from './TypingQuiz';
 import { ExampleSentence } from './ExampleSentence';
+import { FireworksOverlay } from './FireworksOverlay';
 
 interface FlashcardDeckProps {
   items: VocabItem[];
@@ -13,6 +15,7 @@ interface FlashcardDeckProps {
   masteryMap: Record<string, boolean>;
   onIndexChange: (index: number) => void;
   onMarkMastery: (itemId: string, mastered: boolean) => void;
+  onInteract?: (itemId: string) => void;
 }
 
 export function FlashcardDeck({
@@ -23,8 +26,32 @@ export function FlashcardDeck({
   masteryMap,
   onIndexChange,
   onMarkMastery,
+  onInteract,
 }: FlashcardDeckProps) {
   const [flipped, setFlipped] = useState(false);
+  const [showCelebration, setShowCelebration] = useState(false);
+  const [celebrationKey, setCelebrationKey] = useState(0);
+
+  const masteredCount = items.filter((item) => Boolean(masteryMap[item.id])).length;
+  const prevDeckRef = useRef<VocabItem[]>(items);
+  const prevMasteredRef = useRef<number>(masteredCount);
+
+  useEffect(() => {
+    if (prevDeckRef.current !== items) {
+      prevDeckRef.current = items;
+      prevMasteredRef.current = masteredCount;
+      setShowCelebration(false);
+      return;
+    }
+    if (items.length > 0 && prevMasteredRef.current < items.length && masteredCount === items.length) {
+      setShowCelebration(true);
+      setCelebrationKey((k) => k + 1);
+      playCelebrationFanfareFx();
+    } else if (masteredCount < items.length) {
+      setShowCelebration(false);
+    }
+    prevMasteredRef.current = masteredCount;
+  }, [items, masteredCount]);
 
   const safeIndex = Math.min(Math.max(0, currentIndex), Math.max(0, items.length - 1));
   const currentItem = items[safeIndex];
@@ -75,14 +102,46 @@ export function FlashcardDeck({
   const toggleFlip = () => {
     const next = !flipped;
     setFlipped(next);
+    onInteract?.(currentItem.id);
     if (next && autoSpeak) {
       speakEnglish(currentItem.en);
     }
   };
 
   return (
-    <section className="bg-white border border-slate-200 rounded-xl p-4 sm:p-8">
-      <div className="flex items-center justify-between gap-2.5 sm:gap-4">
+    <>
+      <FireworksOverlay active={showCelebration} triggerKey={celebrationKey} />
+      <section className="bg-white border border-slate-200 rounded-xl p-4 sm:p-8">
+        {showCelebration && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-amber-900">
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-bold">
+              <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
+              <span>Tuyệt vời! Bạn đã thuộc toàn bộ {items.length} từ trong bộ này!</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setCelebrationKey((k) => k + 1);
+                  playCelebrationFanfareFx();
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-200/80 hover:bg-amber-200 text-xs font-semibold text-amber-950 transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                Pháo hoa
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowCelebration(false)}
+                aria-label="Đóng thông báo chúc mừng"
+                className="p-1 rounded-md text-amber-700 hover:bg-amber-200/60 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+        <div className="flex items-center justify-between gap-2.5 sm:gap-4">
         <div className="text-xs sm:text-sm text-slate-500 flex items-center gap-2">
           <span className="font-semibold text-slate-700 tabular-nums">
             Thẻ {safeIndex + 1}/{items.length}
@@ -101,7 +160,10 @@ export function FlashcardDeck({
 
         <button
           type="button"
-          onClick={() => speakEnglish(currentItem.en)}
+          onClick={() => {
+            onInteract?.(currentItem.id);
+            speakEnglish(currentItem.en);
+          }}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
         >
           <Volume2 className="w-4 h-4 text-[#1769AA]" />
@@ -210,5 +272,6 @@ export function FlashcardDeck({
         </button>
       </div>
     </section>
+    </>
   );
 }

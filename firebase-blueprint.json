@@ -1,0 +1,572 @@
+{
+  "entities": {
+    "Deck": {
+      "title": "Deck",
+      "description": "A vocabulary or passage dictation study deck containing up to 500 items.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "URL-safe deck slug identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Display title of the study deck.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Subtitle describing the deck.",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "grade": {
+          "type": "string",
+          "description": "Optional class or grade label.",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "deckType": {
+          "type": "string",
+          "description": "Deck category controlling student practice UI.",
+          "enum": ["vocab", "dictation"]
+        },
+        "accent": {
+          "type": "string",
+          "description": "Preferred English speech accent for TTS playback.",
+          "enum": ["en-GB", "en-US"]
+        },
+        "audioUrl": {
+          "type": "string",
+          "description": "Optional HTTPS URL to audio hosted in Firebase Storage or external CDN.",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "audioStorageMode": {
+          "type": "string",
+          "description": "How audio for this dictation deck is stored.",
+          "enum": ["none", "url", "storage", "chunks"]
+        },
+        "audioMimeType": {
+          "type": "string",
+          "description": "MIME type of uploaded dictation audio.",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "audioDurationSec": {
+          "type": "number",
+          "description": "Total audio duration in seconds (up to 3600s)."
+        },
+        "isCustom": {
+          "type": "boolean",
+          "description": "Whether the deck was created by a teacher or admin."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who created the deck.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list of vocabulary or dictation sentence items (1 to 500 entries)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the deck was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the deck was last updated."
+        }
+      },
+      "required": ["id", "title", "subtitle", "isCustom", "ownerId", "items", "createdAt", "updatedAt"]
+    },
+    "DeckAudioChunk": {
+      "title": "DeckAudioChunk",
+      "description": "Bounded base64 slice of a short (<5 min) dictation audio stored under a deck when external storage is unavailable.",
+      "type": "object",
+      "properties": {
+        "chunkIndex": {
+          "type": "integer",
+          "description": "Zero-based sequential index of the audio chunk (0..29)."
+        },
+        "totalChunks": {
+          "type": "integer",
+          "description": "Total number of audio chunks for this deck (1..30)."
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "Audio MIME type.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "data": {
+          "type": "string",
+          "description": "Base64-encoded audio chunk slice (<= 550000 chars).",
+          "minLength": 1,
+          "maxLength": 550000
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning the parent deck.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the audio chunk was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the audio chunk was updated."
+        }
+      },
+      "required": ["chunkIndex", "totalChunks", "mimeType", "data", "ownerId", "createdAt", "updatedAt"]
+    },
+    "UserProgress": {
+      "title": "UserProgress",
+      "description": "Per-user vocabulary mastery, best scores, hidden built-in decks, and study preferences.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this progress record.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "masteryMap": {
+          "type": "object",
+          "description": "Map of vocab item ID to boolean mastery state."
+        },
+        "bestScores": {
+          "type": "object",
+          "description": "Map of deck ID to highest score achieved."
+        },
+        "hiddenBuiltInIds": {
+          "type": "array",
+          "description": "Bounded list of hidden built-in deck IDs (max 50)."
+        },
+        "direction": {
+          "type": "string",
+          "description": "Preferred translation quiz direction.",
+          "enum": ["vi-to-en", "en-to-vi"]
+        },
+        "autoSpeak": {
+          "type": "boolean",
+          "description": "Whether pronunciation plays automatically."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the progress document was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the progress document was last updated."
+        }
+      },
+      "required": ["userId", "masteryMap", "bestScores", "hiddenBuiltInIds", "direction", "autoSpeak", "createdAt", "updatedAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Server-managed administrator marker document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the administrator.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["userId", "createdAt"]
+    },
+    "Classroom": {
+      "title": "Classroom",
+      "description": "A class created by an admin/teacher that groups student members.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "URL-safe class identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the class (e.g. Flyers 5A).",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional schedule or notes about the class.",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the teacher or admin who owns this class.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the class was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the class was last updated."
+        }
+      },
+      "required": ["id", "name", "description", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Student username allowlist entry assigned to a class.",
+      "type": "object",
+      "properties": {
+        "username": {
+          "type": "string",
+          "description": "Normalized lowercase student username.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional student display name.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "classId": {
+          "type": "string",
+          "description": "Referenced Classroom document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "className": {
+          "type": "string",
+          "description": "Cached class name for display.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the student username is currently allowed to enter the class."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the teacher or admin who added the student.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the student entry was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the student entry was last updated."
+        }
+      },
+      "required": ["username", "displayName", "classId", "className", "active", "ownerId", "createdAt", "updatedAt"]
+    },
+    "DeckProgress": {
+      "title": "DeckProgress",
+      "description": "Per-student practice tracking record for a specific vocabulary or dictation deck.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Composite identifier formatted as {username}__{deckId}__{mode}.",
+          "minLength": 3,
+          "maxLength": 240,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "description": "Student username.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Student display name.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "classId": {
+          "type": "string",
+          "description": "Classroom ID the student belongs to.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "className": {
+          "type": "string",
+          "description": "Classroom name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Teacher/Admin Firebase Auth UID owning the student record.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deckId": {
+          "type": "string",
+          "description": "Study deck ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deckTitle": {
+          "type": "string",
+          "description": "Study deck title.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "score": {
+          "type": "integer",
+          "description": "Latest session score."
+        },
+        "bestScore": {
+          "type": "integer",
+          "description": "Highest score achieved on this deck."
+        },
+        "totalItems": {
+          "type": "integer",
+          "description": "Total items in the deck."
+        },
+        "correctCount": {
+          "type": "integer",
+          "description": "Number of correct answers in the latest session."
+        },
+        "wrongCount": {
+          "type": "integer",
+          "description": "Number of wrong answers in the latest session."
+        },
+        "masteredCount": {
+          "type": "integer",
+          "description": "Number of mastered items in this deck."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the student has answered all items in the deck."
+        },
+        "lastMode": {
+          "type": "string",
+          "description": "Most recent practice mode used.",
+          "enum": ["typing", "dictation", "cloze", "scramble", "choice", "flashcards", "wordbank", "video", "game"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when tracking started."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest practice update."
+        }
+      },
+      "required": [
+        "id",
+        "username",
+        "displayName",
+        "classId",
+        "className",
+        "ownerId",
+        "deckId",
+        "deckTitle",
+        "score",
+        "bestScore",
+        "totalItems",
+        "correctCount",
+        "wrongCount",
+        "masteredCount",
+        "completed",
+        "lastMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ClassLeaderboardEntry": {
+      "title": "ClassLeaderboardEntry",
+      "description": "Aggregated student score and achievement summary scoped to a single classroom leaderboard.",
+      "type": "object",
+      "properties": {
+        "username": {
+          "type": "string",
+          "description": "Normalized lowercase student username.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Student display name.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "classId": {
+          "type": "string",
+          "description": "Classroom document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "className": {
+          "type": "string",
+          "description": "Classroom display name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Teacher/Admin Firebase Auth UID owning the classroom.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the student is active in the classroom."
+        },
+        "studyScore": {
+          "type": "integer",
+          "description": "Sum of best scores across study modes."
+        },
+        "gameScore": {
+          "type": "integer",
+          "description": "Sum of best mini-game scores across decks."
+        },
+        "completedCount": {
+          "type": "integer",
+          "description": "Total completed deck-mode sessions."
+        },
+        "masteredTotal": {
+          "type": "integer",
+          "description": "Total mastered items across distinct decks."
+        },
+        "correctTotal": {
+          "type": "integer",
+          "description": "Cumulative correct answers across recorded sessions."
+        },
+        "wrongTotal": {
+          "type": "integer",
+          "description": "Cumulative wrong answers across recorded sessions."
+        },
+        "records": {
+          "type": "object",
+          "description": "Bounded map (max 300 entries) keyed by {deckId}__{mode} with per-deck/mode best stats."
+        },
+        "lastDeckTitle": {
+          "type": "string",
+          "description": "Most recently practiced deck title.",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "lastMode": {
+          "type": "string",
+          "description": "Most recently practiced mode.",
+          "enum": ["", "typing", "dictation", "cloze", "scramble", "choice", "flashcards", "wordbank", "video", "game"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when leaderboard entry was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when leaderboard entry was last updated."
+        }
+      },
+      "required": [
+        "username",
+        "displayName",
+        "classId",
+        "className",
+        "ownerId",
+        "active",
+        "studyScore",
+        "gameScore",
+        "completedCount",
+        "masteredTotal",
+        "correctTotal",
+        "wrongTotal",
+        "records",
+        "lastDeckTitle",
+        "lastMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/decks/{deckId}": {
+      "schema": { "$ref": "#/entities/Deck" },
+      "description": "Custom vocabulary or dictation decks shared via direct link (/deck/:deckId) and managed by their owner or admin."
+    },
+    "/decks/{deckId}/audioChunks/{chunkIndex}": {
+      "schema": { "$ref": "#/entities/DeckAudioChunk" },
+      "description": "Bounded base64 audio slices (<5 min recordings) scoped to a specific dictation deck."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProgress" },
+      "description": "Private learning progress and settings for each authenticated user."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Admin RBAC marker collection."
+    },
+    "/classes/{classId}": {
+      "schema": { "$ref": "#/entities/Classroom" },
+      "description": "Classes managed by admin/teachers."
+    },
+    "/classes/{classId}/leaderboard/{username}": {
+      "schema": { "$ref": "#/entities/ClassLeaderboardEntry" },
+      "description": "Per-class student leaderboard summaries scoped to a single classroom."
+    },
+    "/students/{username}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Allowed student usernames belonging to classes, used for class entry verification."
+    },
+    "/deckProgress/{progressId}": {
+      "schema": { "$ref": "#/entities/DeckProgress" },
+      "description": "Per-student tracking records by deck for teacher monitoring."
+    }
+  }
+}

@@ -1,5 +1,9 @@
 import { LOOK1_IMAGES } from './look1Images';
 
+export type DeckType = 'vocab' | 'dictation';
+export type AudioStorageMode = 'none' | 'url' | 'storage' | 'chunks';
+export type AccentCode = 'en-GB' | 'en-US';
+
 export interface VocabItem {
   id: string;
   vi: string;
@@ -10,6 +14,10 @@ export interface VocabItem {
   example?: string;
   exampleVi?: string;
   image?: string;
+  speaker?: string;
+  startSec?: number;
+  endSec?: number;
+  clozeWords?: string[];
 }
 
 export interface VocabDeck {
@@ -17,6 +25,12 @@ export interface VocabDeck {
   title: string;
   subtitle: string;
   grade?: string;
+  deckType?: DeckType;
+  accent?: AccentCode;
+  audioUrl?: string;
+  audioStorageMode?: AudioStorageMode;
+  audioMimeType?: string;
+  audioDurationSec?: number;
   isCustom?: boolean;
   items: VocabItem[];
   createdAt?: string;
@@ -749,7 +763,391 @@ const FLYERS_CS1_UNIT3_ITEMS: VocabItem[] = [
   { id: 'fcs1-38', vi: 'Sẵn sàng', en: 'ready', pos: 'adj', ipa: '/ˈredi/', example: 'I am ready for lunch.', exampleVi: 'Tôi đã sẵn sàng cho bữa trưa.' },
 ];
 
+const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
+  {
+    id: 'p2l3-1',
+    speaker: 'Daniel',
+    en: 'So, Grace. What activities are you going to choose for your Duke of Edinburgh?',
+    vi: 'Vậy Grace à, bạn dự định chọn những hoạt động nào cho giải thưởng Duke of Edinburgh của mình?',
+    startSec: 2.25,
+    endSec: 7.45,
+    clozeWords: ['activities', 'choose'],
+  },
+  {
+    id: 'p2l3-2',
+    speaker: 'Grace',
+    en: "I'm going to do art for my skill, of course! I love it and I really want to improve.",
+    vi: 'Tất nhiên là mình sẽ chọn mỹ thuật cho phần kỹ năng rồi! Mình rất thích nó và thực sự muốn tiến bộ hơn.',
+    startSec: 7.65,
+    endSec: 15.05,
+    clozeWords: ['skill', 'improve'],
+  },
+  {
+    id: 'p2l3-3',
+    speaker: 'Grace',
+    en: "And for my fitness, I'd like to do modern dance.",
+    vi: 'Còn về phần thể lực, mình muốn tập nhảy hiện đại.',
+    startSec: 15.1,
+    endSec: 19.55,
+    clozeWords: ['fitness', 'modern'],
+  },
+  {
+    id: 'p2l3-4',
+    speaker: 'Grace',
+    en: "I'm not sure about the volunteering yet. What about you, Daniel?",
+    vi: 'Mình vẫn chưa chắc chắn về hoạt động tình nguyện lắm. Còn bạn thì sao, Daniel?',
+    startSec: 19.7,
+    endSec: 24.95,
+    clozeWords: ['sure', 'volunteering'],
+  },
+  {
+    id: 'p2l3-5',
+    speaker: 'Daniel',
+    en: "For my fitness, I'm going to do hockey.",
+    acceptedEn: ["For my fitness, I'm going to do hockey.", "For my fitness I'm going to keep doing hockey."],
+    vi: 'Về phần thể lực, mình sẽ tiếp tục chơi khúc côn cầu.',
+    startSec: 24.98,
+    endSec: 28.1,
+    clozeWords: ['fitness', 'hockey'],
+  },
+  {
+    id: 'p2l3-6',
+    speaker: 'Daniel',
+    en: "There's a club near my house, so I'm going to join that.",
+    vi: 'Có một câu lạc bộ ở gần nhà mình, nên mình sẽ tham gia câu lạc bộ đó.',
+    startSec: 28.15,
+    endSec: 31.75,
+    clozeWords: ['club', 'join'],
+  },
+  {
+    id: 'p2l3-7',
+    speaker: 'Daniel',
+    en: "And for my skill, I'm going to learn the drums.",
+    vi: 'Còn về phần kỹ năng, mình sẽ học đánh trống.',
+    startSec: 31.85,
+    endSec: 37.0,
+    clozeWords: ['learn', 'drums'],
+  },
+  {
+    id: 'p2l3-8',
+    speaker: 'Grace',
+    en: "But Daniel, you're already learning the guitar and the keyboard.",
+    vi: 'Nhưng Daniel ơi, bạn đang học cả đàn ghi-ta và đàn organ rồi mà.',
+    startSec: 37.05,
+    endSec: 42.25,
+    clozeWords: ['guitar', 'keyboard'],
+  },
+  {
+    id: 'p2l3-9',
+    speaker: 'Grace',
+    en: "You can't learn three instruments, can you?",
+    vi: 'Bạn không thể học cùng lúc ba nhạc cụ đâu, đúng không?',
+    startSec: 42.28,
+    endSec: 45.42,
+    clozeWords: ['three', 'instruments'],
+  },
+  {
+    id: 'p2l3-10',
+    speaker: 'Daniel',
+    en: 'Why not?',
+    vi: 'Sao lại không chứ?',
+    startSec: 45.45,
+    endSec: 47.05,
+    clozeWords: ['Why'],
+  },
+  {
+    id: 'p2l3-11',
+    speaker: 'Finn',
+    en: "Excuse me! I'm Finn.",
+    vi: 'Xin lỗi nhé! Mình là Finn.',
+    startSec: 47.2,
+    endSec: 50.25,
+    clozeWords: ['Excuse'],
+  },
+  {
+    id: 'p2l3-12',
+    speaker: 'Finn',
+    en: 'I heard you talking about the DofE.',
+    vi: 'Mình nghe thấy hai bạn đang nói về giải thưởng DofE.',
+    startSec: 50.25,
+    endSec: 53.3,
+    clozeWords: ['heard', 'talking'],
+  },
+  {
+    id: 'p2l3-13',
+    speaker: 'Finn',
+    en: "I'm a new student at this school, and I'm going to do the award too.",
+    vi: 'Mình là học sinh mới của trường này, và mình cũng dự định tham gia giải thưởng đó.',
+    startSec: 53.32,
+    endSec: 59.55,
+    clozeWords: ['student', 'award'],
+  },
+  {
+    id: 'p2l3-14',
+    speaker: 'Daniel',
+    en: "Hi, Finn. I'm Daniel and this is Grace.",
+    acceptedEn: ["Hi, Finn. I'm Daniel and this is Grace.", "Oh, hi Finn. I'm Daniel and this is Grace."],
+    vi: 'Chào Finn. Mình là Daniel còn đây là Grace.',
+    startSec: 59.58,
+    endSec: 63.92,
+    clozeWords: ['Daniel', 'Grace'],
+  },
+  {
+    id: 'p2l3-15',
+    speaker: 'Grace',
+    en: "Hi, Finn. So, do you know what activities you're going to do?",
+    vi: 'Chào Finn. Vậy bạn đã biết mình sẽ chọn những hoạt động nào chưa?',
+    startSec: 63.95,
+    endSec: 67.55,
+    clozeWords: ['know', 'activities'],
+  },
+  {
+    id: 'p2l3-16',
+    speaker: 'Finn',
+    en: 'No, not yet!',
+    vi: 'Chưa, mình vẫn chưa biết!',
+    startSec: 67.55,
+    endSec: 69.65,
+    clozeWords: ['yet'],
+  },
+  {
+    id: 'p2l3-17',
+    speaker: 'Grace',
+    en: 'Well, what do you like doing in your free time?',
+    vi: 'Vậy bạn thích làm gì vào thời gian rảnh?',
+    startSec: 69.75,
+    endSec: 74.05,
+    clozeWords: ['free', 'time'],
+  },
+  {
+    id: 'p2l3-18',
+    speaker: 'Finn',
+    en: "I like computer games, and I'm quite good at chess.",
+    acceptedEn: [
+      "I like computer games, and I'm quite good at chess.",
+      "I like computer games. And I'm quite good at chess.",
+    ],
+    vi: 'Mình thích chơi trò chơi điện tử trên máy tính. Và mình cũng chơi cờ vua khá giỏi.',
+    startSec: 74.08,
+    endSec: 79.1,
+    clozeWords: ['computer', 'chess'],
+  },
+  {
+    id: 'p2l3-19',
+    speaker: 'Daniel',
+    en: 'So, you could do chess for your skill.',
+    vi: 'Vậy bạn có thể chọn cờ vua cho phần kỹ năng của mình đấy.',
+    startSec: 79.15,
+    endSec: 83.2,
+    clozeWords: ['chess', 'skill'],
+  },
+  {
+    id: 'p2l3-20',
+    speaker: 'Daniel',
+    en: "Look, it's here on the website.",
+    vi: 'Nhìn nè, nó có sẵn ngay trên trang web này luôn.',
+    startSec: 83.25,
+    endSec: 87.15,
+    clozeWords: ['website'],
+  },
+  {
+    id: 'p2l3-21',
+    speaker: 'Finn',
+    en: 'Oh, brilliant!',
+    vi: 'Ồ, tuyệt quá!',
+    startSec: 87.2,
+    endSec: 88.3,
+    clozeWords: ['brilliant'],
+  },
+  {
+    id: 'p2l3-22',
+    speaker: 'Grace',
+    en: 'And what about your fitness? What sports do you like?',
+    vi: 'Thế còn phần thể lực thì sao? Bạn thích những môn thể thao nào?',
+    startSec: 88.35,
+    endSec: 93.45,
+    clozeWords: ['fitness', 'sports'],
+  },
+  {
+    id: 'p2l3-23',
+    speaker: 'Finn',
+    en: "That's the problem. I don't really like sports – well, I don't like team sports anyway.",
+    acceptedEn: [
+      "That's the problem. I don't really like sports - well, I don't like team sports anyway.",
+    ],
+    vi: 'Vấn đề là ở chỗ đó đấy. Mình không thực sự thích thể thao lắm — à, dù sao thì mình không thích các môn thể thao đồng đội.',
+    startSec: 93.48,
+    endSec: 101.15,
+    clozeWords: ['problem', 'team'],
+  },
+  {
+    id: 'p2l3-24',
+    speaker: 'Grace',
+    en: "You don't have to do a team sport. You can do something like dance.",
+    vi: 'Bạn không nhất thiết phải chọn môn thể thao đồng đội đâu. Bạn có thể tập những môn như nhảy múa chẳng hạn.',
+    startSec: 101.18,
+    endSec: 107.3,
+    clozeWords: ['team', 'dance'],
+  },
+  {
+    id: 'p2l3-25',
+    speaker: 'Grace',
+    en: 'Or swimming? Or running?',
+    vi: 'Hoặc bơi lội? Hay chạy bộ?',
+    startSec: 107.35,
+    endSec: 111.35,
+    clozeWords: ['swimming', 'running'],
+  },
+  {
+    id: 'p2l3-26',
+    speaker: 'Finn',
+    en: "Running sounds good! Oh, thanks guys – you're so helpful!",
+    acceptedEn: ["Running sounds good! Oh, thanks guys - you're so helpful!"],
+    vi: 'Chạy bộ nghe hay đấy! Ồ, cảm ơn các bạn nhé — hai bạn thật tốt bụng!',
+    startSec: 111.45,
+    endSec: 115.65,
+    clozeWords: ['Running', 'helpful'],
+  },
+  {
+    id: 'p2l3-27',
+    speaker: 'Daniel',
+    en: "No problem. But the volunteering's more difficult.",
+    vi: 'Không có gì đâu. Nhưng phần hoạt động tình nguyện thì khó chọn hơn.',
+    startSec: 115.75,
+    endSec: 119.05,
+    clozeWords: ['problem', 'difficult'],
+  },
+  {
+    id: 'p2l3-28',
+    speaker: 'Finn',
+    en: "Well, why don't you both come round to my house at the weekend and we can talk about it then?",
+    vi: 'Vậy cuối tuần này sao cả hai bạn không qua nhà mình chơi rồi chúng ta cùng bàn về chuyện đó nhé?',
+    startSec: 119.1,
+    endSec: 125.68,
+    clozeWords: ['weekend', 'house'],
+  },
+  {
+    id: 'p2l3-29',
+    speaker: 'Daniel',
+    en: 'OK! Where do you live?',
+    vi: 'Được thôi! Bạn sống ở đâu vậy?',
+    startSec: 125.72,
+    endSec: 127.95,
+    clozeWords: ['live'],
+  },
+  {
+    id: 'p2l3-30',
+    speaker: 'Finn',
+    en: 'Just around the corner from school. My address is 33 Alloway Road.',
+    vi: 'Ngay góc phố gần trường mình thôi. Địa chỉ của mình là số 33 đường Alloway.',
+    startSec: 128.0,
+    endSec: 133.45,
+    clozeWords: ['corner', 'address'],
+  },
+  {
+    id: 'p2l3-31',
+    speaker: 'Finn',
+    en: "That's A-double L-O-W-A-Y.",
+    acceptedEn: ["That's A-DOUBLE L-O-W-A-Y.", 'That is A double L O W A Y.'],
+    vi: 'Tên đường đánh vần là A-hai chữ L-O-W-A-Y.',
+    startSec: 133.48,
+    endSec: 138.48,
+    clozeWords: ['double'],
+  },
+  {
+    id: 'p2l3-32',
+    speaker: 'Grace',
+    en: 'Great. Got that. I need to ask my mum first and then I can let you know.',
+    vi: 'Tuyệt. Mình ghi lại rồi. Mình cần hỏi ý kiến mẹ trước rồi sẽ báo cho bạn biết nhé.',
+    startSec: 138.55,
+    endSec: 143.78,
+    clozeWords: ['ask', 'know'],
+  },
+  {
+    id: 'p2l3-33',
+    speaker: 'Grace',
+    en: "Can I text or call you tonight? What's your number?",
+    vi: 'Tối nay mình nhắn tin hoặc gọi điện cho bạn được không? Số điện thoại của bạn là gì?',
+    startSec: 143.8,
+    endSec: 148.18,
+    clozeWords: ['text', 'number'],
+  },
+  {
+    id: 'p2l3-34',
+    speaker: 'Finn',
+    en: "It's oh seven three four, double six seven, three seven eight.",
+    acceptedEn: ["It's 0734 667 378.", "It's oh seven three four double six seven three seven eight."],
+    vi: 'Số của mình là 0734 667 378.',
+    startSec: 148.22,
+    endSec: 156.5,
+    clozeWords: ['seven', 'double'],
+  },
+  {
+    id: 'p2l3-35',
+    speaker: 'Daniel',
+    en: "Thanks. And what's your email address? I can let you know if I find any good websites about volunteering.",
+    vi: 'Cảm ơn nhé. Còn địa chỉ email của bạn là gì? Nếu tìm thấy trang web nào hay về hoạt động tình nguyện, mình sẽ gửi cho bạn.',
+    startSec: 156.65,
+    endSec: 164.45,
+    clozeWords: ['email', 'websites'],
+  },
+  {
+    id: 'p2l3-36',
+    speaker: 'Finn',
+    en: 'Yes, f dot townsend 56 at facemail dot com.',
+    acceptedEn: ['Yes, f.townsend56@facemail.com.', 'Yes, f dot townsend fifty-six at facemail dot com.'],
+    vi: 'Ừ, là f.townsend56@facemail.com.',
+    startSec: 164.48,
+    endSec: 174.18,
+    clozeWords: ['townsend', 'facemail'],
+  },
+  {
+    id: 'p2l3-37',
+    speaker: 'Daniel',
+    en: 'f dot ... How do you spell Townsend?',
+    vi: 'f chấm ... Tên Townsend đánh vần như thế nào vậy?',
+    startSec: 174.25,
+    endSec: 179.1,
+    clozeWords: ['spell'],
+  },
+  {
+    id: 'p2l3-38',
+    speaker: 'Finn',
+    en: 'T-O-W-N-S-E-N-D.',
+    vi: 'T-O-W-N-S-E-N-D.',
+    startSec: 179.15,
+    endSec: 189.4,
+    clozeWords: ['T-O-W-N-S-E-N-D'],
+  },
+  {
+    id: 'p2l3-39',
+    speaker: 'Daniel',
+    en: 'OK ... f dot townsend fifty-six at facemail dot com. Thanks!',
+    acceptedEn: [
+      'OK, f.townsend56@facemail.com. Thanks!',
+      'OK ... f dot townsend 56 at facemail dot com. Thanks!',
+    ],
+    vi: 'Được rồi... f.townsend56@facemail.com. Cảm ơn bạn nhé!',
+    startSec: 189.42,
+    endSec: 197.8,
+    clozeWords: ['townsend', 'Thanks'],
+  },
+];
+
 export const DEFAULT_DECKS: VocabDeck[] = [
+  {
+    id: 'prepare2-l3-dofe-dictation',
+    title: 'Prepare 2 · Unit 3: Duke of Edinburgh (Nghe chép)',
+    subtitle: 'Hội thoại Daniel, Grace & Finn chọn hoạt động DofE (39 câu · Audio gốc Anh-Anh)',
+    grade: 'Prepare 2 · Dictation',
+    deckType: 'dictation',
+    accent: 'en-GB',
+    audioUrl: '/assets/aistudio/PREPARE2_L3_SB_007_67324d7b.mp3',
+    audioStorageMode: 'url',
+    audioMimeType: 'audio/mpeg',
+    audioDurationSec: 200.6,
+    items: PREPARE2_L3_DOFE_ITEMS,
+  },
   {
     id: 'flyers-cs1-unit3',
     title: 'Flyers CS1',

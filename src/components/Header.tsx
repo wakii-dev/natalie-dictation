@@ -1,9 +1,21 @@
 import { ReactNode } from 'react';
+import type { DeckType } from '../data/flyersDecks';
 
-export type PracticeMode = 'typing' | 'dictation' | 'choice' | 'flashcards' | 'wordbank' | 'video' | 'game';
+export type PracticeMode =
+  | 'typing'
+  | 'dictation'
+  | 'cloze'
+  | 'scramble'
+  | 'choice'
+  | 'flashcards'
+  | 'wordbank'
+  | 'video'
+  | 'game'
+  | 'leaderboard';
 
 interface HeaderProps {
   mode: PracticeMode;
+  deckType?: DeckType;
   onModeChange: (mode: PracticeMode) => void;
   onRestart: () => void;
 }
@@ -17,7 +29,69 @@ interface NavItemConfig {
   icon: ReactNode;
 }
 
-const NAV_ITEMS: NavItemConfig[] = [
+const HEADPHONES_ICON = (
+  <svg
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+    className="w-4 h-4 shrink-0 stroke-current fill-none"
+    strokeWidth={2}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M4 13v-2a8 8 0 0 1 16 0v2" />
+    <rect x="3" y="12" width="4" height="7" rx="2" />
+    <rect x="17" y="12" width="4" height="7" rx="2" />
+    <path d="M19 19c-.5 2-2 2.5-5 2.5" />
+  </svg>
+);
+
+const WORDBANK_ICON = (
+  <svg
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+    className="w-4 h-4 shrink-0 stroke-current fill-none"
+    strokeWidth={2}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M9 6h12M9 12h12M9 18h12" />
+    <path d="M3 6h.01M3 12h.01M3 18h.01" strokeWidth={3} />
+  </svg>
+);
+
+const VIDEO_ICON = (
+  <svg
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+    className="w-4 h-4 shrink-0 stroke-current fill-none"
+    strokeWidth={2}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <rect x="2" y="4" width="20" height="16" rx="3" />
+    <path d="m10 9 5 3-5 3V9Z" />
+  </svg>
+);
+
+const LEADERBOARD_ICON = (
+  <svg
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+    className="w-3.5 h-3.5 xl:w-4 xl:h-4 shrink-0 stroke-current fill-none"
+    strokeWidth={2}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+    <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+    <path d="M4 22h16" />
+    <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+    <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+    <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+  </svg>
+);
+
+const VOCAB_NAV_ITEMS: NavItemConfig[] = [
   {
     id: 'typing',
     label: 'Gõ từ',
@@ -26,28 +100,6 @@ const NAV_ITEMS: NavItemConfig[] = [
       'hover:shadow-[0_5px_14px_rgba(8,120,209,0.24)] focus-visible:shadow-[0_5px_14px_rgba(8,120,209,0.24)]',
     activeClass:
       'shadow-[inset_0_0_0_1px_#0878d1,0_3px_10px_rgba(8,120,209,0.18)]',
-        icon: (
-          <svg
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-            className="w-4 h-4 shrink-0 stroke-current fill-none"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <rect x="3" y="4" width="18" height="15" rx="2" />
-            <path d="M7 8h1M11 8h1M15 8h1M7 12h1M11 12h1M15 12h1M8 16h8" />
-          </svg>
-        ),
-  },
-  {
-    id: 'dictation',
-    label: 'Nghe chính tả',
-    baseClass: 'border-[#ed2455] bg-[#fff0f4] text-[#a51439]',
-    hoverClass:
-      'hover:shadow-[0_3px_10px_rgba(237,36,85,0.22)] focus-visible:shadow-[0_3px_10px_rgba(237,36,85,0.22)]',
-    activeClass:
-      'shadow-[inset_0_0_0_1px_#ed2455,0_2px_8px_rgba(237,36,85,0.2)]',
     icon: (
       <svg
         viewBox="0 0 24 24"
@@ -57,12 +109,20 @@ const NAV_ITEMS: NavItemConfig[] = [
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        <path d="M4 13v-2a8 8 0 0 1 16 0v2" />
-        <rect x="3" y="12" width="4" height="7" rx="2" />
-        <rect x="17" y="12" width="4" height="7" rx="2" />
-        <path d="M19 19c-.5 2-2 2.5-5 2.5" />
+        <rect x="3" y="4" width="18" height="15" rx="2" />
+        <path d="M7 8h1M11 8h1M15 8h1M7 12h1M11 12h1M15 12h1M8 16h8" />
       </svg>
     ),
+  },
+  {
+    id: 'dictation',
+    label: 'Nghe chính tả',
+    baseClass: 'border-[#ed2455] bg-[#fff0f4] text-[#a51439]',
+    hoverClass:
+      'hover:shadow-[0_3px_10px_rgba(237,36,85,0.22)] focus-visible:shadow-[0_3px_10px_rgba(237,36,85,0.22)]',
+    activeClass:
+      'shadow-[inset_0_0_0_1px_#ed2455,0_2px_8px_rgba(237,36,85,0.2)]',
+    icon: HEADPHONES_ICON,
   },
   {
     id: 'choice',
@@ -116,19 +176,7 @@ const NAV_ITEMS: NavItemConfig[] = [
       'hover:shadow-[0_3px_10px_rgba(150,53,237,0.22)] focus-visible:shadow-[0_3px_10px_rgba(150,53,237,0.22)]',
     activeClass:
       'shadow-[inset_0_0_0_1px_#9635ed,0_2px_8px_rgba(150,53,237,0.2)]',
-    icon: (
-      <svg
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-        className="w-4 h-4 shrink-0 stroke-current fill-none"
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M9 6h12M9 12h12M9 18h12" />
-        <path d="M3 6h.01M3 12h.01M3 18h.01" strokeWidth={3} />
-      </svg>
-    ),
+    icon: WORDBANK_ICON,
   },
   {
     id: 'video',
@@ -138,19 +186,7 @@ const NAV_ITEMS: NavItemConfig[] = [
       'hover:shadow-[0_3px_10px_rgba(8,145,178,0.22)] focus-visible:shadow-[0_3px_10px_rgba(8,145,178,0.22)]',
     activeClass:
       'shadow-[inset_0_0_0_1px_#0891b2,0_2px_8px_rgba(8,145,178,0.2)]',
-    icon: (
-      <svg
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-        className="w-4 h-4 shrink-0 stroke-current fill-none"
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <rect x="2" y="4" width="20" height="16" rx="3" />
-        <path d="m10 9 5 3-5 3V9Z" />
-      </svg>
-    ),
+    icon: VIDEO_ICON,
   },
   {
     id: 'game',
@@ -177,25 +213,131 @@ const NAV_ITEMS: NavItemConfig[] = [
       </svg>
     ),
   },
+  {
+    id: 'leaderboard',
+    label: 'Xếp hạng',
+    baseClass: 'border-[#d97706] bg-[#fffbeb] text-[#92400e]',
+    hoverClass:
+      'hover:shadow-[0_3px_10px_rgba(217,119,6,0.22)] focus-visible:shadow-[0_3px_10px_rgba(217,119,6,0.22)]',
+    activeClass:
+      'shadow-[inset_0_0_0_1px_#d97706,0_2px_8px_rgba(217,119,6,0.2)]',
+    icon: LEADERBOARD_ICON,
+  },
 ];
 
-export function Header({ mode, onModeChange, onRestart }: HeaderProps) {
+const DICTATION_NAV_ITEMS: NavItemConfig[] = [
+  {
+    id: 'dictation',
+    label: 'Nghe chính tả',
+    baseClass: 'border-[#ed2455] bg-[#fff0f4] text-[#a51439]',
+    hoverClass:
+      'hover:shadow-[0_5px_14px_rgba(237,36,85,0.24)] focus-visible:shadow-[0_5px_14px_rgba(237,36,85,0.24)]',
+    activeClass:
+      'shadow-[inset_0_0_0_1px_#ed2455,0_3px_10px_rgba(237,36,85,0.2)]',
+    icon: HEADPHONES_ICON,
+  },
+  {
+    id: 'cloze',
+    label: 'Nghe điền từ',
+    baseClass: 'border-[#0878d1] bg-[#e4f5ff] text-[#07539b]',
+    hoverClass:
+      'hover:shadow-[0_3px_10px_rgba(8,120,209,0.22)] focus-visible:shadow-[0_3px_10px_rgba(8,120,209,0.22)]',
+    activeClass:
+      'shadow-[inset_0_0_0_1px_#0878d1,0_2px_8px_rgba(8,120,209,0.2)]',
+    icon: (
+      <svg
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        className="w-4 h-4 shrink-0 stroke-current fill-none"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M4 7h16M4 12h6m4 0h6M4 17h12" />
+        <rect x="10" y="10" width="4" height="4" rx="0.8" />
+      </svg>
+    ),
+  },
+  {
+    id: 'scramble',
+    label: 'Nghe ghép câu',
+    baseClass: 'border-[#25bd42] bg-[#edfff0] text-[#087526]',
+    hoverClass:
+      'hover:shadow-[0_3px_10px_rgba(37,189,66,0.22)] focus-visible:shadow-[0_3px_10px_rgba(37,189,66,0.22)]',
+    activeClass:
+      'shadow-[inset_0_0_0_1px_#25bd42,0_2px_8px_rgba(37,189,66,0.2)]',
+    icon: (
+      <svg
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        className="w-4 h-4 shrink-0 stroke-current fill-none"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <rect x="3" y="4" width="7" height="6" rx="1.5" />
+        <rect x="14" y="4" width="7" height="6" rx="1.5" />
+        <rect x="6" y="14" width="12" height="6" rx="1.5" />
+      </svg>
+    ),
+  },
+  {
+    id: 'video',
+    label: 'Nghe cả bài',
+    baseClass: 'border-[#0891b2] bg-[#ecfeff] text-[#155e75]',
+    hoverClass:
+      'hover:shadow-[0_3px_10px_rgba(8,145,178,0.22)] focus-visible:shadow-[0_3px_10px_rgba(8,145,178,0.22)]',
+    activeClass:
+      'shadow-[inset_0_0_0_1px_#0891b2,0_2px_8px_rgba(8,145,178,0.2)]',
+    icon: VIDEO_ICON,
+  },
+  {
+    id: 'wordbank',
+    label: 'Transcript',
+    baseClass: 'border-[#9635ed] bg-[#f6edff] text-[#53149a]',
+    hoverClass:
+      'hover:shadow-[0_3px_10px_rgba(150,53,237,0.22)] focus-visible:shadow-[0_3px_10px_rgba(150,53,237,0.22)]',
+    activeClass:
+      'shadow-[inset_0_0_0_1px_#9635ed,0_2px_8px_rgba(150,53,237,0.2)]',
+    icon: WORDBANK_ICON,
+  },
+  {
+    id: 'leaderboard',
+    label: 'Xếp hạng',
+    baseClass: 'border-[#d97706] bg-[#fffbeb] text-[#92400e]',
+    hoverClass:
+      'hover:shadow-[0_3px_10px_rgba(217,119,6,0.22)] focus-visible:shadow-[0_3px_10px_rgba(217,119,6,0.22)]',
+    activeClass:
+      'shadow-[inset_0_0_0_1px_#d97706,0_2px_8px_rgba(217,119,6,0.2)]',
+    icon: LEADERBOARD_ICON,
+  },
+];
+
+export function Header({
+  mode,
+  deckType = 'vocab',
+  onModeChange,
+  onRestart,
+}: HeaderProps) {
+  const navItems = deckType === 'dictation' ? DICTATION_NAV_ITEMS : VOCAB_NAV_ITEMS;
+  const homeMode: PracticeMode = deckType === 'dictation' ? 'dictation' : 'typing';
+
   return (
     <header className="bg-white border-b border-slate-200">
       <div className="max-w-[1200px] mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2 xl:gap-4">
         <button
           type="button"
-          onClick={() => onModeChange('typing')}
+          onClick={() => onModeChange(homeMode)}
           className="text-[15px] lg:text-sm xl:text-lg font-bold tracking-tight text-[#1769AA] whitespace-nowrap shrink-0 text-left"
         >
           Cambridge Dictation
         </button>
 
         <nav
-          aria-label="Điều hướng học từ vựng"
+          aria-label="Điều hướng chế độ luyện tập"
           className="hidden lg:flex items-center justify-center gap-1 xl:gap-1.5"
         >
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const active = mode === item.id;
             return (
               <button
@@ -206,7 +348,7 @@ export function Header({ mode, onModeChange, onRestart }: HeaderProps) {
                   if (e.detail > 0) e.currentTarget.blur();
                   onModeChange(item.id);
                 }}
-                className={`inline-flex items-center justify-center gap-1 xl:gap-1.5 px-2 xl:px-2.5 py-1.5 border-[1.5px] rounded-xl text-[11px] xl:text-[13px] font-bold whitespace-nowrap shrink-0 transition-[transform,box-shadow,background-color] duration-150 ease-out hover:-translate-y-0.5 focus-visible:-translate-y-0.5 focus-visible:outline-none ${item.baseClass} ${item.hoverClass} ${active ? item.activeClass : ''}`}
+                className={`inline-flex items-center justify-center gap-1 xl:gap-1.5 px-2.5 xl:px-3 py-1.5 border-[1.5px] rounded-xl text-[11px] xl:text-[13px] font-bold whitespace-nowrap shrink-0 transition-[transform,box-shadow,background-color] duration-150 ease-out hover:-translate-y-0.5 focus-visible:-translate-y-0.5 focus-visible:outline-none ${item.baseClass} ${item.hoverClass} ${active ? item.activeClass : ''}`}
               >
                 {item.icon}
                 <span>{item.label}</span>
@@ -227,10 +369,10 @@ export function Header({ mode, onModeChange, onRestart }: HeaderProps) {
       </div>
 
       <nav
-        aria-label="Điều hướng học từ vựng trên di động"
+        aria-label="Điều hướng chế độ luyện tập trên di động"
         className="lg:hidden border-t border-slate-200 bg-slate-50/80 px-3 sm:px-6 py-2 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2"
       >
-        {NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           const active = mode === item.id;
           return (
             <button
@@ -252,4 +394,5 @@ export function Header({ mode, onModeChange, onRestart }: HeaderProps) {
     </header>
   );
 }
+
 

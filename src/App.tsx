@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Eye, EyeOff, Shuffle, Star, TriangleAlert, Volume2, VolumeX } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { Shuffle, Star, TriangleAlert, UserRound, Volume2, VolumeX } from 'lucide-react';
 import { DEFAULT_DECKS, VocabDeck, VocabItem } from './data/flyersDecks';
 import { Header, PracticeMode } from './components/Header';
 import { Direction, TypingQuiz } from './components/TypingQuiz';
@@ -7,9 +8,26 @@ import { MultipleChoiceQuiz } from './components/MultipleChoiceQuiz';
 import { FlashcardDeck } from './components/FlashcardDeck';
 import { WordBankView } from './components/WordBankView';
 import { VocabVideoPlayer } from './components/VocabVideoPlayer';
-import { GameHub } from './components/GameHub';
+import { DictationPassageQuiz } from './components/DictationPassageQuiz';
+import { SentenceScrambleQuiz } from './components/SentenceScrambleQuiz';
+import { GameHub, type GameProgressPayload } from './components/GameHub';
+import { ClassLeaderboard } from './components/ClassLeaderboard';
 import { ControlSidebar } from './components/ControlSidebar';
 import { AdminPage } from './components/AdminPage';
+import { auth, googleProvider, isAdminEmail } from './firebase';
+import {
+  deleteDeckAudioChunks,
+  deleteDeckFromFirestore,
+  fetchSharedDeckById,
+  listDecksFromFirestore,
+  loadDictationAudioUrl,
+  loadUserProgressFromFirestore,
+  recordStudentDeckProgress,
+  saveUserProgressToFirestore,
+  type StudentMember,
+  type TrackedMode,
+  verifyStudentUsername,
+} from './services/deckStore';
 import {
   AppRoute,
   buildAdminUrl,
@@ -73,36 +91,194 @@ export default function App() {
     []
   );
 
+interface ModeSessionState {
+  sessionItems: VocabItem[] | null;
+  currentIndex: number;
+  score: number;
+  streak: number;
+  answeredIds: Record<string, 'correct' | 'wrong'>;
+}
+
+const EMPTY_MODE_SESSION: ModeSessionState = {
+  sessionItems: null,
+  currentIndex: 0,
+  score: 0,
+  streak: 0,
+  answeredIds: {},
+};
+
   const [mode, setMode] = useState<PracticeMode>('typing');
   const [direction, setDirection] = useState<Direction>(savedSettings.direction);
   const [autoSpeak, setAutoSpeak] = useState<boolean>(savedSettings.autoSpeak);
   const [shuffled, setShuffled] = useState<boolean>(false);
   const [shuffleSeed, setShuffleSeed] = useState<number>(0);
 
-  const [sessionItems, setSessionItems] = useState<VocabItem[] | null>(null);
-  const [currentIndex, setCurrentIndex] = useState<number>(0);
-  const [score, setScore] = useState<number>(0);
-  const [streak, setStreak] = useState<number>(0);
-  const [answeredIds, setAnsweredIds] = useState<Record<string, 'correct' | 'wrong'>>({});
+  const [modeSessions, setModeSessions] = useState<Partial<Record<PracticeMode, ModeSessionState>>>({});
+  const [videoProgress, setVideoProgress] = useState<{ watchedCount: number; completed: boolean } | null>(null);
+  const [gameStats, setGameStats] = useState<GameProgressPayload | null>(null);
+  const [wordbankTick, setWordbankTick] = useState<number>(0);
+  const [flashcardSeenIds, setFlashcardSeenIds] = useState<string[]>([]);
+  const [leaderboardSyncRev, setLeaderboardSyncRev] = useState<number>(0);
   const [authRole, setAuthRole] = useState(
     () => sessionStorage.getItem('flyers_role') || ''
   );
+  const [studentProfile, setStudentProfile] = useState<StudentMember | null>(() => {
+    try {
+      const raw = sessionStorage.getItem('flyers_student_profile');
+      return raw ? (JSON.parse(raw) as StudentMember) : null;
+    } catch {
+      return null;
+    }
+  });
   const [authInput, setAuthInput] = useState('');
-  const [authError, setAuthError] = useState(false);
-  const [showPass, setShowPass] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [checkingUsername, setCheckingUsername] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [googleError, setGoogleError] = useState('');
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const hydratedUidRef = useRef<string | null>(null);
+  const practicedModesRef = useRef<Partial<Record<PracticeMode, boolean>>>({});
+  const modeTimersRef = useRef<Partial<Record<PracticeMode, number>>>({});
+  const pendingPayloadsRef = useRef<
+    Partial<
+      Record<
+        TrackedMode,
+        {
+          student: StudentMember;
+          payload: Parameters<typeof recordStudentDeckProgress>[1];
+        }
+      >
+    >
+  >({});
+
+  const activeSession = modeSessions[mode] || EMPTY_MODE_SESSION;
+  const sessionItems = activeSession.sessionItems;
+  const currentIndex = activeSession.currentIndex;
+  const score = activeSession.score;
+  const streak = activeSession.streak;
+  const answeredIds = activeSession.answeredIds;
+
+  const setCurrentIndex = useCallback(
+    (nextIndex: number) => {
+      setModeSessions((prev) => {
+        const cur = prev[mode] || EMPTY_MODE_SESSION;
+        return {
+          ...prev,
+          [mode]: { ...cur, currentIndex: nextIndex },
+        };
+      });
+    },
+    [mode]
+  );
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setFirebaseUser(user);
+      setAuthReady(true);
+      if (user) {
+        if (isAdminEmail(user.email)) {
+          sessionStorage.setItem('flyers_role', 'admin');
+          setAuthRole('admin');
+        } else {
+          setAuthRole((prev) => {
+            if (!prev) {
+              sessionStorage.setItem('flyers_role', 'user');
+              return 'user';
+            }
+            return prev;
+          });
+        }
+      } else {
+        hydratedUidRef.current = null;
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  const handleGoogleSignIn = async () => {
+    setGoogleError('');
+    setGoogleBusy(true);
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      if (isAdminEmail(cred.user.email)) {
+        sessionStorage.setItem('flyers_role', 'admin');
+        setAuthRole('admin');
+      } else {
+        setAuthRole((prev) => {
+          if (!prev) {
+            sessionStorage.setItem('flyers_role', 'user');
+            return 'user';
+          }
+          return prev;
+        });
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (!msg.includes('popup-closed-by-user')) {
+        setGoogleError('Không thể đăng nhập Google lúc này. Vui lòng thử lại.');
+      }
+    } finally {
+      setGoogleBusy(false);
+    }
+  };
+
+  const handleGoogleSignOut = async () => {
+    await signOut(auth);
+    sessionStorage.removeItem('flyers_role');
+    setAuthRole('');
+  };
 
   useEffect(() => {
     const onPopState = () => {
       setRoute(readAppRoute());
-      setSessionItems(null);
-      setCurrentIndex(0);
-      setScore(0);
-      setStreak(0);
-      setAnsweredIds({});
+      practicedModesRef.current = {};
+      setModeSessions({});
+      setVideoProgress(null);
+      setGameStats(null);
+      setFlashcardSeenIds([]);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+
+  const flushPendingWrites = useCallback((onlyMode?: TrackedMode): Promise<void> => {
+    const targets: TrackedMode[] = onlyMode
+      ? [onlyMode]
+      : (Object.keys(pendingPayloadsRef.current) as TrackedMode[]);
+    const tasks: Promise<void>[] = [];
+    for (const m of targets) {
+      const timer = modeTimersRef.current[m];
+      if (typeof timer === 'number') {
+        window.clearTimeout(timer);
+        delete modeTimersRef.current[m];
+      }
+      const pending = pendingPayloadsRef.current[m];
+      if (pending) {
+        delete pendingPayloadsRef.current[m];
+        tasks.push(
+          recordStudentDeckProgress(pending.student, pending.payload).catch(() => {
+            // ignore transient offline tracking error
+          })
+        );
+      }
+    }
+    return Promise.all(tasks).then(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    const onPageHide = () => flushPendingWrites();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushPendingWrites();
+    };
+    window.addEventListener('pagehide', onPageHide);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('pagehide', onPageHide);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      flushPendingWrites();
+    };
+  }, [flushPendingWrites]);
 
   const [resolvedDeckResult, setResolvedDeckResult] = useState<{
     deck: VocabDeck | null;
@@ -165,15 +341,13 @@ export default function App() {
       }
       if (result.notFound) {
         try {
-          const res = await fetch(`/api/decks/${encodeURIComponent(deckId)}`);
-          if (res.ok) {
-            const data = (await res.json()) as VocabDeck;
-            if (data && typeof data.title === 'string' && Array.isArray(data.items) && data.items.length > 0) {
-              result = { deck: { ...data, id: deckId, isCustom: true }, notFound: false, decoding: false };
-            }
+          const remoteDeck = await fetchSharedDeckById(deckId);
+          if (cancelled) return;
+          if (remoteDeck) {
+            result = { deck: remoteDeck, notFound: false, decoding: false };
           }
         } catch {
-          // offline or API unavailable — stays notFound
+          // offline or permission denied — stays notFound
         }
       }
       if (!cancelled) {
@@ -193,10 +367,65 @@ export default function App() {
   }, [route.deckId, route.encodedData, customDecks]);
 
   const activeDeck = resolvedDeckResult.deck;
+  const isDictationDeck = activeDeck?.deckType === 'dictation';
+  const [resolvedAudioUrl, setResolvedAudioUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!activeDeck || activeDeck.deckType !== 'dictation') {
+      setResolvedAudioUrl(null);
+      return;
+    }
+    let cancelled = false;
+    let createdObjectUrl: string | null = null;
+    void loadDictationAudioUrl(activeDeck)
+      .then((result) => {
+        if (cancelled) {
+          if (result?.revokeOnCleanup && result.url) URL.revokeObjectURL(result.url);
+          return;
+        }
+        if (result?.revokeOnCleanup && result.url) {
+          createdObjectUrl = result.url;
+        }
+        setResolvedAudioUrl(result?.url ?? activeDeck.audioUrl ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setResolvedAudioUrl(activeDeck.audioUrl || null);
+      });
+
+    return () => {
+      cancelled = true;
+      if (createdObjectUrl) {
+        URL.revokeObjectURL(createdObjectUrl);
+      }
+    };
+  }, [activeDeck?.id, activeDeck?.updatedAt, activeDeck?.audioUrl, activeDeck?.audioStorageMode]);
+
+  useEffect(() => {
+    if (!activeDeck) return;
+    if (activeDeck.deckType === 'dictation') {
+      setShuffled(false);
+      setDirection('vi-to-en');
+      setMode((cur) =>
+        cur === 'dictation' ||
+        cur === 'cloze' ||
+        cur === 'scramble' ||
+        cur === 'video' ||
+        cur === 'wordbank' ||
+        cur === 'leaderboard'
+          ? cur
+          : 'dictation'
+      );
+    } else {
+      setMode((cur) =>
+        cur === 'cloze' || cur === 'scramble' ? 'typing' : cur
+      );
+    }
+  }, [activeDeck?.id, activeDeck?.deckType]);
 
   const orderedItems = useMemo(() => {
     if (!activeDeck) return [];
     if (sessionItems) return sessionItems;
+    if (activeDeck.deckType === 'dictation') return [...activeDeck.items];
     return shuffled ? shuffleArray(activeDeck.items) : [...activeDeck.items];
   }, [activeDeck, shuffled, shuffleSeed, sessionItems]);
 
@@ -208,13 +437,15 @@ export default function App() {
     }
   }, [customDecks]);
 
-  // Nạp danh sách bộ từ từ server — admin thấy đủ bộ trên bất kỳ thiết bị nào
+  // Nạp danh sách bộ từ và tiến độ học từ Firebase Firestore khi đã xác thực Google
   useEffect(() => {
+    if (!authReady || !firebaseUser || !firebaseUser.emailVerified) return;
     let cancelled = false;
-    fetch('/api/decks')
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('list failed'))))
-      .then((remote: VocabDeck[]) => {
-        if (cancelled || !Array.isArray(remote)) return;
+    const uid = firebaseUser.uid;
+
+    void listDecksFromFirestore(firebaseUser)
+      .then((remote) => {
+        if (cancelled) return;
         setCustomDecks((prev) => {
           const remoteIds = new Set(remote.map((d) => d.id));
           const localOnly = prev.filter((d) => !remoteIds.has(d.id));
@@ -222,12 +453,43 @@ export default function App() {
         });
       })
       .catch(() => {
-        // offline / server lỗi → giữ nguyên bản localStorage
+        // giữ nguyên bản localStorage khi offline
       });
+
+    void loadUserProgressFromFirestore(uid)
+      .then((remoteProgress) => {
+        if (cancelled) return;
+        if (remoteProgress) {
+          setMasteryMap((prev) => ({ ...prev, ...remoteProgress.masteryMap }));
+          setBestScores((prev) => {
+            const merged = { ...prev };
+            for (const [k, v] of Object.entries(remoteProgress.bestScores)) {
+              merged[k] = Math.max(merged[k] || 0, v);
+            }
+            return merged;
+          });
+          setHiddenBuiltInIds((prev) => {
+            const merged = Array.from(new Set([...prev, ...remoteProgress.hiddenBuiltInIds]));
+            try {
+              localStorage.setItem(STORAGE_KEYS.hiddenBuiltIns, JSON.stringify(merged));
+            } catch {
+              // ignore
+            }
+            return merged;
+          });
+          setDirection(remoteProgress.direction);
+          setAutoSpeak(remoteProgress.autoSpeak);
+        }
+        hydratedUidRef.current = uid;
+      })
+      .catch(() => {
+        hydratedUidRef.current = uid;
+      });
+
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [authReady, firebaseUser]);
 
   useEffect(() => {
     try {
@@ -256,53 +518,296 @@ export default function App() {
     }
   }, [direction, autoSpeak]);
 
-  const resetSession = (customSubset: VocabItem[] | null = null) => {
-    setSessionItems(customSubset);
+  // Đồng bộ tiến độ học lên Firestore (debounce >= 1.5s) khi người dùng đã đăng nhập Google
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !firebaseUser.emailVerified) return;
+    if (hydratedUidRef.current !== firebaseUser.uid) return;
+    const uid = firebaseUser.uid;
+    const timer = window.setTimeout(() => {
+      void saveUserProgressToFirestore(uid, {
+        masteryMap,
+        bestScores,
+        hiddenBuiltInIds,
+        direction,
+        autoSpeak,
+      }).catch(() => {
+        // ignore transient offline sync error
+      });
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [authReady, firebaseUser, masteryMap, bestScores, hiddenBuiltInIds, direction, autoSpeak]);
+
+  const resetAllSessions = () => {
+    void flushPendingWrites();
+    practicedModesRef.current = {};
+    setModeSessions({});
+    setVideoProgress(null);
+    setGameStats(null);
+    setFlashcardSeenIds([]);
     setShuffleSeed((prev) => prev + 1);
-    setCurrentIndex(0);
-    setScore(0);
-    setStreak(0);
-    setAnsweredIds({});
+  };
+
+  const resetSession = (customSubset: VocabItem[] | null = null) => {
+    if (mode !== 'leaderboard') {
+      void flushPendingWrites(mode);
+    }
+    practicedModesRef.current[mode] = false;
+    setModeSessions((prev) => ({
+      ...prev,
+      [mode]: {
+        sessionItems: customSubset,
+        currentIndex: 0,
+        score: 0,
+        streak: 0,
+        answeredIds: {},
+      },
+    }));
+    if (mode === 'video') setVideoProgress(null);
+    if (mode === 'game') setGameStats(null);
+    if (mode === 'flashcards') setFlashcardSeenIds([]);
+    setShuffleSeed((prev) => prev + 1);
+  };
+
+  const retryMissed = (missedItems: VocabItem[]) => {
+    const missedSet = new Set(missedItems.map((it) => it.id));
+    setModeSessions((prev) => {
+      const cur = prev[mode] || EMPTY_MODE_SESSION;
+      const keptAnswered: Record<string, 'correct' | 'wrong'> = {};
+      for (const [id, status] of Object.entries(cur.answeredIds)) {
+        if (status === 'correct' || !missedSet.has(id)) {
+          keptAnswered[id] = status;
+        }
+      }
+      return {
+        ...prev,
+        [mode]: {
+          ...cur,
+          sessionItems: missedItems,
+          currentIndex: 0,
+          answeredIds: keptAnswered,
+        },
+      };
+    });
+    setShuffleSeed((prev) => prev + 1);
   };
 
   const navigateTo = (url: string) => {
     window.history.pushState({}, '', url);
     setRoute(readAppRoute());
-    resetSession(null);
+    resetAllSessions();
     setMode('typing');
+  };
+
+  const handleModeChange = (nextMode: PracticeMode) => {
+    if (nextMode !== mode && mode !== 'leaderboard') {
+      const flushPromise = flushPendingWrites(mode);
+      if (nextMode === 'leaderboard') {
+        void flushPromise.then(() => {
+          setLeaderboardSyncRev((v) => v + 1);
+        });
+      }
+    } else if (nextMode === 'leaderboard') {
+      setLeaderboardSyncRev((v) => v + 1);
+    }
+    setMode(nextMode);
   };
 
   const handleResult = (itemId: string, isCorrect: boolean) => {
     if (!activeDeck) return;
-    setAnsweredIds((prev) => ({
-      ...prev,
-      [itemId]: isCorrect ? 'correct' : 'wrong',
-    }));
+    practicedModesRef.current[mode] = true;
+    const bestKey = `${activeDeck.id}__${mode}`;
+    let nextScoreForBest = 0;
+
+    setModeSessions((prev) => {
+      const cur = prev[mode] || EMPTY_MODE_SESSION;
+      const nextScore = isCorrect ? cur.score + 1 : cur.score;
+      nextScoreForBest = nextScore;
+      return {
+        ...prev,
+        [mode]: {
+          ...cur,
+          answeredIds: {
+            ...cur.answeredIds,
+            [itemId]: isCorrect ? 'correct' : 'wrong',
+          },
+          score: nextScore,
+          streak: isCorrect ? cur.streak + 1 : 0,
+        },
+      };
+    });
 
     if (isCorrect) {
-      const nextScore = score + 1;
-      setScore(nextScore);
-      setStreak((prev) => prev + 1);
       setMasteryMap((prev) => ({ ...prev, [itemId]: true }));
       setBestScores((prev) => {
-        const currentBest = prev[activeDeck.id] || 0;
-        if (nextScore > currentBest) {
-          return { ...prev, [activeDeck.id]: nextScore };
+        const currentBest = prev[bestKey] || 0;
+        if (nextScoreForBest > currentBest) {
+          return { ...prev, [bestKey]: nextScoreForBest };
         }
         return prev;
       });
-    } else {
-      setStreak(0);
     }
   };
 
   const handleMarkMastery = (itemId: string, mastered: boolean) => {
+    practicedModesRef.current.flashcards = true;
     setMasteryMap((prev) => ({ ...prev, [itemId]: mastered }));
+    setModeSessions((prev) => {
+      const cur = prev.flashcards || EMPTY_MODE_SESSION;
+      const nextAnswered: Record<string, 'correct' | 'wrong'> = {
+        ...cur.answeredIds,
+        [itemId]: mastered ? 'correct' : 'wrong',
+      };
+      const correctTotal = Object.values(nextAnswered).filter((v) => v === 'correct').length;
+      return {
+        ...prev,
+        flashcards: {
+          ...cur,
+          answeredIds: nextAnswered,
+          score: correctTotal,
+          streak: mastered ? cur.streak + 1 : 0,
+        },
+      };
+    });
+  };
+
+  const handleFlashcardInteract = useCallback((itemId: string) => {
+    practicedModesRef.current.flashcards = true;
+    setFlashcardSeenIds((prev) => (prev.includes(itemId) ? prev : [...prev, itemId]));
+  }, []);
+
+  const handleFlashcardIndexChange = (nextIdx: number) => {
+    const prevItem = orderedItems[currentIndex];
+    const nextItem = orderedItems[nextIdx];
+    setCurrentIndex(nextIdx);
+    if (prevItem || nextItem) {
+      practicedModesRef.current.flashcards = true;
+      setFlashcardSeenIds((prev) => {
+        const set = new Set(prev);
+        if (prevItem) set.add(prevItem.id);
+        if (nextItem) set.add(nextItem.id);
+        return set.size === prev.length ? prev : Array.from(set);
+      });
+    }
   };
 
   const handleToggleMastery = (itemId: string) => {
+    practicedModesRef.current[mode] = true;
     setMasteryMap((prev) => ({ ...prev, [itemId]: !prev[itemId] }));
+    setWordbankTick((t) => t + 1);
   };
+
+  const handleWordBankAction = useCallback(() => {
+    practicedModesRef.current.wordbank = true;
+    setWordbankTick((t) => t + 1);
+  }, []);
+
+  const handleVideoProgress = useCallback((watchedCount: number, completed: boolean) => {
+    practicedModesRef.current.video = true;
+    setVideoProgress({ watchedCount, completed });
+  }, []);
+
+  const handleGameProgress = useCallback((stats: GameProgressPayload) => {
+    practicedModesRef.current.game = true;
+    setGameStats(stats);
+  }, []);
+
+  // Tracking tiến độ làm bài theo từng chế độ & deck của học sinh lên Firestore (debounce >= 1.5s mỗi chế độ)
+  useEffect(() => {
+    if (!studentProfile || !activeDeck || mode === 'leaderboard' || !practicedModesRef.current[mode]) return;
+
+    const totalItems = activeDeck.items.length;
+    const activeItemIds = new Set(activeDeck.items.map((it) => it.id));
+    let masteredCount = 0;
+    for (const id of activeItemIds) {
+      if (masteryMap[id]) masteredCount += 1;
+    }
+
+    let modeScore = 0;
+    let correctCount = 0;
+    let wrongCount = 0;
+    let completed = false;
+
+    if (
+      mode === 'typing' ||
+      mode === 'dictation' ||
+      mode === 'cloze' ||
+      mode === 'scramble' ||
+      mode === 'choice'
+    ) {
+      const sess = modeSessions[mode] || EMPTY_MODE_SESSION;
+      for (const [id, result] of Object.entries(sess.answeredIds)) {
+        if (!activeItemIds.has(id)) continue;
+        if (result === 'correct') correctCount += 1;
+        else wrongCount += 1;
+      }
+      modeScore = sess.score;
+      completed = totalItems > 0 && correctCount + wrongCount >= totalItems;
+    } else if (mode === 'flashcards') {
+      const sess = modeSessions.flashcards || EMPTY_MODE_SESSION;
+      for (const [id, result] of Object.entries(sess.answeredIds)) {
+        if (!activeItemIds.has(id)) continue;
+        if (result === 'correct') correctCount += 1;
+        else wrongCount += 1;
+      }
+      if (correctCount + wrongCount === 0 && flashcardSeenIds.length > 0) {
+        const seenCount = flashcardSeenIds.filter((id) => activeItemIds.has(id)).length;
+        correctCount = seenCount;
+        modeScore = seenCount;
+        completed = totalItems > 0 && seenCount >= totalItems;
+      } else {
+        modeScore = sess.score;
+        completed = totalItems > 0 && correctCount + wrongCount >= totalItems;
+      }
+    } else if (mode === 'wordbank') {
+      correctCount = masteredCount;
+      modeScore = masteredCount;
+      completed = totalItems > 0 && masteredCount >= totalItems;
+    } else if (mode === 'video') {
+      const watched = Math.min(totalItems, videoProgress?.watchedCount || 0);
+      correctCount = watched;
+      modeScore = watched;
+      completed = Boolean(videoProgress?.completed) || (totalItems > 0 && watched >= totalItems);
+    } else if (mode === 'game') {
+      correctCount = Math.min(500, gameStats?.correctCount || 0);
+      wrongCount = Math.min(500, gameStats?.wrongCount || 0);
+      modeScore = gameStats?.score || 0;
+      completed = Boolean(gameStats?.completed);
+    }
+
+    const targetMode = mode;
+    const prevTimer = modeTimersRef.current[targetMode];
+    if (typeof prevTimer === 'number') {
+      window.clearTimeout(prevTimer);
+    }
+
+    const payload: Parameters<typeof recordStudentDeckProgress>[1] = {
+      deckId: activeDeck.id,
+      deckTitle: activeDeck.title,
+      score: modeScore,
+      totalItems,
+      correctCount,
+      wrongCount,
+      masteredCount,
+      completed,
+      lastMode: targetMode,
+    };
+    pendingPayloadsRef.current[targetMode] = { student: studentProfile, payload };
+
+    modeTimersRef.current[targetMode] = window.setTimeout(() => {
+      flushPendingWrites(targetMode);
+    }, 600);
+  }, [
+    studentProfile,
+    activeDeck,
+    mode,
+    modeSessions,
+    masteryMap,
+    flashcardSeenIds,
+    videoProgress,
+    gameStats,
+    wordbankTick,
+    flushPendingWrites,
+  ]);
 
   const handleSaveCustomDeck = (deck: VocabDeck, isEdit: boolean) => {
     setCustomDecks((prev) => {
@@ -314,9 +819,12 @@ export default function App() {
   };
 
   const handleDeleteCustomDeck = (deckId: string) => {
-    if (!window.confirm('Xóa bộ từ này? Link của học sinh sẽ hết hiệu lực.')) return;
+    if (!window.confirm('Xóa bộ bài này? Link của học sinh sẽ hết hiệu lực.')) return;
     setCustomDecks((prev) => prev.filter((d) => d.id !== deckId));
-    fetch(`/api/decks/${deckId}`, { method: 'DELETE' }).catch(() => {});
+    if (firebaseUser) {
+      void deleteDeckAudioChunks(deckId).catch(() => {});
+      void deleteDeckFromFirestore(deckId).catch(() => {});
+    }
   };
 
   const handleHideBuiltInDeck = (deckId: string) => {
@@ -329,14 +837,48 @@ export default function App() {
   };
 
   const handlePracticeWordFromBank = (index: number) => {
-    setSessionItems(null);
+    if (studentProfile && activeDeck) {
+      const totalItems = activeDeck.items.length;
+      const masteredCount = activeDeck.items.filter((it) => masteryMap[it.id]).length;
+      practicedModesRef.current.wordbank = true;
+      pendingPayloadsRef.current.wordbank = {
+        student: studentProfile,
+        payload: {
+          deckId: activeDeck.id,
+          deckTitle: activeDeck.title,
+          score: masteredCount,
+          totalItems,
+          correctCount: masteredCount,
+          wrongCount: 0,
+          masteredCount,
+          completed: totalItems > 0 && masteredCount >= totalItems,
+          lastMode: 'wordbank',
+        },
+      };
+      flushPendingWrites('wordbank');
+    }
+    const targetPracticeMode: PracticeMode = isDictationDeck ? 'dictation' : 'typing';
     setShuffled(false);
-    setCurrentIndex(index);
-    setMode('typing');
+    setModeSessions((prev) => ({
+      ...prev,
+      [targetPracticeMode]: {
+        ...(prev[targetPracticeMode] || EMPTY_MODE_SESSION),
+        sessionItems: null,
+        currentIndex: index,
+      },
+    }));
+    setMode(targetPracticeMode);
   };
 
-  const needsAdminPass = route.view === 'admin' && authRole !== 'admin';
-  if (!authRole || needsAdminPass) {
+  if (route.view === 'admin' && !authReady) {
+    return <div className="min-h-screen bg-[#FFF9EC]" />;
+  }
+
+  const isAdminRoute = route.view === 'admin';
+  const needsAdminAuth = isAdminRoute && !firebaseUser;
+  const needsStudentPass = !isAdminRoute && !firebaseUser && !studentProfile;
+
+  if (needsAdminAuth || needsStudentPass) {
     return (
       <div className="min-h-screen relative bg-[#FFF9EC] text-[#1A3A5C] overflow-hidden">
         <div aria-hidden="true" className="fixed inset-0 z-0 pointer-events-none">
@@ -350,23 +892,36 @@ export default function App() {
           <div className="anim-blob absolute -top-20 -right-20 w-[300px] h-[300px] rounded-full bg-[#FFC93C] blur-[30px] opacity-55" />
           <div className="anim-blob-rev absolute -bottom-16 -left-16 w-[240px] h-[240px] rounded-full bg-[#FF6B9D] blur-[30px] opacity-55" />
           <div className="anim-blob-mid absolute top-[40%] right-[15%] w-[180px] h-[180px] rounded-full bg-[#2EC4B6] blur-[30px] opacity-35" />
-          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[20%] left-[5%] -rotate-6 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#1769AA]">
+          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[14%] left-[3%] -rotate-6 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#1769AA]">
             apple · <span className="font-semibold text-[#5C7A99]">danh từ (noun)</span>
           </span>
-          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[65%] left-[8%] rotate-5 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#FF6B9D]" style={{ animationDelay: '-1.5s' }}>
-            balloon · <span className="font-semibold text-[#5C7A99]">danh từ (noun)</span>
-          </span>
-          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[25%] right-[6%] rotate-7 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#2EC4B6]" style={{ animationDelay: '-2.5s' }}>
-            kite · <span className="font-semibold text-[#5C7A99]">danh từ (noun)</span>
-          </span>
-          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[78%] right-[10%] -rotate-4 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#FF6B6B]" style={{ animationDelay: '-0.5s' }}>
-            pencil · <span className="font-semibold text-[#5C7A99]">danh từ (noun)</span>
-          </span>
-          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[42%] left-[4%] -rotate-8 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#1769AA]" style={{ animationDelay: '-3s' }}>
+          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[30%] left-[2%] rotate-4 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#FF6B9D]" style={{ animationDelay: '-3s' }}>
             run · <span className="font-semibold text-[#5C7A99]">động từ (verb)</span>
           </span>
-          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[55%] right-[5%] rotate-3 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#FF6B9D]" style={{ animationDelay: '-1s' }}>
+          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[47%] left-[4%] -rotate-7 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#2EC4B6]" style={{ animationDelay: '-1.5s' }}>
+            quickly · <span className="font-semibold text-[#5C7A99]">trạng từ (adverb)</span>
+          </span>
+          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[64%] left-[2%] rotate-5 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#FF6B6B]" style={{ animationDelay: '-2.2s' }}>
+            we · <span className="font-semibold text-[#5C7A99]">đại từ (pronoun)</span>
+          </span>
+          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[81%] left-[6%] -rotate-3 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#1769AA]" style={{ animationDelay: '-0.8s' }}>
+            because · <span className="font-semibold text-[#5C7A99]">liên từ (conjunction)</span>
+          </span>
+
+          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[10%] right-[5%] rotate-5 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#FF6B9D]" style={{ animationDelay: '-1s' }}>
             happy · <span className="font-semibold text-[#5C7A99]">tính từ (adjective)</span>
+          </span>
+          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[42%] right-[3%] -rotate-5 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#2EC4B6]" style={{ animationDelay: '-2.5s' }}>
+            under · <span className="font-semibold text-[#5C7A99]">giới từ (preposition)</span>
+          </span>
+          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[57%] right-[5%] rotate-3 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#1769AA]" style={{ animationDelay: '-1.8s' }}>
+            the · <span className="font-semibold text-[#5C7A99]">mạo từ (determiner)</span>
+          </span>
+          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[72%] right-[3%] -rotate-6 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#FF6B6B]" style={{ animationDelay: '-0.5s' }}>
+            seven · <span className="font-semibold text-[#5C7A99]">số từ (numeral)</span>
+          </span>
+          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[86%] right-[7%] rotate-4 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#2EC4B6]" style={{ animationDelay: '-3.4s' }}>
+            wow · <span className="font-semibold text-[#5C7A99]">thán từ (interjection)</span>
           </span>
           <div className="anim-plane absolute top-[34%] right-[8%] md:top-[22%] md:right-[12%] opacity-50 md:opacity-100">
             <svg viewBox="0 0 120 80" fill="none" className="w-[100px] md:w-[130px] h-auto">
@@ -389,116 +944,171 @@ export default function App() {
               </svg>
             </span>
             <p className="text-[19px] font-extrabold tracking-tight leading-[1.15]">
-              Flyers <span className="text-[#1769AA]">Vocab Master</span>
+              Cambridge <span className="text-[#1769AA]">Vocabulary</span>
             </p>
           </header>
 
           <main className="flex-1 flex items-center justify-center w-full max-w-[440px] mx-auto py-8">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (authInput === 'minhnhu2610') {
-                  sessionStorage.setItem('flyers_role', 'admin');
-                  setAuthRole('admin');
-                } else if (authInput === 'minhnhu@123' && !needsAdminPass) {
-                  sessionStorage.setItem('flyers_role', 'user');
-                  setAuthRole('user');
-                } else {
-                  setAuthError(true);
-                }
-              }}
-              className="w-full bg-white border-[3.5px] border-[#1A3A5C] rounded-[22px] md:rounded-[26px] px-[26px] pt-9 pb-8 md:px-10 md:pt-12 md:pb-10 shadow-[8px_8px_0_#FFC93C]"
-            >
-              {!needsAdminPass && (
-                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-white bg-[#FF6B9D] border-[2.5px] border-[#1A3A5C] rounded-full px-3.5 py-[5px] shadow-[2.5px_2.5px_0_#1A3A5C] -rotate-2 mb-[18px]">
-                  <Star className="w-[13px] h-[13px]" fill="currentColor" strokeWidth={0} />
-                  Cambridge A2 Flyers
-                </span>
-              )}
-              <h1 className="text-[28px] md:text-[34px] font-extrabold leading-[1.2] tracking-[-0.5px] mb-2">
-                {needsAdminPass ? (
-                  'Đăng nhập Admin'
-                ) : (
-                  <>
-                    Chào mừng trở lại
-                    <br />
-                    <span className="relative inline-block isolate text-[#1769AA]">
-                      phi hành gia
-                      <span aria-hidden="true" className="absolute left-0 right-0 bottom-[2px] h-[7px] bg-[#FFC93C] rounded -z-10" />
-                    </span>
-                    !
-                  </>
-                )}
-              </h1>
-              <p className="text-[15px] md:text-base text-[#5C7A99] leading-[1.55] font-medium mb-7">
-                {needsAdminPass
-                  ? 'Nhập mật khẩu quản trị để tiếp tục.'
-                  : 'Nhập mật khẩu cô giáo gửi để mở khoá buổi luyện từ hôm nay nhé.'}
-              </p>
+            {needsAdminAuth ? (
+              <div className="w-full bg-white border-[3.5px] border-[#1A3A5C] rounded-[22px] md:rounded-[26px] px-[26px] pt-9 pb-8 md:px-10 md:pt-12 md:pb-10 shadow-[8px_8px_0_#FFC93C]">
+                <h1 className="text-[28px] md:text-[34px] font-extrabold leading-[1.2] tracking-[-0.5px] mb-2">
+                  Đăng nhập Admin
+                </h1>
+                <p className="text-[15px] md:text-base text-[#5C7A99] leading-[1.55] font-medium mb-7">
+                  Đăng nhập bằng tài khoản Google để quản lý lớp học, học sinh và bộ từ vựng trên Firebase.
+                </p>
 
-              <div className="mb-[22px]">
-                <label className="block text-[13px] font-extrabold mb-2" htmlFor="site-password">
-                  {needsAdminPass ? 'Mật khẩu' : '🔑 Mật khẩu của lớp'}
-                </label>
-                <div className="relative">
-                  <input
-                    id="site-password"
-                    type={showPass ? 'text' : 'password'}
-                    value={authInput}
-                    onChange={(e) => {
-                      setAuthError(false);
-                      setAuthInput(e.target.value);
-                    }}
-                    autoFocus
-                    placeholder="Gõ mật khẩu vào đây..."
-                    className="w-full bg-[#FFF9EC] border-[3px] border-[#1A3A5C] rounded-[14px] px-4 py-3.5 pr-12 text-base font-semibold text-[#1A3A5C] placeholder:text-[#A9BBCC] placeholder:font-normal outline-none transition-[box-shadow,transform] duration-150 focus:shadow-[4px_4px_0_#2EC4B6] focus:-translate-x-0.5 focus:-translate-y-0.5"
-                  />
+                {googleError && (
+                  <p role="alert" className="flex items-center gap-2 px-4 py-[11px] mb-[22px] bg-[#FFF0EB] border-[2.5px] border-[#E4572E] rounded-xl text-[#C4451F] text-[13.5px] leading-snug font-bold">
+                    <TriangleAlert className="w-[17px] h-[17px] shrink-0" strokeWidth={2.5} />
+                    {googleError}
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  disabled={googleBusy}
+                  onClick={() => void handleGoogleSignIn()}
+                  className="w-full flex items-center justify-center gap-2.5 bg-white hover:bg-[#FFF9EC] border-[3px] border-[#1A3A5C] rounded-2xl py-3.5 text-[#1A3A5C] font-extrabold text-[16px] shadow-[5px_5px_0_#1A3A5C] transition-[box-shadow,transform,background-color] duration-100 active:translate-x-[3px] active:translate-y-[3px] active:shadow-[2px_2px_0_#1A3A5C] disabled:opacity-60"
+                >
+                  <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" aria-hidden="true">
+                    <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+                    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z" />
+                    <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
+                    <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
+                  </svg>
+                  {googleBusy ? 'Đang kết nối Google…' : 'Đăng nhập bằng Google'}
+                </button>
+
+                <p className="mt-6 text-[13px] text-[#5C7A99] text-center font-semibold">
                   <button
                     type="button"
-                    onClick={() => setShowPass((prev) => !prev)}
-                    title={showPass ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                    aria-label={showPass ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                    aria-pressed={showPass}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1.5 text-[#5C7A99] hover:text-[#1769AA] transition-colors rounded-lg"
+                    onClick={() => navigateTo(getBasePath())}
+                    className="font-extrabold text-[#1769AA] underline"
                   >
-                    {showPass ? <EyeOff className="w-[19px] h-[19px]" /> : <Eye className="w-[19px] h-[19px]" />}
+                    Quay lại trang học của lớp
                   </button>
-                </div>
-              </div>
-
-              {authError && (
-                <p role="alert" className="flex items-center gap-2 px-4 py-[11px] mb-[22px] bg-[#FFF0EB] border-[2.5px] border-[#E4572E] rounded-xl text-[#C4451F] text-[13.5px] leading-snug font-bold">
-                  <TriangleAlert className="w-[17px] h-[17px] shrink-0" strokeWidth={2.5} />
-                  Mật khẩu chưa đúng — thử lại nhé.
                 </p>
-              )}
-
-              <button
-                type="submit"
-                className="group w-full flex items-center justify-center gap-2 bg-[#1769AA] hover:bg-[#1B7BC5] border-[3px] border-[#1A3A5C] rounded-2xl py-3.5 text-white font-extrabold text-[16.5px] shadow-[5px_5px_0_#1A3A5C] transition-[box-shadow,transform,background-color] duration-100 active:translate-x-[3px] active:translate-y-[3px] active:shadow-[2px_2px_0_#1A3A5C]"
+              </div>
+            ) : (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const raw = authInput.trim();
+                  if (!raw) {
+                    setAuthError('Vui lòng nhập username của em nhé.');
+                    return;
+                  }
+                  setCheckingUsername(true);
+                  setAuthError('');
+                  try {
+                    const found = await verifyStudentUsername(raw);
+                    if (found) {
+                      sessionStorage.setItem('flyers_role', 'user');
+                      sessionStorage.setItem('flyers_student_profile', JSON.stringify(found));
+                      setStudentProfile(found);
+                      setAuthRole('user');
+                      setAuthInput('');
+                    } else {
+                      setAuthError('Username chưa đúng hoặc chưa có trong danh sách lớp.');
+                    }
+                  } catch {
+                    setAuthError('Không kiểm tra được username lúc này — thử lại nhé.');
+                  } finally {
+                    setCheckingUsername(false);
+                  }
+                }}
+                className="w-full bg-white border-[3.5px] border-[#1A3A5C] rounded-[22px] md:rounded-[26px] px-[26px] pt-9 pb-8 md:px-10 md:pt-12 md:pb-10 shadow-[8px_8px_0_#FFC93C]"
               >
-                {needsAdminPass ? 'Đăng nhập' : 'Cất cánh nào'}
-                <svg viewBox="0 0 24 24" className="w-[18px] h-[18px] fill-current transition-transform duration-200 group-hover:translate-x-1">
-                  <path d="M4 12 L20 4 L14 20 L10 14 Z" />
-                </svg>
-              </button>
+                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-white bg-[#FF6B9D] border-[2.5px] border-[#1A3A5C] rounded-full px-3.5 py-[5px] shadow-[2.5px_2.5px_0_#1A3A5C] -rotate-2 mb-[18px]">
+                  <Star className="w-[13px] h-[13px]" fill="currentColor" strokeWidth={0} />
+                  Cambridge Vocabulary
+                </span>
+                <h1 className="text-[28px] md:text-[34px] font-extrabold leading-[1.2] tracking-[-0.5px] mb-2">
+                  Chào mừng trở lại
+                  <br />
+                  <span className="relative inline-block isolate text-[#1769AA]">
+                    phi hành gia
+                    <span aria-hidden="true" className="absolute left-0 right-0 bottom-[2px] h-[7px] bg-[#FFC93C] rounded -z-10" />
+                  </span>
+                  !
+                </h1>
+                <p className="text-[15px] md:text-base text-[#5C7A99] leading-[1.55] font-medium mb-7">
+                  Nhập đúng username cô giáo đã cấp để vào lớp luyện từ hôm nay nhé.
+                </p>
 
-              <p className="mt-6 text-[13px] text-[#5C7A99] text-center font-semibold">
-                Chưa có mật khẩu?{' '}
-                <span className="font-extrabold text-[#1769AA] underline">Hỏi cô Nhu nhé</span>
-              </p>
-            </form>
+                <div className="mb-[22px]">
+                  <label className="block text-[13px] font-extrabold mb-2" htmlFor="student-username">
+                    Tên đăng nhập (Username)
+                  </label>
+                  <div className="relative">
+                    <UserRound
+                      className="w-[19px] h-[19px] text-[#5C7A99] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                      strokeWidth={2.25}
+                    />
+                    <input
+                      id="student-username"
+                      type="text"
+                      value={authInput}
+                      onChange={(e) => {
+                        setAuthError('');
+                        setAuthInput(e.target.value);
+                      }}
+                      autoFocus
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      placeholder="Ví dụ: minh_anh"
+                      className="w-full bg-[#FFF9EC] border-[3px] border-[#1A3A5C] rounded-[14px] pl-11 pr-4 py-3.5 text-base font-semibold text-[#1A3A5C] placeholder:text-[#A9BBCC] placeholder:font-normal outline-none transition-[box-shadow,transform] duration-150 focus:shadow-[4px_4px_0_#2EC4B6] focus:-translate-x-0.5 focus:-translate-y-0.5"
+                    />
+                  </div>
+                </div>
+
+                {authError && (
+                  <p role="alert" className="flex items-center gap-2 px-4 py-[11px] mb-[22px] bg-[#FFF0EB] border-[2.5px] border-[#E4572E] rounded-xl text-[#C4451F] text-[13.5px] leading-snug font-bold">
+                    <TriangleAlert className="w-[17px] h-[17px] shrink-0" strokeWidth={2.5} />
+                    {authError}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={checkingUsername}
+                  className="group w-full flex items-center justify-center gap-2 bg-[#1769AA] hover:bg-[#1B7BC5] border-[3px] border-[#1A3A5C] rounded-2xl py-3.5 text-white font-extrabold text-[16.5px] shadow-[5px_5px_0_#1A3A5C] transition-[box-shadow,transform,background-color] duration-100 active:translate-x-[3px] active:translate-y-[3px] active:shadow-[2px_2px_0_#1A3A5C] disabled:opacity-60"
+                >
+                  {checkingUsername ? 'Đang kiểm tra…' : 'Cất cánh nào'}
+                  <svg viewBox="0 0 24 24" className="w-[18px] h-[18px] fill-current transition-transform duration-200 group-hover:translate-x-1">
+                    <path d="M4 12 L20 4 L14 20 L10 14 Z" />
+                  </svg>
+                </button>
+
+                <p className="mt-6 text-[13px] text-[#5C7A99] text-center font-semibold">
+                  Chưa có username?{' '}
+                  <span className="inline-flex items-center gap-1 font-extrabold text-[#1769AA] align-middle">
+                    Hỏi cô Như nhé!
+                    <svg viewBox="0 0 24 24" className="w-[17px] h-[17px] shrink-0" aria-hidden="true">
+                      <circle cx="12" cy="12" r="10" fill="#FFC93C" stroke="#1A3A5C" strokeWidth="2.2" />
+                      <circle cx="9" cy="10" r="1.4" fill="#1A3A5C" />
+                      <path d="M13.5 10.2 C14.3 9.2, 15.7 9.2, 16.5 10.2" stroke="#1A3A5C" strokeWidth="2.1" strokeLinecap="round" fill="none" />
+                      <path d="M8.5 14.2 C9.8 16.4, 14.2 16.4, 15.5 14.2" stroke="#1A3A5C" strokeWidth="2.1" strokeLinecap="round" fill="none" />
+                    </svg>
+                  </span>
+                </p>
+              </form>
+            )}
           </main>
         </div>
       </div>
     );
   }
 
-  if (route.view === 'admin') {
+  if (route.view === 'admin' && firebaseUser) {
     return (
       <AdminPage
         builtInDecks={DEFAULT_DECKS.filter((d) => !hiddenBuiltInIds.includes(d.id))}
         customDecks={customDecks}
+        firebaseUser={firebaseUser}
+        onGoogleSignOut={handleGoogleSignOut}
         onSaveCustomDeck={handleSaveCustomDeck}
         onDeleteCustomDeck={handleDeleteCustomDeck}
         onHideBuiltInDeck={handleHideBuiltInDeck}
@@ -555,176 +1165,262 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900">
       <Header
         mode={mode}
-        onModeChange={(nextMode) => setMode(nextMode)}
+        deckType={activeDeck.deckType}
+        onModeChange={handleModeChange}
         onRestart={() => resetSession(null)}
       />
 
       <main className="flex-1 max-w-[1200px] w-full mx-auto px-3 sm:px-6 py-3.5 sm:py-8">
-        <div className="lg:hidden mb-3 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2.5">
-          <div className="min-w-0">
-            <p className="text-xs font-bold text-slate-900 truncate">{activeDeck.title}</p>
-            <p className="text-[11px] text-slate-500 tabular-nums mt-0.5">
-              Điểm <span className="font-semibold text-[#1769AA]">{score}</span> · Chuỗi{' '}
-              <span className="font-semibold text-slate-800">{streak}</span>
-            </p>
-          </div>
+        {mode === 'leaderboard' ? (
+          <ClassLeaderboard
+            studentProfile={studentProfile}
+            firebaseUser={firebaseUser}
+            activeDeck={activeDeck}
+            syncRevision={leaderboardSyncRev}
+          />
+        ) : (
+          <>
+            <div className="lg:hidden mb-3 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-slate-900 truncate">{activeDeck.title}</p>
+                <p className="text-[11px] text-slate-500 tabular-nums mt-0.5">
+                  Điểm <span className="font-semibold text-[#1769AA]">{score}</span> · Chuỗi{' '}
+                  <span className="font-semibold text-slate-800">{streak}</span>
+                </p>
+              </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setDirection(direction === 'vi-to-en' ? 'en-to-vi' : 'vi-to-en');
-                resetSession(sessionItems);
-              }}
-              title="Đổi chiều luyện tập"
-              className="px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
-            >
-              {direction === 'vi-to-en' ? 'Việt → Anh' : 'Anh → Việt'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setShuffled((prev) => !prev);
-                resetSession(null);
-              }}
-              title={shuffled ? 'Đang xáo trộn từ' : 'Xáo trộn thứ tự từ'}
-              aria-label="Xáo trộn thứ tự từ"
-              aria-pressed={shuffled}
-              className={`p-1.5 rounded-lg border transition-colors ${
-                shuffled
-                  ? 'bg-[#1769AA]/10 border-[#1769AA]/30 text-[#1769AA]'
-                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              <Shuffle className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setAutoSpeak((prev) => !prev)}
-              title={autoSpeak ? 'Tự động đọc phát âm: Bật' : 'Tự động đọc phát âm: Tắt'}
-              aria-label="Tự động đọc phát âm"
-              aria-pressed={autoSpeak}
-              className={`p-1.5 rounded-lg border transition-colors ${
-                autoSpeak
-                  ? 'bg-[#1769AA]/10 border-[#1769AA]/30 text-[#1769AA]'
-                  : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
-              }`}
-            >
-              {autoSpeak ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-            </button>
-          </div>
-        </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {!isDictationDeck && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDirection(direction === 'vi-to-en' ? 'en-to-vi' : 'vi-to-en');
+                        resetSession(sessionItems);
+                      }}
+                      title="Đổi chiều luyện tập"
+                      className="px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
+                    >
+                      {direction === 'vi-to-en' ? 'Việt → Anh' : 'Anh → Việt'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShuffled((prev) => !prev);
+                        resetSession(null);
+                      }}
+                      title={shuffled ? 'Đang xáo trộn từ' : 'Xáo trộn thứ tự từ'}
+                      aria-label="Xáo trộn thứ tự từ"
+                      aria-pressed={shuffled}
+                      className={`p-1.5 rounded-lg border transition-colors ${
+                        shuffled
+                          ? 'bg-[#1769AA]/10 border-[#1769AA]/30 text-[#1769AA]'
+                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      <Shuffle className="w-4 h-4" />
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setAutoSpeak((prev) => !prev)}
+                  title={autoSpeak ? 'Tự động đọc phát âm: Bật' : 'Tự động đọc phát âm: Tắt'}
+                  aria-label="Tự động đọc phát âm"
+                  aria-pressed={autoSpeak}
+                  className={`p-1.5 rounded-lg border transition-colors ${
+                    autoSpeak
+                      ? 'bg-[#1769AA]/10 border-[#1769AA]/30 text-[#1769AA]'
+                      : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                  }`}
+                >
+                  {autoSpeak ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
-          <div className="lg:col-span-8 min-w-0">
-            {(mode === 'typing' || mode === 'dictation') && (
-              <TypingQuiz
-                items={orderedItems}
-                deckTitle={activeDeck.title}
-                currentIndex={currentIndex}
-                direction={direction}
-                autoSpeak={autoSpeak}
-                dictationMode={mode === 'dictation'}
-                score={score}
-                answeredIds={answeredIds}
-                onIndexChange={setCurrentIndex}
-                onResult={handleResult}
-                onRestart={() => resetSession(null)}
-                onRetryMissed={(missed) => resetSession(missed)}
-              />
-            )}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
+              <div className="lg:col-span-8 min-w-0">
+                {isDictationDeck && (mode === 'dictation' || mode === 'cloze') && (
+                  <DictationPassageQuiz
+                    mode={mode}
+                    items={orderedItems}
+                    deckTitle={activeDeck.title}
+                    accent={activeDeck.accent}
+                    audioUrl={resolvedAudioUrl}
+                    currentIndex={currentIndex}
+                    autoSpeak={autoSpeak}
+                    score={score}
+                    answeredIds={answeredIds}
+                    onIndexChange={setCurrentIndex}
+                    onResult={handleResult}
+                    onRestart={() => resetSession(null)}
+                    onRetryMissed={retryMissed}
+                  />
+                )}
 
-            {mode === 'choice' && (
-              <MultipleChoiceQuiz
-                items={orderedItems}
-                allPoolItems={activeDeck.items}
-                deckTitle={activeDeck.title}
-                currentIndex={currentIndex}
-                direction={direction}
-                autoSpeak={autoSpeak}
-                score={score}
-                answeredIds={answeredIds}
-                onIndexChange={setCurrentIndex}
-                onResult={handleResult}
-                onRestart={() => resetSession(null)}
-                onRetryMissed={(missed) => resetSession(missed)}
-              />
-            )}
+                {isDictationDeck && mode === 'scramble' && (
+                  <SentenceScrambleQuiz
+                    items={orderedItems}
+                    deckTitle={activeDeck.title}
+                    accent={activeDeck.accent}
+                    audioUrl={resolvedAudioUrl}
+                    currentIndex={currentIndex}
+                    autoSpeak={autoSpeak}
+                    score={score}
+                    answeredIds={answeredIds}
+                    onIndexChange={setCurrentIndex}
+                    onResult={handleResult}
+                    onRestart={() => resetSession(null)}
+                    onRetryMissed={retryMissed}
+                  />
+                )}
 
-            {mode === 'flashcards' && (
-              <FlashcardDeck
-                items={orderedItems}
-                currentIndex={currentIndex}
-                direction={direction}
-                autoSpeak={autoSpeak}
-                masteryMap={masteryMap}
-                onIndexChange={setCurrentIndex}
-                onMarkMastery={handleMarkMastery}
-              />
-            )}
+                {!isDictationDeck && (mode === 'typing' || mode === 'dictation') && (
+                  <TypingQuiz
+                    items={orderedItems}
+                    deckTitle={activeDeck.title}
+                    currentIndex={currentIndex}
+                    direction={direction}
+                    autoSpeak={autoSpeak}
+                    dictationMode={mode === 'dictation'}
+                    score={score}
+                    answeredIds={answeredIds}
+                    onIndexChange={setCurrentIndex}
+                    onResult={handleResult}
+                    onRestart={() => resetSession(null)}
+                    onRetryMissed={retryMissed}
+                  />
+                )}
 
-            {mode === 'wordbank' && (
-              <WordBankView
-                deckTitle={activeDeck.title}
-                items={activeDeck.items}
-                masteryMap={masteryMap}
-                onToggleMastery={handleToggleMastery}
-                onPracticeWord={handlePracticeWordFromBank}
-              />
-            )}
+                {!isDictationDeck && mode === 'choice' && (
+                  <MultipleChoiceQuiz
+                    items={orderedItems}
+                    allPoolItems={activeDeck.items}
+                    deckTitle={activeDeck.title}
+                    currentIndex={currentIndex}
+                    direction={direction}
+                    autoSpeak={autoSpeak}
+                    score={score}
+                    answeredIds={answeredIds}
+                    onIndexChange={setCurrentIndex}
+                    onResult={handleResult}
+                    onRestart={() => resetSession(null)}
+                    onRetryMissed={retryMissed}
+                  />
+                )}
 
-            {mode === 'video' && (
-              <VocabVideoPlayer
-                items={orderedItems}
-                deckTitle={activeDeck.title}
-                currentIndex={currentIndex}
-                onIndexChange={setCurrentIndex}
-              />
-            )}
+                {!isDictationDeck && mode === 'flashcards' && (
+                  <FlashcardDeck
+                    items={orderedItems}
+                    currentIndex={currentIndex}
+                    direction={direction}
+                    autoSpeak={autoSpeak}
+                    masteryMap={masteryMap}
+                    onIndexChange={handleFlashcardIndexChange}
+                    onMarkMastery={handleMarkMastery}
+                    onInteract={handleFlashcardInteract}
+                  />
+                )}
 
-            {mode === 'game' && (
-              <GameHub
-                items={activeDeck.items}
-                deckTitle={activeDeck.title}
-              />
-            )}
-          </div>
+                {mode === 'wordbank' && (
+                  <WordBankView
+                    deckTitle={activeDeck.title}
+                    deckType={activeDeck.deckType}
+                    accent={activeDeck.accent}
+                    audioUrl={resolvedAudioUrl}
+                    items={activeDeck.items}
+                    masteryMap={masteryMap}
+                    onToggleMastery={handleToggleMastery}
+                    onPracticeWord={handlePracticeWordFromBank}
+                    onWordAction={handleWordBankAction}
+                  />
+                )}
 
-          <div className="lg:col-span-4">
-            <ControlSidebar
-              activeDeck={activeDeck}
-              items={orderedItems}
-              currentIndex={currentIndex}
-              direction={direction}
-              shuffled={shuffled}
-              autoSpeak={autoSpeak}
-              score={score}
-              streak={streak}
-              bestScore={bestScores[activeDeck.id] || 0}
-              answeredIds={answeredIds}
-              masteryMap={masteryMap}
-              onDirectionChange={(dir) => {
-                setDirection(dir);
-                resetSession(sessionItems);
-              }}
-              onToggleShuffle={() => {
-                setShuffled((prev) => !prev);
-                resetSession(null);
-              }}
-              onToggleAutoSpeak={() => setAutoSpeak((prev) => !prev)}
-              onRestart={() => resetSession(null)}
-              onJumpToIndex={(idx) => {
-                setCurrentIndex(idx);
-                if (mode === 'wordbank') setMode('typing');
-              }}
-            />
-          </div>
-        </div>
+                {mode === 'video' && (
+                  <VocabVideoPlayer
+                    items={orderedItems}
+                    deckTitle={activeDeck.title}
+                    deckType={activeDeck.deckType}
+                    accent={activeDeck.accent}
+                    audioUrl={resolvedAudioUrl}
+                    currentIndex={currentIndex}
+                    onIndexChange={setCurrentIndex}
+                    onProgress={handleVideoProgress}
+                  />
+                )}
+
+                {!isDictationDeck && mode === 'game' && (
+                  <GameHub
+                    items={activeDeck.items}
+                    deckTitle={activeDeck.title}
+                    onProgress={handleGameProgress}
+                  />
+                )}
+              </div>
+
+              <div className="lg:col-span-4">
+                <ControlSidebar
+                  activeDeck={activeDeck}
+                  items={orderedItems}
+                  currentIndex={currentIndex}
+                  direction={direction}
+                  shuffled={shuffled}
+                  autoSpeak={autoSpeak}
+                  score={score}
+                  streak={streak}
+                  bestScore={bestScores[`${activeDeck.id}__${mode}`] || 0}
+                  answeredIds={answeredIds}
+                  masteryMap={masteryMap}
+                  onDirectionChange={(dir) => {
+                    setDirection(dir);
+                    resetSession(sessionItems);
+                  }}
+                  onToggleShuffle={() => {
+                    setShuffled((prev) => !prev);
+                    resetSession(null);
+                  }}
+                  onToggleAutoSpeak={() => setAutoSpeak((prev) => !prev)}
+                  onRestart={() => resetSession(null)}
+                  onJumpToIndex={(idx) => {
+                    setCurrentIndex(idx);
+                    if (mode === 'wordbank') {
+                      handleModeChange(isDictationDeck ? 'dictation' : 'typing');
+                    }
+                  }}
+                />
+              </div>
+            </div>
+          </>
+        )}
       </main>
 
       <footer className="border-t border-slate-200 bg-white">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
-          <span>Luyện từ vựng Cambridge A2 Flyers</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span>Luyện từ vựng Cambridge A2 Flyers</span>
+            {studentProfile && (
+              <>
+                <span>·</span>
+                <span className="text-slate-700 font-medium">
+                  Học sinh: <strong>{studentProfile.displayName || studentProfile.username}</strong> ({studentProfile.className})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sessionStorage.removeItem('flyers_student_profile');
+                    sessionStorage.removeItem('flyers_role');
+                    setStudentProfile(null);
+                    setAuthRole('');
+                    resetAllSessions();
+                  }}
+                  className="text-[#1769AA] hover:underline font-medium"
+                >
+                  Đổi username
+                </button>
+              </>
+            )}
+          </div>
           <a
             href={buildAdminUrl(false)}
             onClick={(e) => {

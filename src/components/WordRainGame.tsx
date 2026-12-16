@@ -9,6 +9,7 @@ import {
   RotateCcw,
   ShieldAlert,
   Snowflake,
+  Sparkles,
   Trophy,
   Volume2,
   VolumeX,
@@ -18,15 +19,17 @@ import { VocabItem } from '../data/flyersDecks';
 import { speakEnglish, formatPos } from '../utils/speech';
 import {
   playBossHitPlayerFx,
+  playCelebrationFanfareFx,
   playFreezeFx,
   playLaserCatchFx,
   playMissLetterFx,
-  playVictoryFx,
 } from '../utils/soundFx';
+import { FireworksOverlay } from './FireworksOverlay';
 
 interface WordRainGameProps {
   items: VocabItem[];
   deckTitle: string;
+  onProgress?: (stats: { score: number; correctCount: number; wrongCount: number; completed: boolean }) => void;
 }
 
 type GameState = 'TITLE_MENU' | 'PLAYING' | 'PAUSED' | 'VICTORY' | 'GAME_OVER';
@@ -109,7 +112,7 @@ function buildWave(pool: VocabItem[], target: VocabItem): RainWave {
   return { target, capsules: rawCapsules };
 }
 
-export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
+export function WordRainGame({ items, deckTitle, onProgress }: WordRainGameProps) {
   const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
   const [speedMode, setSpeedMode] = useState<RainSpeed>('normal');
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
@@ -131,6 +134,7 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
   const [waveFailed, setWaveFailed] = useState<boolean>(false);
   const [missedItems, setMissedItems] = useState<VocabItem[]>([]);
   const [statusBanner, setStatusBanner] = useState<string>('');
+  const [celebrationKey, setCelebrationKey] = useState<number>(0);
 
   const rafRef = useRef<number | null>(null);
   const lastFrameRef = useRef<number>(0);
@@ -139,6 +143,18 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
   const transitionTimerRef = useRef<number | null>(null);
   const soundEnabledRef = useRef<boolean>(soundEnabled);
   soundEnabledRef.current = soundEnabled;
+
+  useEffect(() => {
+    if (gameState === 'TITLE_MENU') return;
+    const completed = gameState === 'VICTORY' || gameState === 'GAME_OVER';
+    const processedWaves = gameState === 'VICTORY' ? waveList.length : waveIndex + (caughtId ? 1 : 0);
+    onProgress?.({
+      score,
+      correctCount: Math.max(0, processedWaves - missedItems.length),
+      wrongCount: missedItems.length,
+      completed,
+    });
+  }, [gameState, score, waveList.length, waveIndex, caughtId, missedItems.length, onProgress]);
 
   const uniquePool = useMemo(() => {
     const seenEn = new Set<string>();
@@ -218,7 +234,8 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
         return;
       }
       if (currentWaveIdx + 1 >= list.length) {
-        if (soundEnabledRef.current) playVictoryFx();
+        if (soundEnabledRef.current) playCelebrationFanfareFx();
+        setCelebrationKey((k) => k + 1);
         setGameState('VICTORY');
         return;
       }
@@ -473,7 +490,9 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
     const cleared = isWin ? waveList.length : waveIndex;
 
     return (
-      <section className="bg-[#09152B] text-white border border-sky-900 rounded-2xl p-5 sm:p-8 shadow-lg">
+      <>
+        <FireworksOverlay active={isWin} triggerKey={celebrationKey} />
+        <section className="bg-[#09152B] text-white border border-sky-900 rounded-2xl p-5 sm:p-8 shadow-lg">
         <div className="max-w-lg mx-auto text-center">
           <div
             className={`w-16 h-16 mx-auto rounded-2xl flex items-center justify-center ${
@@ -538,6 +557,19 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
           )}
 
           <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+            {isWin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCelebrationKey((k) => k + 1);
+                  if (soundEnabled) playCelebrationFanfareFx();
+                }}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-amber-200 bg-slate-900 hover:bg-slate-800 border border-sky-800 rounded-xl transition-colors"
+              >
+                <Sparkles className="w-4 h-4 text-amber-300" />
+                Pháo hoa
+              </button>
+            )}
             <button
               type="button"
               onClick={() => startGame(speedMode)}
@@ -556,6 +588,7 @@ export function WordRainGame({ items, deckTitle }: WordRainGameProps) {
           </div>
         </div>
       </section>
+      </>
     );
   }
 

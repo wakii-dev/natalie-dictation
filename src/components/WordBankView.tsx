@@ -1,51 +1,303 @@
-import { useMemo, useState } from 'react';
-import { Check, Search, Volume2 } from 'lucide-react';
-import { VocabItem } from '../data/flyersDecks';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Eye, EyeOff, Pause, Play, Search, Sparkles, Trophy, Volume2, X } from 'lucide-react';
+import type { AccentCode, DeckType, VocabItem } from '../data/flyersDecks';
+import { playItemSegment, playItemSegmentPromise, stopDictationAudio } from '../utils/audioPlayer';
+import { formatSecLabel } from '../utils/passageParser';
 import { speakEnglish, formatPos } from '../utils/speech';
+import { playCelebrationFanfareFx } from '../utils/soundFx';
 import { ExampleSentence } from './ExampleSentence';
+import { FireworksOverlay } from './FireworksOverlay';
 
 interface WordBankViewProps {
   deckTitle: string;
+  deckType?: DeckType;
+  accent?: AccentCode;
+  audioUrl?: string | null;
   items: VocabItem[];
   masteryMap: Record<string, boolean>;
   onToggleMastery: (itemId: string) => void;
   onPracticeWord: (index: number) => void;
+  onWordAction?: () => void;
 }
 
 type FilterState = 'all' | 'mastered' | 'learning';
 
 export function WordBankView({
   deckTitle,
+  deckType = 'vocab',
+  accent = 'en-GB',
+  audioUrl,
   items,
   masteryMap,
   onToggleMastery,
   onPracticeWord,
+  onWordAction,
 }: WordBankViewProps) {
+  const isDictation = deckType === 'dictation';
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FilterState>('all');
+  const [showViTranscript, setShowViTranscript] = useState(true);
+  const [playingAll, setPlayingAll] = useState(false);
+  const [activeReadingIdx, setActiveReadingIdx] = useState<number | null>(null);
+  const playAllAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      playAllAbortRef.current?.abort();
+      stopDictationAudio();
+    };
+  }, []);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return items
       .map((item, originalIndex) => ({ item, originalIndex }))
       .filter(({ item }) => {
-        const isMastered = Boolean(masteryMap[item.id]);
-        if (filter === 'mastered' && !isMastered) return false;
-        if (filter === 'learning' && isMastered) return false;
+        if (!isDictation) {
+          const isMastered = Boolean(masteryMap[item.id]);
+          if (filter === 'mastered' && !isMastered) return false;
+          if (filter === 'learning' && isMastered) return false;
+        }
         if (!q) return true;
         return (
           item.vi.toLowerCase().includes(q) ||
           item.en.toLowerCase().includes(q) ||
+          (item.speaker ?? '').toLowerCase().includes(q) ||
           (item.pos ?? '').toLowerCase().includes(q)
         );
       });
-  }, [items, masteryMap, query, filter]);
+  }, [items, masteryMap, query, filter, isDictation]);
 
   const masteredCount = items.filter((item) => masteryMap[item.id]).length;
+  const [showCelebration, setShowCelebration] = useState(false);
+  const [celebrationKey, setCelebrationKey] = useState(0);
+  const prevDeckRef = useRef<VocabItem[]>(items);
+  const prevMasteredRef = useRef<number>(masteredCount);
+
+  useEffect(() => {
+    if (isDictation) return;
+    if (prevDeckRef.current !== items) {
+      prevDeckRef.current = items;
+      prevMasteredRef.current = masteredCount;
+      setShowCelebration(false);
+      return;
+    }
+    if (items.length > 0 && prevMasteredRef.current < items.length && masteredCount === items.length) {
+      setShowCelebration(true);
+      setCelebrationKey((k) => k + 1);
+      playCelebrationFanfareFx();
+    } else if (masteredCount < items.length) {
+      setShowCelebration(false);
+    }
+    prevMasteredRef.current = masteredCount;
+  }, [items, masteredCount, isDictation]);
+
+  const handleTogglePlayAllTranscript = async () => {
+    if (playingAll) {
+      playAllAbortRef.current?.abort();
+      stopDictationAudio();
+      setPlayingAll(false);
+      setActiveReadingIdx(null);
+      return;
+    }
+    if (items.length === 0) return;
+
+    onWordAction?.();
+    const controller = new AbortController();
+    playAllAbortRef.current = controller;
+    setPlayingAll(true);
+
+    for (let i = 0; i < items.length; i += 1) {
+      if (controller.signal.aborted) break;
+      setActiveReadingIdx(i);
+      await playItemSegmentPromise({
+        item: items[i],
+        audioUrl,
+        accent,
+        rate: 0.94,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) break;
+      await new Promise((r) => window.setTimeout(r, 300));
+    }
+
+    if (!controller.signal.aborted) {
+      setPlayingAll(false);
+      setActiveReadingIdx(null);
+    }
+  };
+
+  if (isDictation) {
+    return (
+      <section className="bg-white border border-slate-200 rounded-xl p-4 sm:p-8 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900">
+              Transcript: {deckTitle}
+            </h1>
+            <p className="mt-1 text-xs sm:text-sm text-slate-500 tabular-nums">
+              {items.length} câu · Đọc đuổi (Shadowing) &amp; tra nghĩa từng câu
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleTogglePlayAllTranscript()}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                playingAll
+                  ? 'bg-rose-600 text-white hover:bg-rose-700'
+                  : 'bg-[#1769AA] text-white hover:bg-[#12558B]'
+              }`}
+            >
+              {playingAll ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+              {playingAll ? 'Dừng đọc cả bài' : 'Nghe cả bài'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowViTranscript((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              {showViTranscript ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              {showViTranscript ? 'Ẩn nghĩa Việt' : 'Hiện nghĩa Việt'}
+            </button>
+          </div>
+        </div>
+
+        <div className="relative">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Tìm câu trong transcript..."
+            className="w-full pl-10 pr-4 py-2.5 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-[#1769AA] outline-none transition-colors"
+          />
+        </div>
+
+        {filtered.length === 0 ? (
+          <p className="py-10 text-center text-sm text-slate-500">
+            Không tìm thấy câu nào phù hợp.
+          </p>
+        ) : (
+          <div className="space-y-2.5">
+            {filtered.map(({ item, originalIndex }) => {
+              const isReading = activeReadingIdx === originalIndex;
+              const hasTime =
+                typeof item.startSec === 'number' &&
+                typeof item.endSec === 'number' &&
+                item.endSec > item.startSec;
+
+              return (
+                <article
+                  key={item.id}
+                  className={`rounded-xl border p-3.5 sm:p-4 transition-colors ${
+                    isReading
+                      ? 'bg-sky-50/70 border-[#1769AA]/40'
+                      : 'bg-white border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2 mb-1">
+                        <span className="font-mono text-xs font-semibold text-slate-400 tabular-nums">
+                          #{originalIndex + 1}
+                        </span>
+                        {item.speaker && (
+                          <span className="px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-[11px] font-bold text-[#1769AA]">
+                            {item.speaker}
+                          </span>
+                        )}
+                        {hasTime && (
+                          <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                            {formatSecLabel(item.startSec)} – {formatSecLabel(item.endSec)}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-sm sm:text-base font-semibold text-slate-900 leading-relaxed">
+                        {item.en}
+                      </p>
+                      {showViTranscript && item.vi && (
+                        <p className="mt-1 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                          {item.vi}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playAllAbortRef.current?.abort();
+                          setPlayingAll(false);
+                          setActiveReadingIdx(originalIndex);
+                          onWordAction?.();
+                          playItemSegment({
+                            item,
+                            audioUrl,
+                            accent,
+                            rate: 0.94,
+                            onEnd: () => setActiveReadingIdx((cur) => (cur === originalIndex ? null : cur)),
+                          });
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
+                      >
+                        <Volume2 className="w-3.5 h-3.5 text-[#1769AA]" />
+                        Nghe
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onPracticeWord(originalIndex)}
+                        className="px-3 py-1.5 text-xs font-semibold text-[#1769AA] bg-[#1769AA]/10 hover:bg-[#1769AA]/15 rounded-lg transition-colors whitespace-nowrap"
+                      >
+                        Chép câu này
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    );
+  }
 
   return (
-    <section className="bg-white border border-slate-200 rounded-xl p-4 sm:p-8">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4">
+    <>
+      <FireworksOverlay active={showCelebration} triggerKey={celebrationKey} />
+      <section className="bg-white border border-slate-200 rounded-xl p-4 sm:p-8">
+        {showCelebration && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-amber-900">
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-bold">
+              <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
+              <span>Tuyệt vời! Bạn đã thuộc toàn bộ {items.length} từ trong bộ {deckTitle}!</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setCelebrationKey((k) => k + 1);
+                  playCelebrationFanfareFx();
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-200/80 hover:bg-amber-200 text-xs font-semibold text-amber-950 transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                Pháo hoa
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowCelebration(false)}
+                aria-label="Đóng thông báo chúc mừng"
+                className="p-1 rounded-md text-amber-700 hover:bg-amber-200/60 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4">
         <div>
           <h1 className="text-lg sm:text-xl font-bold text-slate-900">{deckTitle}</h1>
           <p className="mt-1 text-xs sm:text-sm text-slate-500 tabular-nums">
@@ -56,7 +308,10 @@ export function WordBankView({
         <div className="grid grid-cols-3 sm:flex items-center gap-1 p-1 bg-slate-100 rounded-lg w-full sm:w-auto self-start">
           <button
             type="button"
-            onClick={() => setFilter('all')}
+            onClick={() => {
+              onWordAction?.();
+              setFilter('all');
+            }}
             className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
               filter === 'all'
                 ? 'bg-white text-slate-900 shadow-xs'
@@ -67,7 +322,10 @@ export function WordBankView({
           </button>
           <button
             type="button"
-            onClick={() => setFilter('learning')}
+            onClick={() => {
+              onWordAction?.();
+              setFilter('learning');
+            }}
             className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
               filter === 'learning'
                 ? 'bg-white text-slate-900 shadow-xs'
@@ -78,7 +336,10 @@ export function WordBankView({
           </button>
           <button
             type="button"
-            onClick={() => setFilter('mastered')}
+            onClick={() => {
+              onWordAction?.();
+              setFilter('mastered');
+            }}
             className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
               filter === 'mastered'
                 ? 'bg-white text-slate-900 shadow-xs'
@@ -156,7 +417,10 @@ export function WordBankView({
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => speakEnglish(item.en)}
+                        onClick={() => {
+                          onWordAction?.();
+                          speakEnglish(item.en);
+                        }}
                         className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
                       >
                         <Volume2 className="w-3.5 h-3.5 text-[#1769AA]" />
@@ -244,7 +508,10 @@ export function WordBankView({
                         <div className="flex items-center justify-end gap-2">
                           <button
                             type="button"
-                            onClick={() => speakEnglish(item.en)}
+                            onClick={() => {
+                              onWordAction?.();
+                              speakEnglish(item.en);
+                            }}
                             title="Nghe phát âm"
                             aria-label={`Nghe phát âm ${item.en}`}
                             className="p-2 text-slate-600 hover:text-[#1769AA] hover:bg-slate-100 rounded-md transition-colors"
@@ -282,5 +549,6 @@ export function WordBankView({
         </>
       )}
     </section>
+    </>
   );
 }
