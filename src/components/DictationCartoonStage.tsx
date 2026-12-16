@@ -1,134 +1,186 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import bgHobbies from '../assets/images/cartoon_bg_hobbies_1797439477738.jpg';
+import bgOutdoors from '../assets/images/cartoon_bg_outdoors_1797439476944.jpg';
+import bgSchool from '../assets/images/cartoon_bg_school_1797439476856.jpg';
 import type { VocabItem } from '../data/flyersDecks';
 import { formatSecLabel } from '../utils/passageParser';
 
-type SceneKind =
-  | 'school'
-  | 'art'
-  | 'dance'
-  | 'hockey'
-  | 'music'
-  | 'chess'
-  | 'running'
-  | 'street'
-  | 'phone'
-  | 'email';
-
+type BackdropKey = 'school' | 'hobbies' | 'outdoors';
 type MoodKind = 'happy' | 'question' | 'thinking' | 'neutral';
+type PropKind = 'none' | 'art' | 'music' | 'chess' | 'phone' | 'email' | 'sports';
 
 interface CharacterLook {
   name: string;
-  skin: string;
-  hair: string;
-  hairStyle: 'short' | 'wavy' | 'spiky' | 'bob';
-  shirt: string;
-  shirtAccent: string;
+  skinBase: string;
+  skinShadow: string;
+  eyeColor: string;
+  hairBase: string;
+  hairHighlight: string;
+  hairStyle: 'daniel' | 'grace' | 'finn' | 'bob';
+  outfitPrimary: string;
+  outfitShade: string;
+  outfitAccent: string;
+  hasCollar?: boolean;
+  hasBackpack?: boolean;
   glasses?: boolean;
+  freckles?: boolean;
+  eyelashes?: boolean;
 }
 
 const CHARACTER_PRESETS: Record<string, Omit<CharacterLook, 'name'>> = {
   daniel: {
-    skin: '#F7C9A6',
-    hair: '#4A3123',
-    hairStyle: 'short',
-    shirt: '#1769AA',
-    shirtAccent: '#FBBF24',
+    skinBase: '#F9CFAF',
+    skinShadow: '#E5AE88',
+    eyeColor: '#2563EB',
+    hairBase: '#5C3A24',
+    hairHighlight: '#85583A',
+    hairStyle: 'daniel',
+    outfitPrimary: '#1E4E8C',
+    outfitShade: '#153866',
+    outfitAccent: '#FBBF24',
+    freckles: true,
   },
   grace: {
-    skin: '#FCE0C8',
-    hair: '#6B3624',
-    hairStyle: 'wavy',
-    shirt: '#E14D7A',
-    shirtAccent: '#FFE4EC',
+    skinBase: '#FDE2CC',
+    skinShadow: '#EAC09F',
+    eyeColor: '#784421',
+    hairBase: '#6B3420',
+    hairHighlight: '#9A5438',
+    hairStyle: 'grace',
+    outfitPrimary: '#D9467A',
+    outfitShade: '#AD2E5B',
+    outfitAccent: '#FDE68A',
+    hasCollar: true,
+    freckles: true,
+    eyelashes: true,
   },
   finn: {
-    skin: '#F9D6B8',
-    hair: '#C68B3C',
-    hairStyle: 'spiky',
-    shirt: '#0D9488',
-    shirtAccent: '#CCFBF1',
+    skinBase: '#FAD7BA',
+    skinShadow: '#E4B590',
+    eyeColor: '#4D7C0F',
+    hairBase: '#C89143',
+    hairHighlight: '#E6B76C',
+    hairStyle: 'finn',
+    outfitPrimary: '#0F766E',
+    outfitShade: '#0B5550',
+    outfitAccent: '#99F6E4',
+    hasCollar: true,
+    hasBackpack: true,
     glasses: true,
+    freckles: true,
   },
 };
 
-const FALLBACK_PALETTES: Array<Omit<CharacterLook, 'name'>> = [
+const FALLBACK_STYLES: Array<Omit<CharacterLook, 'name'>> = [
   {
-    skin: '#F7C9A6',
-    hair: '#2D2420',
-    hairStyle: 'short',
-    shirt: '#2563EB',
-    shirtAccent: '#DBEAFE',
+    skinBase: '#F9CFAF',
+    skinShadow: '#E5AE88',
+    eyeColor: '#1D4ED8',
+    hairBase: '#332924',
+    hairHighlight: '#5A4A42',
+    hairStyle: 'daniel',
+    outfitPrimary: '#2563EB',
+    outfitShade: '#1D4ED8',
+    outfitAccent: '#BFDBFE',
   },
   {
-    skin: '#FCE0C8',
-    hair: '#5C3317',
+    skinBase: '#FDE2CC',
+    skinShadow: '#EAC09F',
+    eyeColor: '#7C2D12',
+    hairBase: '#5C3317',
+    hairHighlight: '#8B5A2B',
     hairStyle: 'bob',
-    shirt: '#D97706',
-    shirtAccent: '#FEF3C7',
+    outfitPrimary: '#D97706',
+    outfitShade: '#B45309',
+    outfitAccent: '#FEF3C7',
+    eyelashes: true,
   },
   {
-    skin: '#EAC09E',
-    hair: '#1E293B',
-    hairStyle: 'spiky',
-    shirt: '#059669',
-    shirtAccent: '#D1FAE5',
+    skinBase: '#FAD7BA',
+    skinShadow: '#E4B590',
+    eyeColor: '#0F766E',
+    hairBase: '#1E293B',
+    hairHighlight: '#475569',
+    hairStyle: 'finn',
+    outfitPrimary: '#059669',
+    outfitShade: '#047857',
+    outfitAccent: '#A7F3D0',
     glasses: true,
   },
 ];
 
+const BACKDROP_IMAGES: Record<BackdropKey, { src: string; label: string }> = {
+  school: { src: bgSchool, label: 'Hành lang trường học' },
+  hobbies: { src: bgHobbies, label: 'Phòng câu lạc bộ' },
+  outdoors: { src: bgOutdoors, label: 'Đường Alloway & Công viên' },
+};
+
 function getCharacterLook(name: string, slotIndex: number): CharacterLook {
   const key = name.trim().toLowerCase();
   const preset = CHARACTER_PRESETS[key];
-  if (preset) {
-    return { name, ...preset };
-  }
-  const fallback = FALLBACK_PALETTES[slotIndex % FALLBACK_PALETTES.length];
-  return { name, ...fallback };
+  if (preset) return { name, ...preset };
+  return { name, ...FALLBACK_STYLES[slotIndex % FALLBACK_STYLES.length] };
 }
 
-function detectScene(text: string): { scene: SceneKind; badge?: string; propText?: string } {
+function detectSceneContext(text: string): {
+  backdrop: BackdropKey;
+  topicTag?: string;
+  propCard?: string;
+  handProp: PropKind;
+} {
   const lower = text.toLowerCase();
+
   if (/\b(facemail|email|websites?|at facemail|townsend\s*56|townsend fifty)\b/.test(lower)) {
     return {
-      scene: 'email',
-      badge: 'Email',
-      propText: /t-o-w-n-s-e-n-d/i.test(lower)
+      backdrop: 'school',
+      topicTag: 'Email liên hệ',
+      propCard: /t-o-w-n-s-e-n-d/i.test(lower)
         ? 'T · O · W · N · S · E · N · D'
         : 'f.townsend56@facemail.com',
+      handProp: 'email',
     };
   }
   if (/\b(number|text or call|seven three four|double six seven)\b/.test(lower)) {
-    return { scene: 'phone', badge: 'Phone', propText: '0734 667 378' };
+    return {
+      backdrop: 'school',
+      topicTag: 'Số điện thoại',
+      propCard: '0734 667 378',
+      handProp: 'phone',
+    };
   }
   if (/\b(allow?ay|address|where do you live|corner from school|come round to my house)\b/.test(lower)) {
     return {
-      scene: 'street',
-      badge: 'Address',
-      propText: /double l-o-w-a-y/i.test(lower)
+      backdrop: 'outdoors',
+      topicTag: 'Địa chỉ nhà Finn',
+      propCard: /double l-o-w-a-y/i.test(lower)
         ? 'A · L · L · O · W · A · Y'
         : '33 Alloway Road',
+      handProp: 'none',
     };
   }
-  if (/\b(art|paint|draw)\b/.test(lower)) {
-    return { scene: 'art', badge: 'Skill · Art' };
-  }
-  if (/\b(modern dance|dance)\b/.test(lower)) {
-    return { scene: 'dance', badge: 'Fitness · Dance' };
+  if (/\b(running|swimming)\b/.test(lower)) {
+    return { backdrop: 'outdoors', topicTag: 'Thể lực · Chạy bộ & Bơi', handProp: 'sports' };
   }
   if (/\b(hockey|team sports?)\b/.test(lower)) {
-    return { scene: 'hockey', badge: 'Fitness · Hockey' };
+    return { backdrop: 'outdoors', topicTag: 'Thể lực · Hockey', handProp: 'sports' };
+  }
+  if (/\b(art|paint|draw)\b/.test(lower)) {
+    return { backdrop: 'hobbies', topicTag: 'Kỹ năng · Mỹ thuật', handProp: 'art' };
+  }
+  if (/\b(modern dance|dance)\b/.test(lower)) {
+    return { backdrop: 'hobbies', topicTag: 'Thể lực · Nhảy hiện đại', handProp: 'music' };
   }
   if (/\b(drums|guitar|keyboard|instruments?)\b/.test(lower)) {
-    return { scene: 'music', badge: 'Skill · Music' };
+    return { backdrop: 'hobbies', topicTag: 'Kỹ năng · Nhạc cụ', handProp: 'music' };
   }
   if (/\b(chess|computer games|website)\b/.test(lower)) {
-    return { scene: 'chess', badge: 'Skill · Chess' };
+    return { backdrop: 'hobbies', topicTag: 'Kỹ năng · Cờ vua', handProp: 'chess' };
   }
-  if (/\b(running|swimming)\b/.test(lower)) {
-    return { scene: 'running', badge: 'Fitness · Running' };
+  if (/\b(duke of edinburgh|dofe|award)\b/.test(lower)) {
+    return { backdrop: 'school', topicTag: 'Giải thưởng DofE', handProp: 'none' };
   }
-  return { scene: 'school' };
+  return { backdrop: 'school', handProp: 'none' };
 }
 
 function detectMood(text: string): MoodKind {
@@ -139,383 +191,493 @@ function detectMood(text: string): MoodKind {
   return 'neutral';
 }
 
-function SceneBackdrop({ scene, propText }: { scene: SceneKind; propText?: string }) {
-  const skyByScene: Record<SceneKind, string> = {
-    school: 'from-[#DCEEFF] via-[#EFF7FF] to-[#FFF6DF]',
-    art: 'from-[#FFF1D6] via-[#FFF9EB] to-[#FFE7CC]',
-    dance: 'from-[#E9E7FF] via-[#F4F3FF] to-[#FFE8F3]',
-    hockey: 'from-[#D7F3EC] via-[#EDFCF8] to-[#FFF9E6]',
-    music: 'from-[#FFE8CC] via-[#FFF4E3] to-[#E6F2FF]',
-    chess: 'from-[#E3EEFF] via-[#F2F7FF] to-[#FFF6DF]',
-    running: 'from-[#CBEFFF] via-[#E8F9FF] to-[#DCFCE7]',
-    street: 'from-[#CFEFFF] via-[#EBF9FF] to-[#FFEED4]',
-    phone: 'from-[#E0F2FE] via-[#F0F9FF] to-[#FFF7E2]',
-    email: 'from-[#DCFCE7] via-[#F0FDF4] to-[#FEF9C3]',
-  };
-
-  return (
-    <div className={`absolute inset-0 bg-gradient-to-b ${skyByScene[scene]} transition-colors duration-500`}>
-      {/* Soft sky clouds / window light */}
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 800 450"
-        preserveAspectRatio="xMidYMid slice"
-        className="absolute inset-0 w-full h-full pointer-events-none"
-      >
-        {/* Floor */}
-        <path
-          d="M0 345 L800 345 L800 450 L0 450 Z"
-          fill={scene === 'running' || scene === 'hockey' ? '#9FE3B0' : scene === 'street' ? '#CBD5E1' : '#F3DFC1'}
-        />
-        <line x1="0" y1="345" x2="800" y2="345" stroke="#1A3A5C" strokeWidth="3" strokeOpacity="0.25" />
-
-        {/* School hallway windows + DofE poster (default & indoor scenes) */}
-        {(scene === 'school' || scene === 'art' || scene === 'dance' || scene === 'music' || scene === 'chess' || scene === 'phone' || scene === 'email') && (
-          <g opacity="0.9">
-            {/* Large classroom window */}
-            <rect x="46" y="42" width="150" height="118" rx="12" fill="#FFFFFF" stroke="#1A3A5C" strokeWidth="3" />
-            <rect x="54" y="50" width="64" height="48" rx="4" fill="#BDE3FF" />
-            <rect x="124" y="50" width="64" height="48" rx="4" fill="#BDE3FF" />
-            <rect x="54" y="104" width="64" height="48" rx="4" fill="#D5EEFF" />
-            <rect x="124" y="104" width="64" height="48" rx="4" fill="#D5EEFF" />
-
-            {/* DofE Award notice board on right wall */}
-            <rect x="595" y="44" width="160" height="106" rx="10" fill="#FFFDF7" stroke="#1A3A5C" strokeWidth="3" />
-            <rect x="611" y="57" width="128" height="22" rx="5" fill="#1769AA" />
-            <text x="675" y="72" textAnchor="middle" fill="#FFFFFF" fontSize="11" fontWeight="bold" fontFamily="sans-serif">
-              DofE AWARD
-            </text>
-            <circle cx="630" cy="108" r="12" fill="#FBBF24" stroke="#1A3A5C" strokeWidth="2" />
-            <circle cx="675" cy="108" r="12" fill="#34D399" stroke="#1A3A5C" strokeWidth="2" />
-            <circle cx="720" cy="108" r="12" fill="#F472B6" stroke="#1A3A5C" strokeWidth="2" />
-          </g>
-        )}
-
-        {/* Outdoor street / park hills */}
-        {(scene === 'street' || scene === 'running' || scene === 'hockey') && (
-          <g>
-            <circle cx="92" cy="70" r="32" fill="#FDE047" opacity="0.85" />
-            <ellipse cx="220" cy="72" rx="48" ry="18" fill="#FFFFFF" opacity="0.85" />
-            <ellipse cx="640" cy="64" rx="54" ry="20" fill="#FFFFFF" opacity="0.85" />
-            <path d="M0 345 Q200 290 420 345 T800 345 Z" fill="#86EFAC" opacity="0.6" />
-          </g>
-        )}
-
-        {/* Scene-specific props */}
-        {scene === 'art' && (
-          <g transform="translate(345, 165)">
-            <line x1="25" y1="180" x2="55" y2="30" stroke="#92400E" strokeWidth="6" strokeLinecap="round" />
-            <line x1="85" y1="180" x2="55" y2="30" stroke="#92400E" strokeWidth="6" strokeLinecap="round" />
-            <rect x="18" y="45" width="74" height="58" rx="6" fill="#FFFFFF" stroke="#1A3A5C" strokeWidth="3" />
-            <circle cx="42" cy="72" r="11" fill="#F59E0B" />
-            <path d="M32 94 Q55 68 78 94 Z" fill="#10B981" />
-          </g>
-        )}
-
-        {scene === 'music' && (
-          <g transform="translate(330, 225)">
-            <circle cx="70" cy="68" r="40" fill="#FBBF24" stroke="#1A3A5C" strokeWidth="3" />
-            <circle cx="70" cy="68" r="28" fill="#FEF3C7" stroke="#1A3A5C" strokeWidth="2" />
-            <line x1="25" y1="18" x2="45" y2="36" stroke="#1A3A5C" strokeWidth="4" strokeLinecap="round" />
-            <line x1="115" y1="18" x2="95" y2="36" stroke="#1A3A5C" strokeWidth="4" strokeLinecap="round" />
-          </g>
-        )}
-
-        {scene === 'chess' && (
-          <g transform="translate(345, 250)">
-            <rect x="0" y="30" width="110" height="16" rx="4" fill="#92400E" stroke="#1A3A5C" strokeWidth="2.5" />
-            <rect x="14" y="18" width="82" height="12" rx="2" fill="#FFFDF7" stroke="#1A3A5C" strokeWidth="2" />
-            <path d="M40 18 L45 2 L53 18 Z" fill="#1A3A5C" />
-            <circle cx="68" cy="10" r="7" fill="#F59E0B" stroke="#1A3A5C" strokeWidth="2" />
-          </g>
-        )}
-
-        {scene === 'hockey' && (
-          <g transform="translate(340, 250)">
-            <path d="M25 25 L55 82 Q62 92 78 86" fill="none" stroke="#1D4ED8" strokeWidth="7" strokeLinecap="round" />
-            <circle cx="96" cy="84" r="9" fill="#FFFFFF" stroke="#1A3A5C" strokeWidth="2.5" />
-          </g>
-        )}
-
-        {scene === 'dance' && (
-          <g opacity="0.85">
-            <text x="360" y="96" fontSize="34" fill="#DB2777">♪</text>
-            <text x="425" y="78" fontSize="28" fill="#4F46E5">♫</text>
-          </g>
-        )}
-
-        {scene === 'street' && (
-          <g transform="translate(320, 145)">
-            <rect x="20" y="45" width="120" height="155" fill="#FCA5A5" stroke="#1A3A5C" strokeWidth="3" />
-            <polygon points="10,45 80,4 150,45" fill="#B91C1C" stroke="#1A3A5C" strokeWidth="3" />
-            <rect x="64" y="135" width="32" height="65" rx="3" fill="#1E3A8A" stroke="#1A3A5C" strokeWidth="2.5" />
-            <rect x="34" y="70" width="28" height="30" rx="3" fill="#E0F2FE" stroke="#1A3A5C" strokeWidth="2" />
-            <rect x="98" y="70" width="28" height="30" rx="3" fill="#E0F2FE" stroke="#1A3A5C" strokeWidth="2" />
-            <text x="80" y="156" textAnchor="middle" fill="#FFFFFF" fontSize="11" fontWeight="bold">33</text>
-          </g>
-        )}
-      </svg>
-
-      {/* Center visual prop card for address / spelling / phone / email */}
-      <AnimatePresence mode="wait">
-        {propText && (
-          <motion.div
-            key={propText}
-            initial={{ opacity: 0, scale: 0.88, y: -8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.92 }}
-            transition={{ duration: 0.25 }}
-            className="absolute top-12 sm:top-14 left-1/2 -translate-x-1/2 z-10 px-4 py-1.5 rounded-xl bg-[#FFFDF7] border-2 border-[#1A3A5C] shadow-[0_3px_0_#1A3A5C] text-[#1A3A5C] font-mono font-extrabold text-xs sm:text-sm tracking-wide whitespace-nowrap"
-          >
-            {propText}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
+function HandPropGraphic({ prop }: { prop: PropKind }) {
+  if (prop === 'art') {
+    return (
+      <g transform="translate(106, 98)">
+        <ellipse cx="14" cy="14" rx="14" ry="11" fill="#FDE68A" stroke="#1E293B" strokeWidth="2.2" />
+        <circle cx="8" cy="10" r="2.8" fill="#EF4444" />
+        <circle cx="17" cy="9" r="2.8" fill="#3B82F6" />
+        <circle cx="19" cy="17" r="2.8" fill="#10B981" />
+        <line x1="-2" y1="22" x2="10" y2="-6" stroke="#92400E" strokeWidth="3.2" strokeLinecap="round" />
+        <circle cx="10" cy="-7" r="3" fill="#EC4899" />
+      </g>
+    );
+  }
+  if (prop === 'music') {
+    return (
+      <g transform="translate(106, 94)">
+        <line x1="2" y1="28" x2="18" y2="-4" stroke="#B45309" strokeWidth="3.5" strokeLinecap="round" />
+        <circle cx="19" cy="-5" r="3.5" fill="#FDE68A" stroke="#1E293B" strokeWidth="1.8" />
+        <text x="-8" y="-6" fontSize="14" fill="#FBBF24" fontWeight="bold">♪</text>
+      </g>
+    );
+  }
+  if (prop === 'chess') {
+    return (
+      <g transform="translate(108, 96)">
+        <rect x="2" y="18" width="18" height="5" rx="2" fill="#1E293B" />
+        <path d="M5 18 L8 4 L15 2 L17 9 L13 11 L17 18 Z" fill="#FFFDF7" stroke="#1E293B" strokeWidth="2.2" />
+      </g>
+    );
+  }
+  if (prop === 'phone') {
+    return (
+      <g transform="translate(108, 92)">
+        <rect x="0" y="0" width="18" height="28" rx="4" fill="#1E293B" stroke="#F8FAFC" strokeWidth="1.5" />
+        <rect x="2.5" y="3.5" width="13" height="19" rx="1.5" fill="#38BDF8" />
+      </g>
+    );
+  }
+  if (prop === 'email') {
+    return (
+      <g transform="translate(104, 98)">
+        <rect x="0" y="2" width="24" height="16" rx="3" fill="#FFFDF7" stroke="#1E293B" strokeWidth="2.2" />
+        <path d="M1 3 L12 12 L23 3" fill="none" stroke="#1769AA" strokeWidth="2.2" />
+      </g>
+    );
+  }
+  if (prop === 'sports') {
+    return (
+      <g transform="translate(108, 96)">
+        <circle cx="11" cy="11" r="10" fill="#FFFFFF" stroke="#1E293B" strokeWidth="2.2" />
+        <path d="M4 6 Q11 11 18 6 M4 16 Q11 11 18 16" fill="none" stroke="#0EA5E9" strokeWidth="1.8" />
+      </g>
+    );
+  }
+  return null;
 }
 
-function CartoonCharacter({
+function PolishedCartoonCharacter({
   look,
   isActive,
   isTalking,
   mood,
   facing,
+  handProp,
 }: {
   look: CharacterLook;
   isActive: boolean;
   isTalking: boolean;
   mood: MoodKind;
   facing: 'left' | 'right' | 'center';
+  handProp: PropKind;
 }) {
-  const scaleTarget = isActive ? 1.07 : 0.9;
-  const opacityTarget = isActive ? 1 : 0.78;
-  const eyeShiftX = facing === 'left' ? -1.8 : facing === 'right' ? 1.8 : 0;
+  const scaleTarget = isActive ? 1.07 : 0.89;
+  const eyeShiftX = facing === 'left' ? -2.2 : facing === 'right' ? 2.2 : 0;
+  const headTilt = isTalking ? (mood === 'question' ? 3 : -1.5) : mood === 'question' ? 2.5 : 0;
+  const gradId = `char-${look.name.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
 
   return (
     <motion.div
       animate={{
         scale: scaleTarget,
-        opacity: opacityTarget,
-        y: isTalking ? [0, -5, 0, -3, 0] : isActive ? -3 : 0,
+        opacity: isActive ? 1 : 0.84,
+        y: isTalking ? [0, -4, 0, -2.5, 0] : isActive ? -3 : 4,
       }}
       transition={{
-        scale: { type: 'spring', stiffness: 260, damping: 20 },
+        scale: { type: 'spring', stiffness: 240, damping: 20 },
         opacity: { duration: 0.25 },
         y: isTalking
-          ? { repeat: Infinity, duration: 0.7, ease: 'easeInOut' }
-          : { duration: 0.25 },
+          ? { repeat: Infinity, duration: 0.72, ease: 'easeInOut' }
+          : { duration: 0.28 },
       }}
-      className="relative flex flex-col items-center select-none"
+      className={`relative flex flex-col items-center select-none ${
+        isActive ? 'z-20' : 'z-10 brightness-95'
+      }`}
     >
-      {/* Subtle spotlight halo behind active speaker */}
+      {/* Ground spotlight glow behind active speaker */}
       {isActive && (
-        <div
+        <motion.div
           aria-hidden="true"
-          className="absolute -inset-2 rounded-full bg-amber-300/35 blur-md pointer-events-none"
+          animate={isTalking ? { opacity: [0.45, 0.75, 0.45], scale: [0.98, 1.04, 0.98] } : { opacity: 0.45 }}
+          transition={isTalking ? { repeat: Infinity, duration: 1.3, ease: 'easeInOut' } : undefined}
+          className="absolute bottom-4 w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-amber-300/45 blur-xl pointer-events-none"
         />
       )}
 
       <svg
-        viewBox="0 0 120 148"
-        className="relative w-20 h-24 sm:w-28 sm:h-34 drop-shadow-[0_4px_0_rgba(26,58,92,0.18)]"
+        viewBox="0 0 160 185"
+        className="relative w-26 h-30 sm:w-36 sm:h-42 drop-shadow-[0_6px_10px_rgba(15,23,42,0.35)] overflow-visible"
       >
-        {/* Ground shadow */}
-        <ellipse cx="60" cy="142" rx="30" ry="6" fill="#1A3A5C" opacity="0.16" />
+        <defs>
+          <linearGradient id={`${gradId}-skin`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={look.skinBase} />
+            <stop offset="100%" stopColor={look.skinShadow} />
+          </linearGradient>
+          <linearGradient id={`${gradId}-outfit`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={look.outfitPrimary} />
+            <stop offset="100%" stopColor={look.outfitShade} />
+          </linearGradient>
+        </defs>
 
-        {/* Back wavy hair for Grace / long hair */}
-        {look.hairStyle === 'wavy' && (
+        {/* Ground cast shadow */}
+        <ellipse cx="80" cy="176" rx="44" ry="8" fill="#0F172A" opacity="0.32" />
+
+        {/* Grace's back flowing hair layer */}
+        {look.hairStyle === 'grace' && (
           <path
-            d="M24 52 C18 82, 22 108, 34 114 L86 114 C98 108, 102 82, 96 52 Z"
-            fill={look.hair}
-            stroke="#1A3A5C"
-            strokeWidth="3"
-          />
-        )}
-
-        {/* Torso / Sweater */}
-        <path
-          d="M28 136 C28 106, 38 96, 60 96 C82 96, 92 106, 92 136 Z"
-          fill={look.shirt}
-          stroke="#1A3A5C"
-          strokeWidth="3"
-          strokeLinejoin="round"
-        />
-        {/* Collar accent */}
-        <path
-          d="M46 96 Q60 110 74 96"
-          fill="none"
-          stroke={look.shirtAccent}
-          strokeWidth="5"
-          strokeLinecap="round"
-        />
-
-        {/* Waving/gesturing hand when talking */}
-        <motion.g
-          animate={
-            isTalking
-              ? { rotate: [0, -14, 8, -10, 0] }
-              : { rotate: 0 }
-          }
-          transition={
-            isTalking ? { repeat: Infinity, duration: 0.9, ease: 'easeInOut' } : { duration: 0.2 }
-          }
-          style={{ originX: '88px', originY: '112px' }}
-        >
-          <circle
-            cx="93"
-            cy={isActive ? 105 : 120}
-            r="8.5"
-            fill={look.skin}
-            stroke="#1A3A5C"
-            strokeWidth="2.8"
-          />
-        </motion.g>
-
-        {/* Neck */}
-        <rect x="52" y="84" width="16" height="14" rx="6" fill={look.skin} />
-
-        {/* Ears */}
-        <circle cx="28" cy="58" r="7" fill={look.skin} stroke="#1A3A5C" strokeWidth="2.8" />
-        <circle cx="92" cy="58" r="7" fill={look.skin} stroke="#1A3A5C" strokeWidth="2.8" />
-
-        {/* Head */}
-        <rect
-          x="30"
-          y="24"
-          width="60"
-          height="64"
-          rx="28"
-          fill={look.skin}
-          stroke="#1A3A5C"
-          strokeWidth="3"
-        />
-
-        {/* Cheek blush */}
-        <ellipse cx="40" cy="64" rx="5.5" ry="3" fill="#FB7185" opacity="0.35" />
-        <ellipse cx="80" cy="64" rx="5.5" ry="3" fill="#FB7185" opacity="0.35" />
-
-        {/* Hairstyles */}
-        {look.hairStyle === 'short' && (
-          <path
-            d="M29 48 C29 22, 48 16, 63 18 C82 20, 91 32, 91 48 C84 36, 72 34, 58 34 C44 34, 34 38, 29 48 Z"
-            fill={look.hair}
-            stroke="#1A3A5C"
-            strokeWidth="3"
+            d="M36 62 C26 96, 26 132, 42 142 L118 142 C134 132, 134 96, 124 62 Z"
+            fill={look.hairBase}
+            stroke="#1E293B"
+            strokeWidth="2.4"
             strokeLinejoin="round"
           />
         )}
-        {look.hairStyle === 'wavy' && (
+
+        {/* Finn's backpack silhouette behind shoulders */}
+        {look.hasBackpack && (
+          <rect
+            x="33"
+            y="108"
+            width="94"
+            height="54"
+            rx="16"
+            fill="#8B6F4E"
+            stroke="#1E293B"
+            strokeWidth="2.4"
+          />
+        )}
+
+        {/* Torso / Layered Sweater or Hoodie */}
+        <path
+          d="M38 172 C38 128, 48 112, 80 112 C112 112, 122 128, 122 172 Z"
+          fill={`url(#${gradId}-outfit)`}
+          stroke="#1E293B"
+          strokeWidth="2.5"
+          strokeLinejoin="round"
+        />
+
+        {/* Shirt fold lines & details */}
+        {look.hairStyle === 'daniel' && (
           <>
+            {/* Inner white t-shirt + yellow collar trim + zipper */}
+            <path d="M64 114 L80 144 L96 114 Z" fill="#FFFFFF" stroke="#1E293B" strokeWidth="2" />
+            <path d="M67 115 Q80 126 93 115" fill="none" stroke={look.outfitAccent} strokeWidth="4" strokeLinecap="round" />
+            <line x1="80" y1="144" x2="80" y2="172" stroke="#CBD5E1" strokeWidth="2.2" />
             <path
-              d="M28 50 C28 22, 46 16, 60 16 C76 16, 92 24, 92 50 C80 34, 68 30, 56 33 C44 36, 36 40, 28 50 Z"
-              fill={look.hair}
-              stroke="#1A3A5C"
-              strokeWidth="3"
-            />
-            <path
-              d="M35 30 Q60 22 85 30"
+              d="M52 114 Q80 128 108 114"
               fill="none"
-              stroke="#F472B6"
+              stroke="#0F2C59"
               strokeWidth="4.5"
               strokeLinecap="round"
             />
           </>
         )}
-        {look.hairStyle === 'spiky' && (
-          <path
-            d="M29 46 C28 30, 38 18, 50 18 L57 10 L65 18 L75 13 L79 22 C88 26, 92 36, 91 46 C82 35, 68 33, 56 34 C44 35, 36 38, 29 46 Z"
-            fill={look.hair}
-            stroke="#1A3A5C"
-            strokeWidth="3"
-            strokeLinejoin="round"
-          />
-        )}
-        {look.hairStyle === 'bob' && (
-          <path
-            d="M27 56 C27 22, 46 16, 60 16 C74 16, 93 22, 93 56 C86 40, 74 34, 60 34 C46 34, 34 40, 27 56 Z"
-            fill={look.hair}
-            stroke="#1A3A5C"
-            strokeWidth="3"
-          />
+
+        {look.hasCollar && (
+          <>
+            <polygon points="64,113 80,129 73,111" fill="#FFFFFF" stroke="#1E293B" strokeWidth="2" />
+            <polygon points="96,113 80,129 87,111" fill="#FFFFFF" stroke="#1E293B" strokeWidth="2" />
+          </>
         )}
 
-        {/* Eyebrows with mood */}
+        {look.hairStyle === 'grace' && (
+          <>
+            <line x1="80" y1="129" x2="80" y2="172" stroke="#9D174D" strokeWidth="2" />
+            <circle cx="80" cy="144" r="3" fill="#FDE68A" stroke="#1E293B" strokeWidth="1.5" />
+            <circle cx="80" cy="159" r="3" fill="#FDE68A" stroke="#1E293B" strokeWidth="1.5" />
+          </>
+        )}
+
+        {look.hasBackpack && (
+          <>
+            <path d="M51 114 C49 138, 49 156, 52 172" fill="none" stroke="#A68967" strokeWidth="9" strokeLinecap="round" />
+            <path d="M51 114 C49 138, 49 156, 52 172" fill="none" stroke="#1E293B" strokeWidth="2" strokeLinecap="round" />
+            <path d="M109 114 C111 138, 111 156, 108 172" fill="none" stroke="#A68967" strokeWidth="9" strokeLinecap="round" />
+            <path d="M109 114 C111 138, 111 156, 108 172" fill="none" stroke="#1E293B" strokeWidth="2" strokeLinecap="round" />
+          </>
+        )}
+
+        {/* Left resting arm */}
         <path
-          d={mood === 'question' ? 'M41 44 Q47 39 53 43' : 'M41 45 Q47 43 53 45'}
+          d="M42 132 C32 146, 33 162, 42 169"
           fill="none"
-          stroke="#1A3A5C"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-        />
-        <path
-          d={mood === 'thinking' ? 'M67 46 Q73 44 79 47' : 'M67 45 Q73 43 79 45'}
-          fill="none"
-          stroke="#1A3A5C"
-          strokeWidth="2.5"
+          stroke={look.outfitShade}
+          strokeWidth="12"
           strokeLinecap="round"
         />
 
-        {/* Eyes with natural blink */}
+        {/* Right expressive gesturing arm + hand + optional activity prop */}
         <motion.g
-          animate={{ scaleY: [1, 1, 0.12, 1, 1] }}
-          transition={{ repeat: Infinity, duration: 4.2, times: [0, 0.92, 0.95, 0.98, 1] }}
-          style={{ originY: '55px' }}
+          animate={
+            isTalking
+              ? { rotate: [0, -14, 7, -10, 0] }
+              : isActive && mood === 'thinking'
+              ? { rotate: -18 }
+              : { rotate: 0 }
+          }
+          transition={
+            isTalking
+              ? { repeat: Infinity, duration: 0.95, ease: 'easeInOut' }
+              : { duration: 0.3 }
+          }
+          style={{ originX: '115px', originY: '132px' }}
         >
-          <circle cx={47 + eyeShiftX} cy="55" r="4.2" fill="#1A3A5C" />
-          <circle cx={73 + eyeShiftX} cy="55" r="4.2" fill="#1A3A5C" />
-          <circle cx={45.5 + eyeShiftX} cy="53.5" r="1.4" fill="#FFFFFF" />
-          <circle cx={71.5 + eyeShiftX} cy="53.5" r="1.4" fill="#FFFFFF" />
-        </motion.g>
-
-        {/* Optional Glasses (Finn) */}
-        {look.glasses && (
-          <g fill="none" stroke="#1A3A5C" strokeWidth="2.2">
-            <rect x="37" y="47" width="19" height="15" rx="5" />
-            <rect x="64" y="47" width="19" height="15" rx="5" />
-            <line x1="56" y1="54" x2="64" y2="54" />
-          </g>
-        )}
-
-        {/* Animated Lip-Sync Mouth */}
-        {isTalking ? (
-          <motion.ellipse
-            cx="60"
-            cy="72"
-            rx="7"
-            fill="#9F1239"
-            stroke="#1A3A5C"
-            strokeWidth="2.2"
-            animate={{ ry: [2.2, 6.2, 3.2, 5.8, 2.2] }}
-            transition={{ repeat: Infinity, duration: 0.42, ease: 'easeInOut' }}
-          />
-        ) : mood === 'happy' ? (
           <path
-            d="M50 70 Q60 80 70 70"
+            d="M115 130 C124 138, 128 124, 122 114"
             fill="none"
-            stroke="#1A3A5C"
-            strokeWidth="2.8"
+            stroke={look.outfitPrimary}
+            strokeWidth="12"
             strokeLinecap="round"
           />
-        ) : mood === 'question' ? (
-          <circle cx="60" cy="73" r="3.6" fill="#9F1239" stroke="#1A3A5C" strokeWidth="2.2" />
-        ) : (
+          <circle
+            cx="121"
+            cy="112"
+            r="8.5"
+            fill={look.skinBase}
+            stroke="#1E293B"
+            strokeWidth="2.2"
+          />
+          {isActive && <HandPropGraphic prop={handProp} />}
+        </motion.g>
+
+        {/* Animated Head & Facial Rig */}
+        <motion.g
+          animate={{
+            rotate: isTalking ? [headTilt - 1, headTilt + 1.8, headTilt - 1] : headTilt,
+          }}
+          transition={
+            isTalking ? { repeat: Infinity, duration: 1.4, ease: 'easeInOut' } : { duration: 0.3 }
+          }
+          style={{ originX: '80px', originY: '104px' }}
+        >
+          {/* Neck + subtle chin shadow */}
+          <rect x="70" y="94" width="20" height="22" rx="8" fill={look.skinShadow} />
+
+          {/* Ears */}
+          <ellipse cx="42" cy="68" rx="7" ry="10" fill={look.skinShadow} stroke="#1E293B" strokeWidth="2.2" />
+          <ellipse cx="118" cy="68" rx="7" ry="10" fill={look.skinShadow} stroke="#1E293B" strokeWidth="2.2" />
+
+          {/* Head contour */}
           <path
-            d="M52 72 Q60 76 68 72"
+            d="M44 58 C44 29, 116 29, 116 58 C116 86, 102 103, 80 103 C58 103, 44 86, 44 58 Z"
+            fill={`url(#${gradId}-skin)`}
+            stroke="#1E293B"
+            strokeWidth="2.4"
+          />
+
+          {/* Warm cheek blush & freckles */}
+          <ellipse cx="56" cy="76" rx="7" ry="3.8" fill="#FB7185" opacity="0.32" />
+          <ellipse cx="104" cy="76" rx="7" ry="3.8" fill="#FB7185" opacity="0.32" />
+          {look.freckles && (
+            <g fill="#B45309" opacity="0.45">
+              <circle cx="55" cy="73" r="1" />
+              <circle cx="59" cy="75" r="1" />
+              <circle cx="62" cy="72" r="1" />
+              <circle cx="98" cy="72" r="1" />
+              <circle cx="102" cy="75" r="1" />
+              <circle cx="105" cy="73" r="1" />
+            </g>
+          )}
+
+          {/* Expressive Cartoon Eyes with whites, colored iris, shine & blinking */}
+          <motion.g
+            animate={{ scaleY: [1, 1, 0.08, 1, 1] }}
+            transition={{ repeat: Infinity, duration: 4.1, times: [0, 0.92, 0.95, 0.98, 1] }}
+            style={{ originY: '64px' }}
+          >
+            {/* Left eye */}
+            <ellipse cx="64" cy="64" rx="7.5" ry="8.2" fill="#FFFFFF" stroke="#1E293B" strokeWidth="2" />
+            <circle cx={64 + eyeShiftX} cy="64.5" r="4.6" fill={look.eyeColor} />
+            <circle cx={64 + eyeShiftX} cy="64.5" r="2.2" fill="#0F172A" />
+            <circle cx={62.5 + eyeShiftX} cy="62.2" r="1.6" fill="#FFFFFF" />
+
+            {/* Right eye */}
+            <ellipse cx="96" cy="64" rx="7.5" ry="8.2" fill="#FFFFFF" stroke="#1E293B" strokeWidth="2" />
+            <circle cx={96 + eyeShiftX} cy="64.5" r="4.6" fill={look.eyeColor} />
+            <circle cx={96 + eyeShiftX} cy="64.5" r="2.2" fill="#0F172A" />
+            <circle cx={94.5 + eyeShiftX} cy="62.2" r="1.6" fill="#FFFFFF" />
+
+            {look.eyelashes && (
+              <g stroke="#1E293B" strokeWidth="2.2" strokeLinecap="round">
+                <line x1="56" y1="59" x2="53" y2="56" />
+                <line x1="104" y1="59" x2="107" y2="56" />
+              </g>
+            )}
+          </motion.g>
+
+          {/* Tortoiseshell Glasses (Finn) */}
+          {look.glasses && (
+            <g fill="none" stroke="#78350F" strokeWidth="2.6">
+              <circle cx="64" cy="64" r="11.5" />
+              <circle cx="96" cy="64" r="11.5" />
+              <path d="M75.5 63 Q80 61 84.5 63" strokeWidth="2.4" />
+              <line x1="45" y1="62" x2="52.5" y2="63" />
+              <line x1="107.5" y1="63" x2="115" y2="62" />
+            </g>
+          )}
+
+          {/* Subtle cute cartoon nose */}
+          <path
+            d="M78 72 Q81 76 77 77"
             fill="none"
-            stroke="#1A3A5C"
+            stroke="#C27D56"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+          />
+
+          {/* Eyebrows reflecting sentence mood */}
+          <path
+            d={mood === 'question' ? 'M55 51 Q64 44 72 50' : mood === 'thinking' ? 'M55 52 Q64 53 72 50' : 'M55 51 Q64 48 72 51'}
+            fill="none"
+            stroke="#3B2314"
             strokeWidth="2.6"
             strokeLinecap="round"
           />
-        )}
+          <path
+            d={mood === 'question' ? 'M88 50 Q96 47 105 51' : mood === 'thinking' ? 'M88 50 Q96 53 105 53' : 'M88 51 Q96 48 105 51'}
+            fill="none"
+            stroke="#3B2314"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+          />
+
+          {/* Multi-shape Lip-Sync Mouth */}
+          {isTalking ? (
+            <g>
+              <motion.ellipse
+                cx="80"
+                cy="87"
+                fill="#881337"
+                stroke="#1E293B"
+                strokeWidth="2"
+                animate={{
+                  rx: [7, 8.5, 5.5, 9, 6.5],
+                  ry: [2.2, 6.4, 4.2, 6.8, 2.4],
+                }}
+                transition={{ repeat: Infinity, duration: 0.45, ease: 'easeInOut' }}
+              />
+              <motion.ellipse
+                cx="80"
+                cy="90"
+                rx="4.2"
+                fill="#FB7185"
+                animate={{ ry: [0.5, 2.2, 1.2, 2.5, 0.5] }}
+                transition={{ repeat: Infinity, duration: 0.45, ease: 'easeInOut' }}
+              />
+            </g>
+          ) : mood === 'happy' ? (
+            <path
+              d="M68 84 Q80 96 92 84 Z"
+              fill="#FFFFFF"
+              stroke="#1E293B"
+              strokeWidth="2.2"
+              strokeLinejoin="round"
+            />
+          ) : mood === 'question' ? (
+            <ellipse cx="80" cy="87" rx="4" ry="4.5" fill="#9F1239" stroke="#1E293B" strokeWidth="2" />
+          ) : mood === 'thinking' ? (
+            <path
+              d="M72 88 Q80 85 88 88"
+              fill="none"
+              stroke="#1E293B"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+            />
+          ) : (
+            <path
+              d="M70 85 Q80 92 90 85"
+              fill="none"
+              stroke="#1E293B"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+            />
+          )}
+
+          {/* Detailed Layered Hairstyles with Highlight Sheen */}
+          {look.hairStyle === 'daniel' && (
+            <g>
+              <path
+                d="M42 58 C38 34, 54 18, 76 18 C92 16, 110 22, 118 42 C121 50, 119 58, 116 62 C110 46, 98 38, 84 42 C72 45, 62 36, 52 44 C46 49, 45 54, 42 58 Z"
+                fill={look.hairBase}
+                stroke="#1E293B"
+                strokeWidth="2.4"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M66 20 L74 11 L82 20 L92 14 L96 24"
+                fill={look.hairBase}
+                stroke="#1E293B"
+                strokeWidth="2.2"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M56 30 Q74 23 94 29"
+                fill="none"
+                stroke={look.hairHighlight}
+                strokeWidth="3.2"
+                strokeLinecap="round"
+                opacity="0.7"
+              />
+            </g>
+          )}
+
+          {look.hairStyle === 'grace' && (
+            <g>
+              <path
+                d="M41 62 C38 30, 58 18, 80 18 C102 18, 122 30, 119 62 C110 46, 98 38, 84 36 C72 42, 54 44, 41 62 Z"
+                fill={look.hairBase}
+                stroke="#1E293B"
+                strokeWidth="2.4"
+                strokeLinejoin="round"
+              />
+              {/* Coral headband with bow knot */}
+              <path
+                d="M46 42 Q80 26 114 42"
+                fill="none"
+                stroke="#FB7185"
+                strokeWidth="7"
+                strokeLinecap="round"
+              />
+              <path
+                d="M46 42 Q80 26 114 42"
+                fill="none"
+                stroke="#1E293B"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              />
+              <circle cx="82" cy="31" r="4.5" fill="#F43F5E" stroke="#1E293B" strokeWidth="1.8" />
+            </g>
+          )}
+
+          {look.hairStyle === 'finn' && (
+            <g>
+              <path
+                d="M43 56 C41 31, 58 19, 80 19 C102 19, 119 32, 117 56 C108 42, 92 38, 76 42 C60 46, 52 44, 43 56 Z"
+                fill={look.hairBase}
+                stroke="#1E293B"
+                strokeWidth="2.4"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M58 29 Q78 22 98 30"
+                fill="none"
+                stroke={look.hairHighlight}
+                strokeWidth="3.5"
+                strokeLinecap="round"
+                opacity="0.75"
+              />
+            </g>
+          )}
+
+          {look.hairStyle === 'bob' && (
+            <path
+              d="M41 68 C40 30, 58 18, 80 18 C102 18, 120 30, 119 68 C110 46, 96 40, 80 40 C64 40, 50 46, 41 68 Z"
+              fill={look.hairBase}
+              stroke="#1E293B"
+              strokeWidth="2.4"
+            />
+          )}
+        </motion.g>
       </svg>
 
       {/* Character Nameplate */}
       <span
-        className={`-mt-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border-2 transition-colors ${
+        className={`-mt-1 px-3 py-0.5 rounded-full text-[11px] sm:text-xs font-extrabold tracking-wide shadow-md transition-colors ${
           isActive
-            ? 'bg-[#FBBF24] text-[#1A3A5C] border-[#1A3A5C] shadow-xs'
-            : 'bg-white/90 text-[#1A3A5C]/80 border-[#1A3A5C]/30'
+            ? 'bg-amber-400 text-[#1A3A5C] border-2 border-[#1A3A5C]'
+            : 'bg-slate-900/78 text-white/95 border border-white/25'
         }`}
       >
         {look.name}
@@ -541,6 +703,7 @@ export function DictationCartoonStage({
 }: DictationCartoonStageProps) {
   const safeIndex = Math.min(Math.max(0, currentIndex), Math.max(0, items.length - 1));
   const currentItem = items[safeIndex];
+  const [bgFailed, setBgFailed] = useState<Record<string, boolean>>({});
 
   const cast = useMemo<CharacterLook[]>(() => {
     const names: string[] = [];
@@ -565,56 +728,96 @@ export function DictationCartoonStage({
     cast.findIndex((c) => c.name.toLowerCase() === activeSpeakerName.toLowerCase())
   );
 
-  const sceneInfo = detectScene(`${currentItem.en} ${currentItem.vi || ''} ${deckTitle}`);
+  const sceneCtx = detectSceneContext(`${currentItem.en} ${currentItem.vi || ''} ${deckTitle}`);
   const mood = detectMood(currentItem.en);
+  const backdropInfo = BACKDROP_IMAGES[sceneCtx.backdrop];
 
-  // Align comic speech bubble tail toward the active character position
   const tailAlignment =
     cast.length <= 1
       ? 'left-1/2 -translate-x-1/2'
       : activeIdx === 0
-      ? 'left-[20%]'
+      ? 'left-[18%] sm:left-[24%]'
       : activeIdx === cast.length - 1
-      ? 'right-[20%]'
+      ? 'right-[18%] sm:right-[24%]'
       : 'left-1/2 -translate-x-1/2';
 
   return (
-    <div className="relative w-full h-full min-h-[320px] sm:min-h-[340px] flex flex-col justify-between overflow-hidden select-none pt-14 sm:pt-15 pb-3 sm:pb-4">
-      <SceneBackdrop scene={sceneInfo.scene} propText={sceneInfo.propText} />
+    <div className="relative w-full h-full min-h-[340px] sm:min-h-[385px] flex flex-col justify-between overflow-hidden select-none pt-14 sm:pt-15 pb-2.5 sm:pb-3 bg-slate-900">
+      {/* Rich Hand-Painted 2D Film Backdrop */}
+      <AnimatePresence mode="sync">
+        <motion.div
+          key={sceneCtx.backdrop}
+          initial={{ opacity: 0, scale: 1.05 }}
+          animate={{ opacity: 1, scale: isSpeaking ? 1.03 : 1.0 }}
+          exit={{ opacity: 0 }}
+          transition={{ opacity: { duration: 0.5 }, scale: { duration: 4.5, ease: 'easeOut' } }}
+          className="absolute inset-0"
+        >
+          {!bgFailed[sceneCtx.backdrop] ? (
+            <img
+              src={backdropInfo.src}
+              alt={backdropInfo.label}
+              referrerPolicy="no-referrer"
+              onError={() => setBgFailed((prev) => ({ ...prev, [sceneCtx.backdrop]: true }))}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <div className="w-full h-full bg-gradient-to-br from-[#0F2C59] via-[#1769AA] to-[#38BDF8]" />
+          )}
+        </motion.div>
+      </AnimatePresence>
 
-      {/* Top scene cue label */}
-      <div className="relative z-20 flex items-center justify-between px-4 sm:px-6 pointer-events-none">
-        {sceneInfo.badge ? (
-          <span className="px-2.5 py-0.5 rounded-full bg-white/85 border border-[#1A3A5C]/25 text-[11px] font-bold text-[#1A3A5C]">
-            {sceneInfo.badge}
-          </span>
-        ) : (
-          <span />
-        )}
+      {/* Atmospheric contrast scrim */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/70 via-slate-950/10 to-slate-950/45"
+      />
+
+      {/* Top scene info */}
+      <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 pointer-events-none">
+        <span className="px-2.5 py-0.5 rounded-md bg-slate-900/70 backdrop-blur-xs text-[11px] font-semibold text-sky-100 border border-white/15">
+          {sceneCtx.topicTag || backdropInfo.label}
+        </span>
+
         {typeof currentItem.startSec === 'number' &&
           typeof currentItem.endSec === 'number' &&
           currentItem.endSec > currentItem.startSec && (
-            <span className="px-2 py-0.5 rounded-md bg-[#1A3A5C]/80 text-sky-100 font-mono text-[11px] tabular-nums">
+            <span className="px-2 py-0.5 rounded-md bg-slate-900/70 backdrop-blur-xs text-sky-100 font-mono text-[11px] tabular-nums border border-white/15">
               {formatSecLabel(currentItem.startSec)} – {formatSecLabel(currentItem.endSec)}
             </span>
           )}
       </div>
 
-      {/* Main cartoon vertical layout: speech bubble + characters */}
-      <div className="relative z-20 flex-1 flex flex-col justify-end px-3 sm:px-8 pt-6">
-        {/* Animated Comic Speech Bubble */}
+      {/* Visual Fact Callout Card (Address / Phone / Spelling / Email) */}
+      <AnimatePresence mode="wait">
+        {sceneCtx.propCard && (
+          <motion.div
+            key={sceneCtx.propCard}
+            initial={{ opacity: 0, y: -6, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.94 }}
+            transition={{ duration: 0.24 }}
+            className="relative z-20 mx-auto mt-1 px-4 py-1 rounded-xl bg-amber-300 text-[#1A3A5C] border-2 border-[#1A3A5C] shadow-lg font-mono font-extrabold text-xs sm:text-sm tracking-wide"
+          >
+            {sceneCtx.propCard}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Stage Foreground: Speech Bubble + Articulated 2D Animated Characters */}
+      <div className="relative z-20 flex-1 flex flex-col justify-end px-3 sm:px-8 pt-2">
         <AnimatePresence mode="wait">
           <motion.div
             key={currentItem.id}
-            initial={{ opacity: 0, y: 10, scale: 0.96 }}
+            initial={{ opacity: 0, y: 8, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.97 }}
-            transition={{ duration: 0.24, ease: 'easeOut' }}
-            className="relative mx-auto w-full max-w-xl mb-3 sm:mb-4"
+            exit={{ opacity: 0, y: -8, scale: 0.98 }}
+            transition={{ duration: 0.22, ease: 'easeOut' }}
+            className="relative mx-auto w-full max-w-xl mb-1.5 sm:mb-2.5"
           >
-            <div className="rounded-2xl bg-[#FFFDF7] border-2 border-[#1A3A5C] shadow-[0_4px_0_#1A3A5C] px-4 py-3 sm:px-5 sm:py-3.5 text-center">
-              <div className="flex items-center justify-center gap-2 mb-1">
-                <span className="text-[11px] font-extrabold uppercase tracking-wide text-[#1769AA]">
+            <div className="rounded-2xl bg-[#FFFDF8]/96 backdrop-blur-sm border-2 border-[#1A3A5C] shadow-[0_8px_24px_rgba(11,37,69,0.35)] px-4 py-2.5 sm:px-5 sm:py-3 text-center">
+              <div className="flex items-center justify-center gap-2 mb-0.5">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#1769AA]">
                   {activeSpeakerName}
                 </span>
                 {isSpeaking && (
@@ -643,34 +846,34 @@ export function DictationCartoonStage({
               </p>
 
               {showViSub && currentItem.vi && (
-                <p className="mt-1.5 text-xs sm:text-sm font-semibold text-[#B45309] leading-snug [text-wrap:balance]">
+                <p className="mt-1 text-xs sm:text-sm font-semibold text-[#B45309] leading-snug [text-wrap:balance]">
                   {currentItem.vi}
                 </p>
               )}
             </div>
 
-            {/* Speech bubble pointer triangle */}
             <div
               aria-hidden="true"
-              className={`absolute -bottom-2.5 ${tailAlignment} w-4 h-4 rotate-45 bg-[#FFFDF7] border-r-2 border-b-2 border-[#1A3A5C]`}
+              className={`absolute -bottom-2.5 ${tailAlignment} w-4 h-4 rotate-45 bg-[#FFFDF8] border-r-2 border-b-2 border-[#1A3A5C]`}
             />
           </motion.div>
         </AnimatePresence>
 
-        {/* Character Cast Row */}
-        <div className="flex items-end justify-center gap-3 sm:gap-10">
+        {/* Character Cast Acting Row */}
+        <div className="flex items-end justify-center gap-2 sm:gap-10">
           {cast.map((char, idx) => {
             const isActive = idx === activeIdx;
             const facing: 'left' | 'right' | 'center' =
               idx < activeIdx ? 'right' : idx > activeIdx ? 'left' : 'center';
             return (
-              <CartoonCharacter
+              <PolishedCartoonCharacter
                 key={char.name}
                 look={char}
                 isActive={isActive}
-                isTalking={isActive && isSpeaking}
+                isTalking={idx === activeIdx && isSpeaking}
                 mood={isActive ? mood : 'neutral'}
                 facing={facing}
+                handProp={isActive ? sceneCtx.handProp : 'none'}
               />
             );
           })}

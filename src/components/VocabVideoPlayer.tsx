@@ -250,7 +250,7 @@ export function VocabVideoPlayer({
         <div
           className={`relative w-full min-h-[360px] sm:aspect-video rounded-2xl overflow-hidden shadow-md flex flex-col justify-between ${
             isCartoonStage
-              ? 'bg-[#DCEEFF] text-[#1A3A5C] border-2 border-[#1A3A5C]'
+              ? 'bg-slate-900 text-white border border-slate-800'
               : 'bg-gradient-to-br from-[#0B2545] via-[#133C68] to-[#1769AA] text-white'
           }`}
         >
