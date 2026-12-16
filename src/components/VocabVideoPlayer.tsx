@@ -13,7 +13,12 @@ import {
   Volume2,
 } from 'lucide-react';
 import type { AccentCode, DeckType, VocabItem } from '../data/flyersDecks';
-import { playItemSegmentPromise, stopDictationAudio } from '../utils/audioPlayer';
+import {
+  getSharedAudioCurrentTime,
+  playItemSegmentPromise,
+  preloadDictationAudio,
+  stopDictationAudio,
+} from '../utils/audioPlayer';
 import { splitExampleHighlights } from '../utils/highlightExample';
 import { formatSecLabel } from '../utils/passageParser';
 import { playCelebrationFanfareFx } from '../utils/soundFx';
@@ -71,11 +76,13 @@ export function VocabVideoPlayer({
   const [maxWatchedCount, setMaxWatchedCount] = useState<number>(0);
   const [hasInteracted, setHasInteracted] = useState<boolean>(false);
   const [celebrationKey, setCelebrationKey] = useState<number>(0);
+  const [segmentProgress, setSegmentProgress] = useState<number>(0);
   const prevPhaseRef = useRef<'idle' | 'word' | 'example' | 'ended'>('idle');
   const singleReplayCtrlRef = useRef<AbortController | null>(null);
 
   const safeIndex = Math.min(Math.max(0, currentIndex), Math.max(0, items.length - 1));
   const currentItem = items[safeIndex];
+  const isActivelySpeaking = (isPlaying && stagePhase === 'word') || isReplayingSingle;
 
   useEffect(() => {
     if (stagePhase === 'ended' && prevPhaseRef.current !== 'ended') {
@@ -115,7 +122,7 @@ export function VocabVideoPlayer({
           signal,
         });
         if (signal.aborted) return;
-        const okPause = await waitMs(380, signal);
+        const okPause = await waitMs(110, signal);
         if (!okPause || signal.aborted) return;
       } else {
         await speakEnglishPromise(currentItem.en, rate, signal);
@@ -165,6 +172,60 @@ export function VocabVideoPlayer({
   ]);
 
   useEffect(() => {
+    if (isDictation && audioUrl) {
+      preloadDictationAudio(audioUrl);
+    }
+  }, [isDictation, audioUrl]);
+
+  useEffect(() => {
+    if (!isDictation || !isActivelySpeaking || !currentItem) {
+      setSegmentProgress(0);
+      return;
+    }
+
+    setSegmentProgress(0);
+    const startedAt = Date.now();
+    const hasAudioSlice =
+      Boolean(audioUrl) &&
+      typeof currentItem.startSec === 'number' &&
+      typeof currentItem.endSec === 'number' &&
+      currentItem.endSec > currentItem.startSec;
+
+    const startSec = currentItem.startSec ?? 0;
+    const endSec = currentItem.endSec ?? startSec;
+    const sliceSpan = Math.max(0.35, endSec - startSec);
+    const estDurationMs = hasAudioSlice
+      ? (sliceSpan * 1000) / Math.max(rate, 0.5)
+      : Math.max(1200, (currentItem.en.length * 80) / Math.max(rate, 0.5));
+
+    const timer = window.setInterval(() => {
+      if (hasAudioSlice) {
+        const cur = getSharedAudioCurrentTime();
+        if (cur !== null) {
+          const ratio = Math.min(1, Math.max(0, (cur - startSec) / sliceSpan));
+          setSegmentProgress(ratio);
+          return;
+        }
+      }
+      const elapsed = Date.now() - startedAt;
+      setSegmentProgress(Math.min(0.98, Math.max(0, elapsed / estDurationMs)));
+    }, 60);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [
+    isDictation,
+    isActivelySpeaking,
+    currentItem?.id,
+    currentItem?.startSec,
+    currentItem?.endSec,
+    currentItem?.en,
+    audioUrl,
+    rate,
+  ]);
+
+  useEffect(() => {
     return () => {
       singleReplayCtrlRef.current?.abort();
       stopDictationAudio();
@@ -185,7 +246,6 @@ export function VocabVideoPlayer({
     ? splitExampleHighlights(currentItem.example, currentItem)
     : [];
   const isCartoonStage = isDictation && dictationStyle === 'cartoon';
-  const isActivelySpeaking = (isPlaying && stagePhase === 'word') || isReplayingSingle;
 
   const handleTogglePlay = () => {
     setHasInteracted(true);
@@ -377,6 +437,7 @@ export function VocabVideoPlayer({
               items={items}
               currentIndex={safeIndex}
               isSpeaking={isActivelySpeaking}
+              segmentProgress={segmentProgress}
               showViSub={showViSub}
               deckTitle={deckTitle}
             />
@@ -586,13 +647,41 @@ export function VocabVideoPlayer({
             </div>
             <span className="font-mono tabular-nums shrink-0">{progressPercent}%</span>
           </div>
-          <div className="w-full h-1.5 bg-white/20 rounded-full overflow-hidden">
-            <motion.div
-              className="h-full bg-amber-400 rounded-full"
-              initial={false}
-              animate={{ width: `${progressPercent}%` }}
-              transition={{ duration: 0.3 }}
-            />
+          <div
+            role="slider"
+            tabIndex={0}
+            aria-label="Thanh tiến độ bài nghe"
+            aria-valuemin={1}
+            aria-valuemax={items.length}
+            aria-valuenow={safeIndex + 1}
+            title="Bấm để nhảy tới câu tương ứng"
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              if (rect.width <= 0) return;
+              const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+              const targetIdx = Math.min(items.length - 1, Math.floor(ratio * items.length));
+              handleJump(targetIdx);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                handleJump(safeIndex + 1);
+              } else if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                handleJump(safeIndex - 1);
+              }
+            }}
+            className="w-full h-2 py-0.5 cursor-pointer group focus:outline-none"
+          >
+            <div className="w-full h-1.5 bg-white/20 rounded-full overflow-hidden group-hover:h-2 transition-[height]">
+              <motion.div
+                className="w-full h-full bg-amber-400 rounded-full will-change-transform"
+                style={{ transformOrigin: 'left' }}
+                initial={false}
+                animate={{ scaleX: progressPercent / 100 }}
+                transition={{ duration: 0.25, ease: 'easeOut' }}
+              />
+            </div>
           </div>
         </div>
       </div>

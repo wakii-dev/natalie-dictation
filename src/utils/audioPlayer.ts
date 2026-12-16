@@ -53,6 +53,21 @@ function getOrCreateAudioEl(src: string): HTMLAudioElement {
   return sharedAudioEl;
 }
 
+export function preloadDictationAudio(audioUrl?: string | null): void {
+  if (!audioUrl) return;
+  try {
+    getOrCreateAudioEl(audioUrl);
+  } catch {
+    // ignore preload errors
+  }
+}
+
+export function getSharedAudioCurrentTime(): number | null {
+  if (!sharedAudioEl || sharedAudioEl.paused) return null;
+  const t = sharedAudioEl.currentTime;
+  return Number.isFinite(t) ? t : null;
+}
+
 export async function playItemSegmentPromise(params: {
   item: VocabItem;
   audioUrl?: string | null;
