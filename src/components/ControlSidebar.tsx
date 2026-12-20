@@ -1,4 +1,4 @@
-import { AlertCircle, RotateCcw, Shuffle, Star, Volume2 } from 'lucide-react';
+import { AlertCircle, Check, RotateCcw, Shuffle, Star, Volume2 } from 'lucide-react';
 import { VocabDeck, VocabItem } from '../data/flyersDecks';
 import type { MistakeEntry } from '../utils/reviewMistakesStorage';
 import { Direction } from './TypingQuiz';
@@ -16,6 +16,7 @@ interface ControlSidebarProps {
   answeredIds: Record<string, 'correct' | 'wrong'>;
   masteryMap: Record<string, boolean>;
   starredIds?: string[];
+  clozeProgressMap?: Record<string, { solved: number; total: number }>;
   reviewEntries?: MistakeEntry[];
   onPracticeReview?: () => void;
   onOpenReviewList?: () => void;
@@ -39,6 +40,7 @@ export function ControlSidebar({
   answeredIds,
   masteryMap,
   starredIds = [],
+  clozeProgressMap = {},
   reviewEntries = [],
   onPracticeReview,
   onOpenReviewList,
@@ -53,6 +55,10 @@ export function ControlSidebar({
   const answeredInSession = items.filter((item) => answeredIds[item.id] !== undefined).length;
   const starredSet = new Set(starredIds);
   const starredInDeck = items.filter((item) => starredSet.has(item.id)).length;
+  const clozeDoneInDeck = items.filter((item) => {
+    const info = clozeProgressMap[item.id];
+    return info && info.total > 0 && info.solved >= info.total;
+  }).length;
 
   return (
     <aside className="space-y-4 sm:space-y-5">
@@ -234,7 +240,16 @@ export function ControlSidebar({
           <h2 className="text-sm font-bold text-slate-900">
             {isDictation ? 'Thứ tự câu trong bài' : 'Danh sách câu'}
           </h2>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
+            {clozeDoneInDeck > 0 && (
+              <span
+                title={`${clozeDoneInDeck}/${items.length} câu đã điền hết đục lỗ`}
+                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-300 text-emerald-800 text-[11px] font-bold tabular-nums"
+              >
+                <Check className="w-3 h-3 text-emerald-600 shrink-0" />
+                {clozeDoneInDeck}
+              </span>
+            )}
             {starredInDeck > 0 && (
               <span
                 title={`${starredInDeck} câu đã lưu`}
@@ -255,6 +270,18 @@ export function ControlSidebar({
             const isCurrent = idx === currentIndex;
             const status = answeredIds[item.id];
             const isStarred = starredSet.has(item.id);
+            const clozeInfo = clozeProgressMap[item.id];
+            const isClozeDone = Boolean(
+              clozeInfo && clozeInfo.total > 0 && clozeInfo.solved >= clozeInfo.total
+            );
+            const isClozePartial = Boolean(
+              clozeInfo && clozeInfo.solved > 0 && clozeInfo.solved < clozeInfo.total
+            );
+            const partialPct =
+              isClozePartial && clozeInfo
+                ? Math.round((clozeInfo.solved / clozeInfo.total) * 100)
+                : 0;
+
             let btnClass =
               'bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-300';
 
@@ -262,6 +289,10 @@ export function ControlSidebar({
               btnClass = 'bg-emerald-50 text-emerald-800 border-emerald-200';
             } else if (status === 'wrong') {
               btnClass = 'bg-rose-50 text-rose-800 border-rose-200';
+            } else if (isClozeDone) {
+              btnClass = 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100';
+            } else if (isClozePartial) {
+              btnClass = 'bg-sky-50 text-sky-900 border-sky-300 hover:bg-sky-100';
             } else if (isStarred) {
               btnClass =
                 'bg-amber-50 text-amber-900 border-amber-400 hover:bg-amber-100';
@@ -270,21 +301,30 @@ export function ControlSidebar({
             if (isCurrent) {
               btnClass = isStarred
                 ? 'bg-[#1769AA] text-white border-[#1769AA] ring-2 ring-amber-400/90'
+                : isClozeDone
+                ? 'bg-[#1769AA] text-white border-[#1769AA] ring-2 ring-emerald-400/80'
                 : 'bg-[#1769AA] text-white border-[#1769AA]';
             }
 
             const baseTitle = isDictation
               ? `Câu ${idx + 1}${item.speaker ? ` (${item.speaker})` : ''}`
               : `${idx + 1}. ${item.vi} — ${item.en}`;
+            const titleParts = [baseTitle];
+            if (clozeInfo) {
+              titleParts.push(`Đục lỗ ${clozeInfo.solved}/${clozeInfo.total}`);
+            }
+            if (isStarred) {
+              titleParts.push('Đã lưu');
+            }
 
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => onJumpToIndex(idx)}
-                title={isStarred ? `${baseTitle} · Đã lưu` : baseTitle}
-                aria-label={isStarred ? `Câu ${idx + 1}, đã lưu` : `Câu ${idx + 1}`}
-                className={`relative h-9 sm:h-8 text-xs font-mono font-medium border rounded-md transition-colors tabular-nums ${btnClass}`}
+                title={titleParts.join(' · ')}
+                aria-label={titleParts.join(', ')}
+                className={`relative h-9 sm:h-8 text-xs font-mono font-medium border rounded-md transition-colors tabular-nums overflow-visible ${btnClass}`}
               >
                 {idx + 1}
                 {isStarred && (
@@ -292,6 +332,23 @@ export function ControlSidebar({
                     aria-hidden="true"
                     className="pointer-events-none absolute -top-1 -right-1 w-3 h-3 fill-amber-400 text-amber-600 drop-shadow-[0_1px_0_rgba(255,255,255,0.9)]"
                   />
+                )}
+                {isClozeDone && !isCurrent && (
+                  <Check
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-0.5 right-0.5 w-2.5 h-2.5 text-emerald-600 stroke-[3]"
+                  />
+                )}
+                {isClozePartial && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-0.5 left-1 right-1 h-0.5 rounded-full bg-sky-200/80 overflow-hidden"
+                  >
+                    <span
+                      style={{ width: `${partialPct}%` }}
+                      className={`block h-full rounded-full ${isCurrent ? 'bg-sky-200' : 'bg-[#1769AA]'}`}
+                    />
+                  </span>
                 )}
               </button>
             );

@@ -18,6 +18,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Trophy,
@@ -29,6 +30,7 @@ import {
 import { type AccentCode, type DeckType, VocabDeck, VocabItem } from '../data/flyersDecks';
 import { playItemSegment, stopDictationAudio } from '../utils/audioPlayer';
 import { buildDeckUrl } from '../utils/deckCodec';
+import { AdminPresetModal } from './AdminPresetModal';
 import {
   estimateProportionalTimestamps,
   formatSecLabel,
@@ -76,7 +78,7 @@ interface AdminPageProps {
   onSaveCustomDeck: (deck: VocabDeck, isEdit: boolean) => void;
   onDeleteCustomDeck: (deckId: string) => void;
   onHideBuiltInDeck: (deckId: string) => void;
-  onOpenDeckLink: (deck: VocabDeck) => void;
+  onOpenDeckLink: (deck: VocabDeck, presetUrl?: string) => void;
 }
 
 type AdminTab = 'list' | 'editor' | 'classes' | 'tracking';
@@ -242,6 +244,8 @@ export function AdminPage({
   const [savedDeckUrl, setSavedDeckUrl] = useState('');
   const [deckUrls, setDeckUrls] = useState<Record<string, string>>({});
   const [deckPublishStates, setDeckPublishStates] = useState<Record<string, 'publishing' | 'published' | 'error'>>({});
+  const [presetTargetDeck, setPresetTargetDeck] = useState<VocabDeck | null>(null);
+  const [presetBaseUrl, setPresetBaseUrl] = useState('');
   const [grade, setGrade] = useState('');
   const [gradeFilter, setGradeFilter] = useState('');
   const [page, setPage] = useState(1);
@@ -1473,7 +1477,7 @@ export function AdminPage({
                     : 'Đang lưu bộ từ lên máy chủ…'}
               </p>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => handleCopyLink(lastSavedDeck)}
@@ -1490,6 +1494,19 @@ export function AdminPage({
                     Sao chép link học
                   </>
                 )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void buildDeckUrl(lastSavedDeck, true).then((url) => {
+                    setPresetBaseUrl(url);
+                    setPresetTargetDeck(lastSavedDeck);
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-extrabold text-[#1A3A5C] bg-[#FFC93C] border-[2.5px] border-[#1A3A5C] rounded-full shadow-[2.5px_2.5px_0_#1A3A5C] hover:bg-[#FFD966] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all whitespace-nowrap"
+              >
+                <SlidersHorizontal className="w-4 h-4" />
+                Setup link
               </button>
               <button
                 type="button"
@@ -1699,7 +1716,7 @@ export function AdminPage({
                         })()}
                       </div>
 
-                      <div className="mt-4 flex items-center gap-2">
+                      <div className="mt-4 flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           onClick={() => handleCopyLink(deck)}
@@ -1720,6 +1737,20 @@ export function AdminPage({
                               Sao chép link
                             </>
                           )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void buildDeckUrl(deck, true).then((url) => {
+                              setPresetBaseUrl(url);
+                              setPresetTargetDeck(deck);
+                            });
+                          }}
+                          title="Tạo link học có setup sẵn phụ đề, 2D/đục lỗ, góc máy, thời tiết, ánh sáng..."
+                          className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-extrabold text-[#1A3A5C] bg-[#FFF3CC] border-[2px] border-[#1A3A5C] rounded-full hover:bg-[#FFE38A] transition-colors whitespace-nowrap"
+                        >
+                          <SlidersHorizontal className="w-3.5 h-3.5" />
+                          Setup
                         </button>
                         <button
                           type="button"
@@ -3399,6 +3430,18 @@ export function AdminPage({
           </section>
         )}
       </main>
+      <AdminPresetModal
+        open={Boolean(presetTargetDeck)}
+        onClose={() => setPresetTargetDeck(null)}
+        deck={presetTargetDeck}
+        baseDeckUrl={presetBaseUrl}
+        onOpenUrl={(url) => {
+          if (presetTargetDeck) {
+            onOpenDeckLink(presetTargetDeck, url);
+            setPresetTargetDeck(null);
+          }
+        }}
+      />
     </div>
   );
 }

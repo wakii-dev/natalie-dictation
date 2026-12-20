@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence, MotionConfig, useAnimationFrame } from 'motion/react';
-import { Volume2 } from 'lucide-react';
+import { ArrowRight, CheckCircle2, EyeOff, Headphones, Volume2 } from 'lucide-react';
 import { type AccentCode, type VocabItem } from '../data/flyersDecks';
-import { formatSecLabel } from '../utils/passageParser';
+import { type ClozeDifficulty, formatSecLabel } from '../utils/passageParser';
 import {
   type CharacterLook,
   type GestureKind,
@@ -4261,9 +4261,20 @@ interface DictationCartoonStageProps {
   onClozeModeChange?: (mode: CartoonClozeMode) => void;
   clozeSolvedMap?: Record<string, string>;
   onSolveClozeBlank?: (blankKey: string, answer: string) => void;
+  onClozeWrongAttempt?: (blankKey: string) => void;
+  onClozeHintUsed?: (blankKey: string) => void;
   onClozeInteract?: () => void;
   onReplayLine?: () => void;
+  hideViUntilSolved?: boolean;
+  clozeComplete?: boolean;
+  activeStep?: ActiveListeningStep | null;
+  onActiveStepChange?: (step: ActiveListeningStep) => void;
+  clozeDifficulty?: ClozeDifficulty;
+  presenterMode?: boolean;
+  teacherRevealAll?: boolean;
 }
+
+export type ActiveListeningStep = 'listen' | 'cloze' | 'reveal';
 
 export function DictationCartoonStage({
   items,
@@ -4286,13 +4297,23 @@ export function DictationCartoonStage({
   onClozeModeChange,
   clozeSolvedMap = {},
   onSolveClozeBlank,
+  onClozeWrongAttempt,
+  onClozeHintUsed,
   onClozeInteract,
   onReplayLine,
+  hideViUntilSolved = false,
+  clozeComplete = false,
+  activeStep = null,
+  onActiveStepChange,
+  clozeDifficulty = 'medium',
+  presenterMode = false,
+  teacherRevealAll = false,
 }: DictationCartoonStageProps) {
   const safeIndex = Math.min(Math.max(0, currentIndex), Math.max(0, items.length - 1));
   const currentItem = items[safeIndex];
   const [bgFailed, setBgFailed] = useState<Record<string, boolean>>({});
   const [revealRoleplay, setRevealRoleplay] = useState(false);
+  const [peekVi, setPeekVi] = useState(false);
   const [sceneBanner, setSceneBanner] = useState<{
     key: number;
     badge: string;
@@ -4307,6 +4328,7 @@ export function DictationCartoonStage({
 
   useEffect(() => {
     setRevealRoleplay(false);
+    setPeekVi(false);
   }, [currentItem?.id, isRoleplayTurn]);
 
   useEffect(() => {
@@ -4755,14 +4777,19 @@ export function DictationCartoonStage({
           </AnimatePresence>
 
           {/* Desktop/Tablet Speech Bubble floating cleanly in upper sky/ceiling area above the speaker */}
-          {(showEnSub || showViSub) && (
+          {(showEnSub || showViSub || activeStep !== null) && (
             <div
               className={`hidden sm:block absolute ${
-                clozeEnabled ? 'z-40' : 'z-30'
-              } w-[54%] max-w-[520px] pointer-events-auto`}
+                clozeEnabled || activeStep !== null || presenterMode ? 'z-40' : 'z-30'
+              } ${
+                presenterMode ? 'w-[74%] max-w-[760px]' : 'w-[56%] max-w-[540px]'
+              } pointer-events-auto`}
               style={{
-                left: `${bubbleLeftPct}%`,
-                bottom: `${Math.min(72, 100 - (activeSpot.footY - activeSpot.heightPct) + 3.5)}%`,
+                left: presenterMode ? '50%' : `${bubbleLeftPct}%`,
+                bottom: presenterMode
+                  ? 'auto'
+                  : `${Math.min(72, 100 - (activeSpot.footY - activeSpot.heightPct) + 3.5)}%`,
+                top: presenterMode ? '3.5rem' : 'auto',
                 transform: 'translateX(-50%)',
               }}
             >
@@ -4776,7 +4803,9 @@ export function DictationCartoonStage({
                   className="relative"
                 >
                   <div
-                    className={`rounded-2xl bg-[#FFFDF8]/96 backdrop-blur-sm border-2 border-[#36241B] shadow-[0_10px_26px_rgba(44,31,23,0.34)] px-4 py-2 text-center ${
+                    className={`rounded-2xl bg-[#FFFDF8]/96 backdrop-blur-sm border-2 border-[#36241B] shadow-[0_10px_26px_rgba(44,31,23,0.34)] ${
+                      presenterMode ? 'px-6 py-3.5' : 'px-4 py-2'
+                    } text-center ${
                       isRoleplayTurn && !revealRoleplay ? 'cursor-pointer' : ''
                     }`}
                     onClick={() => {
@@ -4784,10 +4813,19 @@ export function DictationCartoonStage({
                     }}
                   >
                     <div className="flex items-center justify-center gap-2 mb-0.5">
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#9A4E1C]">
+                      <span
+                        className={`${
+                          presenterMode ? 'text-xs' : 'text-[10px]'
+                        } font-extrabold uppercase tracking-wider text-[#9A4E1C]`}
+                      >
                         {activeSpeakerName}
                         {isRoleplayTurn ? ' · Lượt của em' : ''}
                       </span>
+                      {teacherRevealAll && (
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-100 border border-emerald-400 text-emerald-900 text-[10px] font-extrabold">
+                          Đáp án GV
+                        </span>
+                      )}
                       {isSpeaking && !isRoleplayTurn && (
                         <span className="inline-flex items-end gap-0.5 h-2.5" aria-hidden="true">
                           {hasRealAmplitude ? (
@@ -4838,7 +4876,7 @@ export function DictationCartoonStage({
                           )}
                         </span>
                       )}
-                      {clozeEnabled && onReplayLine && (
+                      {(clozeEnabled || activeStep !== null || presenterMode) && onReplayLine && (
                         <button
                           type="button"
                           onClick={(e) => {
@@ -4857,57 +4895,173 @@ export function DictationCartoonStage({
                         </button>
                       )}
                     </div>
-                    {showEnSub && (
-                      <p
-                        className={`text-sm md:text-[15px] font-extrabold leading-snug [text-wrap:balance] text-[#36241B] transition-[filter] duration-150 ${
-                          isRoleplayTurn && !revealRoleplay ? 'blur-sm opacity-70' : ''
-                        }`}
-                      >
-                        {isRoleplayTurn && !revealRoleplay ? (
-                          currentItem.en
-                        ) : clozeEnabled && onSolveClozeBlank ? (
-                          <CartoonClozeSentence
-                            item={currentItem}
-                            allItems={items}
-                            accent={accent}
-                            mode={clozeMode}
-                            onModeChange={onClozeModeChange}
-                            solvedMap={clozeSolvedMap}
-                            onSolveBlank={onSolveClozeBlank}
-                            onBlankInteract={onClozeInteract}
-                            onReplayLine={onReplayLine}
-                            placement="floating"
-                          />
-                        ) : (
-                          <ClickableSentence
-                            text={currentItem.en}
-                            accent={accent}
-                            isSpeaking={isSpeaking}
-                            activeWordIndex={activeWordIndex}
-                            wordClassName="hover:bg-amber-200/80 hover:text-[#78350F]"
-                            activeWordClassName="text-[#78350F] bg-amber-200/90"
-                            spokenWordClassName="text-[#36241B]"
-                            upcomingWordClassName="text-[#36241B]/52"
-                          />
+
+                    {activeStep !== null && onActiveStepChange && !teacherRevealAll && (
+                      <div className="flex items-center justify-center gap-1 mb-1.5">
+                        {(
+                          [
+                            { id: 'listen', label: '1. Nghe mù' },
+                            { id: 'cloze', label: '2. Điền từ' },
+                            { id: 'reveal', label: '3. Mở full' },
+                          ] as const
+                        ).map((st) => {
+                          const isCurrent = activeStep === st.id;
+                          const isDone =
+                            (st.id === 'listen' && (activeStep === 'cloze' || activeStep === 'reveal')) ||
+                            (st.id === 'cloze' && (clozeComplete || activeStep === 'reveal'));
+                          return (
+                            <button
+                              key={st.id}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onActiveStepChange(st.id);
+                              }}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold border transition-colors cursor-pointer whitespace-nowrap ${
+                                isCurrent
+                                  ? st.id === 'reveal'
+                                    ? 'bg-emerald-600 text-white border-emerald-700'
+                                    : st.id === 'cloze'
+                                    ? 'bg-[#1769AA] text-white border-[#0f4c7c]'
+                                    : 'bg-[#36241B] text-[#FFFDF8] border-[#36241B]'
+                                  : isDone
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                                  : 'bg-amber-50/70 text-[#78350F] border-[#36241B]/20 hover:bg-amber-100'
+                              }`}
+                            >
+                              {isDone && !isCurrent && <CheckCircle2 className="w-2.5 h-2.5 shrink-0" />}
+                              <span>{st.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {activeStep === 'listen' && !teacherRevealAll ? (
+                      <div className="py-1 space-y-1.5">
+                        <p className="inline-flex items-center justify-center gap-1.5 text-xs md:text-[13px] font-bold text-[#4F3629]">
+                          <Headphones className="w-4 h-4 text-[#9A4E1C] shrink-0" />
+                          <span>Nghe kỹ câu thoại không nhìn chữ nhé!</span>
+                        </p>
+                        <div className="flex items-center justify-center gap-2">
+                          {onReplayLine && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onReplayLine();
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-100 hover:bg-sky-200 border border-[#36241B]/25 text-[#07539b] text-[11px] font-extrabold cursor-pointer transition-colors"
+                            >
+                              <Volume2 className="w-3.5 h-3.5" />
+                              <span>Nghe lại</span>
+                            </button>
+                          )}
+                          {onActiveStepChange && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onActiveStepChange('cloze');
+                              }}
+                              className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 border border-[#36241B] text-[#36241B] text-[11px] font-extrabold shadow-[0_2px_0_#36241B] cursor-pointer transition-colors"
+                            >
+                              <span>Điền từ</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        {(showEnSub || activeStep !== null || teacherRevealAll) && (
+                          <div
+                            className={`${
+                              presenterMode ? 'text-xl md:text-2xl' : 'text-sm md:text-[15px]'
+                            } font-extrabold leading-snug [text-wrap:balance] text-[#36241B] transition-[filter] duration-150 ${
+                              isRoleplayTurn && !revealRoleplay && !teacherRevealAll ? 'blur-sm opacity-70' : ''
+                            }`}
+                          >
+                            {isRoleplayTurn && !revealRoleplay && !teacherRevealAll ? (
+                              currentItem.en
+                            ) : !teacherRevealAll &&
+                              (activeStep === 'cloze' || (activeStep === null && clozeEnabled)) ? (
+                              onSolveClozeBlank ? (
+                                <CartoonClozeSentence
+                                  item={currentItem}
+                                  allItems={items}
+                                  accent={accent}
+                                  mode={clozeMode}
+                                  onModeChange={onClozeModeChange}
+                                  solvedMap={clozeSolvedMap}
+                                  onSolveBlank={onSolveClozeBlank}
+                                  onWrongAttempt={onClozeWrongAttempt}
+                                  onHintUsed={onClozeHintUsed}
+                                  onBlankInteract={onClozeInteract}
+                                  onReplayLine={onReplayLine}
+                                  placement="floating"
+                                  difficulty={clozeDifficulty}
+                                />
+                              ) : (
+                                currentItem.en
+                              )
+                            ) : (
+                              <ClickableSentence
+                                text={currentItem.en}
+                                accent={accent}
+                                isSpeaking={isSpeaking}
+                                activeWordIndex={activeWordIndex}
+                                wordClassName="hover:bg-amber-200/80 hover:text-[#78350F]"
+                                activeWordClassName="text-[#78350F] bg-amber-200/90"
+                                spokenWordClassName="text-[#36241B]"
+                                upcomingWordClassName="text-[#36241B]/52"
+                              />
+                            )}
+                          </div>
                         )}
-                      </p>
-                    )}
-                    {isRoleplayTurn && !revealRoleplay && showEnSub && (
-                      <p className="text-[10px] font-bold text-violet-700 mt-0.5">
-                        Bấm để xem gợi ý câu thoại
-                      </p>
-                    )}
-                    {showViSub && currentItem.vi && (
-                      <p className="mt-0.5 text-xs font-semibold text-[#9A4E1C] leading-snug [text-wrap:balance]">
-                        {currentItem.vi}
-                      </p>
+                        {isRoleplayTurn && !revealRoleplay && !teacherRevealAll && showEnSub && (
+                          <p className="text-[10px] font-bold text-violet-700 mt-0.5">
+                            Bấm để xem gợi ý câu thoại
+                          </p>
+                        )}
+                        {(showViSub || activeStep === 'reveal' || teacherRevealAll) && currentItem.vi && (
+                          hideViUntilSolved &&
+                          !teacherRevealAll &&
+                          activeStep !== 'reveal' &&
+                          (clozeEnabled || activeStep === 'cloze') &&
+                          !clozeComplete &&
+                          !peekVi ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPeekVi(true);
+                              }}
+                              className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100/90 hover:bg-amber-200/90 border border-[#36241B]/20 text-[10px] font-bold text-[#78350F] transition-colors cursor-pointer"
+                            >
+                              <EyeOff className="w-3 h-3 shrink-0" />
+                              <span>Ẩn nghĩa Việt lúc điền · Bấm để xem</span>
+                            </button>
+                          ) : (
+                            <p
+                              className={`mt-1 ${
+                                presenterMode ? 'text-sm md:text-base' : 'text-xs'
+                              } font-semibold text-[#9A4E1C] leading-snug [text-wrap:balance]`}
+                            >
+                              {currentItem.vi}
+                            </p>
+                          )
+                        )}
+                      </>
                     )}
                   </div>
-                  <div
-                    aria-hidden="true"
-                    style={{ left: `${bubbleArrowOffsetPct}%` }}
-                    className="absolute -bottom-2 -translate-x-1/2 w-3.5 h-3.5 rotate-45 bg-[#FFFDF8] border-r-2 border-b-2 border-[#36241B]"
-                  />
+                  {!presenterMode && (
+                    <div
+                      aria-hidden="true"
+                      style={{ left: `${bubbleArrowOffsetPct}%` }}
+                      className="absolute -bottom-2 -translate-x-1/2 w-3.5 h-3.5 rotate-45 bg-[#FFFDF8] border-r-2 border-b-2 border-[#36241B]"
+                    />
+                  )}
                 </motion.div>
               </AnimatePresence>
             </div>
@@ -4916,14 +5070,14 @@ export function DictationCartoonStage({
         </div>
 
         {/* Mobile Dialogue Subtitle Bar cleanly BELOW the 16:9 stage so characters & feet are never covered! */}
-        <div className="sm:hidden bg-[#FFFDF8] border-t-2 border-[#36241B] px-3.5 py-2.5 text-[#36241B] space-y-1">
+        <div className="sm:hidden bg-[#FFFDF8] border-t-2 border-[#36241B] px-3.5 py-2.5 text-[#36241B] space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
               <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#9A4E1C] truncate">
                 {activeSpeakerName}
                 {isRoleplayTurn ? ' · Lượt của em' : ''}
               </span>
-              {clozeEnabled && onReplayLine && (
+              {(clozeEnabled || activeStep !== null) && onReplayLine && (
                 <button
                   type="button"
                   onClick={(e) => {
@@ -4946,36 +5100,102 @@ export function DictationCartoonStage({
               {sceneCtx.meta.ambientBadge}
             </span>
           </div>
-          {!showEnSub && !showViSub ? (
+
+          {activeStep !== null && onActiveStepChange && (
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  { id: 'listen', label: '1. Nghe' },
+                  { id: 'cloze', label: '2. Điền' },
+                  { id: 'reveal', label: '3. Full' },
+                ] as const
+              ).map((st) => {
+                const isCurrent = activeStep === st.id;
+                const isDone =
+                  (st.id === 'listen' && (activeStep === 'cloze' || activeStep === 'reveal')) ||
+                  (st.id === 'cloze' && (clozeComplete || activeStep === 'reveal'));
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => onActiveStepChange(st.id)}
+                    className={`flex-1 inline-flex items-center justify-center gap-1 px-2 py-1 rounded-md text-[11px] font-extrabold border transition-colors ${
+                      isCurrent
+                        ? st.id === 'reveal'
+                          ? 'bg-emerald-600 text-white border-emerald-700'
+                          : st.id === 'cloze'
+                          ? 'bg-[#1769AA] text-white border-[#0f4c7c]'
+                          : 'bg-[#36241B] text-[#FFFDF8] border-[#36241B]'
+                        : isDone
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                        : 'bg-amber-50/70 text-[#78350F] border-[#36241B]/20'
+                    }`}
+                  >
+                    {isDone && !isCurrent && <CheckCircle2 className="w-3 h-3 shrink-0" />}
+                    <span>{st.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {activeStep === 'listen' ? (
+            <div className="flex items-center justify-between gap-2 py-1">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#4F3629]">
+                <Headphones className="w-4 h-4 text-[#9A4E1C] shrink-0" />
+                <span>Nghe không nhìn chữ</span>
+              </span>
+              {onActiveStepChange && (
+                <button
+                  type="button"
+                  onClick={() => onActiveStepChange('cloze')}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-amber-400 border border-[#36241B] text-[#36241B] text-xs font-extrabold shadow-[0_2px_0_#36241B] shrink-0"
+                >
+                  <span>Điền từ</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          ) : !showEnSub && !showViSub && activeStep === null ? (
             <p className="text-xs italic text-[#78350F]/70">
               Chế độ nghe mù — đang ẩn phụ đề
             </p>
           ) : (
             <>
-              {showEnSub && (
-                <p
+              {(showEnSub || activeStep !== null || teacherRevealAll) && (
+                <div
                   onClick={() => {
-                    if (isRoleplayTurn && !revealRoleplay) setRevealRoleplay(true);
+                    if (isRoleplayTurn && !revealRoleplay && !teacherRevealAll) setRevealRoleplay(true);
                   }}
                   className={`text-sm font-extrabold leading-snug ${
-                    isRoleplayTurn && !revealRoleplay ? 'blur-sm opacity-70 cursor-pointer' : ''
+                    isRoleplayTurn && !revealRoleplay && !teacherRevealAll
+                      ? 'blur-sm opacity-70 cursor-pointer'
+                      : ''
                   }`}
                 >
-                  {isRoleplayTurn && !revealRoleplay ? (
+                  {isRoleplayTurn && !revealRoleplay && !teacherRevealAll ? (
                     currentItem.en
-                  ) : clozeEnabled && onSolveClozeBlank ? (
-                    <CartoonClozeSentence
-                      item={currentItem}
-                      allItems={items}
-                      accent={accent}
-                      mode={clozeMode}
-                      onModeChange={onClozeModeChange}
-                      solvedMap={clozeSolvedMap}
-                      onSolveBlank={onSolveClozeBlank}
-                      onBlankInteract={onClozeInteract}
-                      onReplayLine={onReplayLine}
-                      placement="mobile"
-                    />
+                  ) : !teacherRevealAll &&
+                    (activeStep === 'cloze' || (activeStep === null && clozeEnabled)) ? (
+                    onSolveClozeBlank ? (
+                      <CartoonClozeSentence
+                        item={currentItem}
+                        allItems={items}
+                        accent={accent}
+                        mode={clozeMode}
+                        onModeChange={onClozeModeChange}
+                        solvedMap={clozeSolvedMap}
+                        onSolveBlank={onSolveClozeBlank}
+                        onWrongAttempt={onClozeWrongAttempt}
+                        onHintUsed={onClozeHintUsed}
+                        onBlankInteract={onClozeInteract}
+                        onReplayLine={onReplayLine}
+                        placement="mobile"
+                        difficulty={clozeDifficulty}
+                      />
+                    ) : (
+                      currentItem.en
+                    )
                   ) : (
                     <ClickableSentence
                       text={currentItem.en}
@@ -4986,10 +5206,26 @@ export function DictationCartoonStage({
                       activeWordClassName="bg-amber-200 text-[#78350F]"
                     />
                   )}
-                </p>
+                </div>
               )}
-              {showViSub && currentItem.vi && (
-                <p className="text-xs font-semibold text-[#9A4E1C] leading-snug">{currentItem.vi}</p>
+              {(showViSub || activeStep === 'reveal' || teacherRevealAll) && currentItem.vi && (
+                hideViUntilSolved &&
+                !teacherRevealAll &&
+                activeStep !== 'reveal' &&
+                (clozeEnabled || activeStep === 'cloze') &&
+                !clozeComplete &&
+                !peekVi ? (
+                  <button
+                    type="button"
+                    onClick={() => setPeekVi(true)}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100/90 border border-[#36241B]/20 text-[11px] font-bold text-[#78350F]"
+                  >
+                    <EyeOff className="w-3 h-3 shrink-0" />
+                    <span>Ẩn nghĩa Việt · Bấm để xem</span>
+                  </button>
+                ) : (
+                  <p className="text-xs font-semibold text-[#9A4E1C] leading-snug">{currentItem.vi}</p>
+                )
               )}
             </>
           )}

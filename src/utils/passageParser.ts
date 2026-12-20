@@ -354,10 +354,12 @@ export interface ClozeSegment {
   expected?: string;
 }
 
-export function pickClozeTargets(item: VocabItem): string[] {
-  if (item.clozeWords && item.clozeWords.length > 0) {
-    return item.clozeWords.slice(0, 3);
-  }
+export type ClozeDifficulty = 'easy' | 'medium' | 'hard';
+
+export function pickClozeTargets(
+  item: VocabItem,
+  difficulty: ClozeDifficulty = 'medium'
+): string[] {
   const words = item.en
     .split(/\s+/)
     .map((w) => ({ raw: w, norm: normalizeWordToken(w) }))
@@ -365,10 +367,40 @@ export function pickClozeTargets(item: VocabItem): string[] {
 
   const nonStop = words.filter((w) => !STOP_WORDS.has(w.norm));
   const pool = nonStop.length > 0 ? nonStop : words;
+  const sortedByLen = [...pool].sort((a, b) => b.norm.length - a.norm.length);
+
+  if (item.clozeWords && item.clozeWords.length > 0) {
+    const teacherNorms = item.clozeWords.map((w) => w.trim()).filter(Boolean);
+    if (difficulty === 'easy') {
+      return teacherNorms.slice(0, 1);
+    }
+    if (difficulty === 'hard') {
+      const chosen = new Set(teacherNorms.map((t) => normalizeWordToken(t)));
+      const targetCount = Math.min(4, Math.max(chosen.size + 1, Math.ceil(pool.length * 0.55)));
+      const out = [...teacherNorms];
+      for (const cand of sortedByLen) {
+        if (out.length >= targetCount) break;
+        if (!chosen.has(cand.norm)) {
+          chosen.add(cand.norm);
+          out.push(cand.norm);
+        }
+      }
+      return out.slice(0, 4);
+    }
+    return teacherNorms.slice(0, 3);
+  }
+
   if (pool.length === 0) return [];
 
-  const sortedByLen = [...pool].sort((a, b) => b.norm.length - a.norm.length);
-  const targetCount = pool.length >= 6 ? 2 : 1;
+  const targetCount =
+    difficulty === 'easy'
+      ? 1
+      : difficulty === 'hard'
+      ? Math.min(4, Math.max(pool.length >= 2 ? 2 : 1, Math.ceil(pool.length * 0.55)))
+      : pool.length >= 6
+      ? 2
+      : 1;
+
   const chosen = new Set<string>();
   for (const cand of sortedByLen) {
     chosen.add(cand.norm);
@@ -377,11 +409,14 @@ export function pickClozeTargets(item: VocabItem): string[] {
   return Array.from(chosen);
 }
 
-export function buildClozeSegments(item: VocabItem): {
+export function buildClozeSegments(
+  item: VocabItem,
+  difficulty: ClozeDifficulty = 'medium'
+): {
   segments: ClozeSegment[];
   answers: string[];
 } {
-  const targets = pickClozeTargets(item).map((t) => normalizeWordToken(t));
+  const targets = pickClozeTargets(item, difficulty).map((t) => normalizeWordToken(t));
   const tokens = item.en.split(/(\s+)/);
   const usedTargets = new Set<number>();
   const segments: ClozeSegment[] = [];

@@ -9,10 +9,14 @@ import {
   CloudRain,
   CloudSun,
   Eye,
+  EyeOff,
   FileText,
+  Flame,
+  GraduationCap,
   Headphones,
   Keyboard,
   Leaf,
+  Link2,
   ListChecks,
   Maximize2,
   Minimize2,
@@ -42,7 +46,14 @@ import {
   stopDictationAudio,
 } from '../utils/audioPlayer';
 import { splitExampleHighlights } from '../utils/highlightExample';
-import { buildClozeSegments, formatSecLabel } from '../utils/passageParser';
+import {
+  type ClozeDifficulty,
+  buildClozeSegments,
+  formatSecLabel,
+} from '../utils/passageParser';
+import { type PlayerPreset, parsePlayerPreset } from '../utils/playerPreset';
+import { AdminPresetModal } from './AdminPresetModal';
+import { WorksheetExportModal } from './WorksheetExportModal';
 import { playCelebrationFanfareFx } from '../utils/soundFx';
 import { speakEnglishPromise, stopSpeaking, formatPos } from '../utils/speech';
 import {
@@ -60,7 +71,11 @@ import {
   toggleStarredId,
 } from '../utils/videoStudyStorage';
 import { CastShowcasePanel } from './CastShowcasePanel';
-import { DictationCartoonStage, type SceneTransitionStyle } from './DictationCartoonStage';
+import {
+  type ActiveListeningStep,
+  DictationCartoonStage,
+  type SceneTransitionStyle,
+} from './DictationCartoonStage';
 import { detectSceneContext } from '../data/sceneDirector';
 import {
   type ResolvedWeather,
@@ -107,7 +122,10 @@ interface VocabVideoPlayerProps {
   onProgress?: (watchedCount: number, completed: boolean) => void;
   onPracticeLine?: (index: number) => void;
   onStarredIdsChange?: (starredIds: string[]) => void;
+  onClozeProgressChange?: (map: Record<string, ClozeItemProgress>) => void;
 }
+
+export type ClozeItemProgress = { solved: number; total: number };
 
 const TRANSITION_ORDER: SceneTransitionStyle[] = ['auto', 'iris', 'swipe', 'fade', 'none'];
 const TRANSITION_LABELS: Record<SceneTransitionStyle, string> = {
@@ -148,23 +166,50 @@ export function VocabVideoPlayer({
   onProgress,
   onPracticeLine,
   onStarredIdsChange,
+  onClozeProgressChange,
 }: VocabVideoPlayerProps) {
   const isDictation = deckType === 'dictation';
   const initialPrefs = useMemo(() => loadVideoStudyPrefs(deckId), [deckId]);
+  const initialPreset = useMemo(
+    () => (typeof window !== 'undefined' ? parsePlayerPreset(window.location.search) : {}),
+    [deckId]
+  );
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isReplayingSingle, setIsReplayingSingle] = useState(false);
-  const [dictationStyle, setDictationStyle] = useState<'cartoon' | 'subtitle' | 'cloze'>('cartoon');
-  const [cartoonClozeMode, setCartoonClozeMode] = useState<CartoonClozeMode>('input');
+  const [dictationStyle, setDictationStyle] = useState<'cartoon' | 'subtitle' | 'cloze' | 'blind3'>(
+    initialPreset.style ?? 'cartoon'
+  );
+  const [blind3Step, setBlind3Step] = useState<ActiveListeningStep>('listen');
+  const [cartoonClozeMode, setCartoonClozeMode] = useState<CartoonClozeMode>(
+    initialPreset.cmode ?? 'input'
+  );
+  const [clozeDifficulty, setClozeDifficulty] = useState<ClozeDifficulty>(
+    initialPreset.diff ?? 'medium'
+  );
   const [cartoonClozeSolved, setCartoonClozeSolved] = useState<Record<string, string>>({});
   const [clozeFlowStatus, setClozeFlowStatus] = useState<'idle' | 'waiting' | 'replaying'>('idle');
-  const isCartoonCloze = isDictation && dictationStyle === 'cloze';
-  const [rate, setRate] = useState<number>(initialPrefs.playbackRate);
-  const [subtitleMode, setSubtitleMode] = useState<SubtitleMode>(initialPrefs.subtitleMode);
-  const [loopMode, setLoopMode] = useState<LoopMode>('off');
-  const [shadowPauseSec, setShadowPauseSec] = useState<ShadowPauseSec>(initialPrefs.shadowPauseSec);
+  const [clozeCombo, setClozeCombo] = useState<number>(0);
+  const [presenterMode, setPresenterMode] = useState<boolean>(Boolean(initialPreset.present));
+  const [teacherRevealAll, setTeacherRevealAll] = useState<boolean>(false);
+  const [showTeacherBar, setShowTeacherBar] = useState<boolean>(false);
+  const [showWorksheetModal, setShowWorksheetModal] = useState<boolean>(false);
+  const [showPresetModal, setShowPresetModal] = useState<boolean>(false);
+  const isClozeMode = isDictation && dictationStyle === 'cloze';
+  const isBlind3 = isDictation && dictationStyle === 'blind3';
+  const isCartoonCloze = isClozeMode || isBlind3;
+  const [rate, setRate] = useState<number>(initialPreset.rate ?? initialPrefs.playbackRate);
+  const [subtitleMode, setSubtitleMode] = useState<SubtitleMode>(
+    initialPreset.sub ?? initialPrefs.subtitleMode
+  );
+  const [loopMode, setLoopMode] = useState<LoopMode>(initialPreset.loop ?? 'off');
+  const [shadowPauseSec, setShadowPauseSec] = useState<ShadowPauseSec>(
+    initialPreset.shadow ?? initialPrefs.shadowPauseSec
+  );
   const [starredIds, setStarredIds] = useState<string[]>(initialPrefs.starredIds);
-  const [roleplaySpeaker, setRoleplaySpeaker] = useState<string | null>(null);
+  const [roleplaySpeaker, setRoleplaySpeaker] = useState<string | null>(
+    initialPreset.role ?? null
+  );
   const [revealRoleplayText, setRevealRoleplayText] = useState<boolean>(false);
   const [readExample, setReadExample] = useState<boolean>(true);
   const [stagePhase, setStagePhase] = useState<'idle' | 'word' | 'example' | 'shadow' | 'ended'>('idle');
@@ -224,6 +269,7 @@ export function VocabVideoPlayer({
   const clozeAdvanceCtrlRef = useRef<AbortController | null>(null);
   const cartoonClozeSolvedRef = useRef<Record<string, string>>({});
   const clozeDoneOnceRef = useRef<boolean>(false);
+  const taintedBlanksRef = useRef<Set<string>>(new Set());
   const singleLoopPendingRef = useRef<boolean>(false);
   const shadowContinueRef = useRef<(() => void) | null>(null);
   const isFullscreen = isNativeFullscreen || isCssFullscreen;
@@ -327,21 +373,31 @@ export function VocabVideoPlayer({
       currentItem.speaker.trim().toLowerCase() === roleplaySpeaker.trim().toLowerCase()
   );
 
-  // Sync prefs when switching deck
+  // Sync prefs when switching deck (URL preset params override saved local defaults)
   useEffect(() => {
     const p = loadVideoStudyPrefs(deckId);
-    setRate(p.playbackRate);
-    setSubtitleMode(p.subtitleMode);
-    setShadowPauseSec(p.shadowPauseSec);
+    const urlPreset = typeof window !== 'undefined' ? parsePlayerPreset(window.location.search) : {};
+    setRate(urlPreset.rate ?? p.playbackRate);
+    setSubtitleMode(urlPreset.sub ?? p.subtitleMode);
+    setShadowPauseSec(urlPreset.shadow ?? p.shadowPauseSec);
     setStarredIds(p.starredIds);
-    setCameraMode(p.cameraMode ?? 'dynamic');
-    setTransitionStyle(p.transitionStyle ?? 'auto');
-    setWeatherMode(p.weatherMode ?? 'auto');
-    setTimeOfDayMode(p.timeOfDayMode ?? 'auto');
-    setAmbientEnabled(p.ambientEnabled ?? false);
-    setAmbientVolume(p.ambientVolume ?? 0.45);
-    setLoopMode('off');
-    setRoleplaySpeaker(null);
+    setCameraMode(urlPreset.cam ?? p.cameraMode ?? 'dynamic');
+    setTransitionStyle(urlPreset.trans ?? p.transitionStyle ?? 'auto');
+    setWeatherMode(urlPreset.weather ?? p.weatherMode ?? 'auto');
+    setTimeOfDayMode(urlPreset.tod ?? p.timeOfDayMode ?? 'auto');
+    setAmbientEnabled(urlPreset.amb ?? p.ambientEnabled ?? false);
+    setAmbientVolume(
+      typeof urlPreset.ambVol === 'number'
+        ? Math.min(1, Math.max(0, urlPreset.ambVol / 100))
+        : p.ambientVolume ?? 0.45
+    );
+    setLoopMode(urlPreset.loop ?? 'off');
+    setRoleplaySpeaker(urlPreset.role ?? null);
+    if (urlPreset.style) setDictationStyle(urlPreset.style);
+    if (urlPreset.cmode) setCartoonClozeMode(urlPreset.cmode);
+    if (urlPreset.diff) setClozeDifficulty(urlPreset.diff);
+    setPresenterMode(Boolean(urlPreset.present));
+    setTeacherRevealAll(false);
     setSpeakerFilter('all');
     setOnlyStarred(false);
     setSearchQuery('');
@@ -349,7 +405,10 @@ export function VocabVideoPlayer({
     clozeAdvanceCtrlRef.current = null;
     cartoonClozeSolvedRef.current = {};
     clozeDoneOnceRef.current = false;
+    taintedBlanksRef.current = new Set();
     setCartoonClozeSolved({});
+    setClozeCombo(0);
+    setBlind3Step('listen');
     setClozeFlowStatus('idle');
   }, [deckId]);
 
@@ -375,14 +434,99 @@ export function VocabVideoPlayer({
 
   const totalCartoonClozeBlanks = useMemo(() => {
     if (!isDictation) return 0;
-    return items.reduce((sum, it) => sum + buildClozeSegments(it).answers.length, 0);
-  }, [isDictation, items]);
+    return items.reduce((sum, it) => sum + buildClozeSegments(it, clozeDifficulty).answers.length, 0);
+  }, [clozeDifficulty, isDictation, items]);
+
+  const clozeProgressMap = useMemo<Record<string, ClozeItemProgress>>(() => {
+    if (!isDictation) return {};
+    const out: Record<string, ClozeItemProgress> = {};
+    for (const it of items) {
+      const total = buildClozeSegments(it, clozeDifficulty).answers.length;
+      if (total <= 0) continue;
+      let solved = 0;
+      for (let i = 0; i < total; i += 1) {
+        if (cartoonClozeSolved[`${it.id}::${i}`]) solved += 1;
+      }
+      if (solved > 0) {
+        out[it.id] = { solved, total };
+      }
+    }
+    return out;
+  }, [cartoonClozeSolved, clozeDifficulty, isDictation, items]);
+
+  useEffect(() => {
+    onClozeProgressChange?.(clozeProgressMap);
+  }, [clozeProgressMap, onClozeProgressChange]);
 
   const currentClozeBlankKeys = useMemo(() => {
     if (!isDictation || !currentItem) return [] as string[];
-    const answers = buildClozeSegments(currentItem).answers;
+    const answers = buildClozeSegments(currentItem, clozeDifficulty).answers;
     return answers.map((_, idx) => `${currentItem.id}::${idx}`);
-  }, [isDictation, currentItem]);
+  }, [clozeDifficulty, isDictation, currentItem]);
+
+  useEffect(() => {
+    setTeacherRevealAll(false);
+    if (!isBlind3 || !currentItem) return;
+    const answers = buildClozeSegments(currentItem, clozeDifficulty).answers;
+    const allSolved =
+      answers.length > 0 &&
+      answers.every((_, idx) => Boolean(cartoonClozeSolvedRef.current[`${currentItem.id}::${idx}`]));
+    setBlind3Step(allSolved ? 'reveal' : 'listen');
+  }, [clozeDifficulty, currentItem?.id, isBlind3]);
+
+  const handleChangeClozeDifficulty = useCallback(
+    (next: ClozeDifficulty) => {
+      if (next === clozeDifficulty) return;
+      abortClozeAdvance();
+      cartoonClozeSolvedRef.current = {};
+      clozeDoneOnceRef.current = false;
+      taintedBlanksRef.current = new Set();
+      setCartoonClozeSolved({});
+      setClozeCombo(0);
+      setTeacherRevealAll(false);
+      setClozeDifficulty(next);
+      if (isBlind3) setBlind3Step('listen');
+    },
+    [abortClozeAdvance, clozeDifficulty, isBlind3]
+  );
+
+  const currentLivePreset = useMemo<PlayerPreset>(
+    () => ({
+      mode: 'video',
+      style: dictationStyle,
+      sub: subtitleMode,
+      loop: loopMode,
+      shadow: shadowPauseSec,
+      role: roleplaySpeaker ?? '',
+      amb: ambientEnabled,
+      ambVol: Math.round(ambientVolume * 100),
+      rate,
+      cmode: cartoonClozeMode,
+      diff: clozeDifficulty,
+      cam: cameraMode,
+      weather: weatherMode,
+      tod: timeOfDayMode,
+      trans: transitionStyle,
+      present: presenterMode,
+    }),
+    [
+      ambientEnabled,
+      ambientVolume,
+      cameraMode,
+      cartoonClozeMode,
+      clozeDifficulty,
+      dictationStyle,
+      loopMode,
+      presenterMode,
+      rate,
+      roleplaySpeaker,
+      shadowPauseSec,
+      subtitleMode,
+      timeOfDayMode,
+      transitionStyle,
+      weatherMode,
+    ]
+  );
 
   const currentClozeSolvedCount = useMemo(
     () => currentClozeBlankKeys.filter((k) => Boolean(cartoonClozeSolved[k])).length,
@@ -397,6 +541,16 @@ export function VocabVideoPlayer({
     [cartoonClozeSolved]
   );
 
+  const handleClozeWrongAttempt = useCallback((blankKey: string) => {
+    taintedBlanksRef.current.add(blankKey);
+    setClozeCombo(0);
+  }, []);
+
+  const handleClozeHintUsed = useCallback((blankKey: string) => {
+    taintedBlanksRef.current.add(blankKey);
+    setClozeCombo(0);
+  }, []);
+
   const handleSolveCartoonBlank = useCallback(
     (blankKey: string, answer: string) => {
       const prev = cartoonClozeSolvedRef.current;
@@ -404,6 +558,16 @@ export function VocabVideoPlayer({
       const next = { ...prev, [blankKey]: answer };
       cartoonClozeSolvedRef.current = next;
       setCartoonClozeSolved(next);
+
+      if (!taintedBlanksRef.current.has(blankKey)) {
+        setClozeCombo((c) => {
+          const nextCombo = c + 1;
+          if (nextCombo >= 5 && nextCombo % 5 === 0) {
+            playCelebrationFanfareFx();
+          }
+          return nextCombo;
+        });
+      }
 
       const nextCount = Object.keys(next).length;
       const allDeckSolved =
@@ -423,6 +587,10 @@ export function VocabVideoPlayer({
         stopDictationAudio();
         setIsPlaying(false);
         setIsReplayingSingle(false);
+
+        if (isBlind3) {
+          setBlind3Step('reveal');
+        }
 
         const ctrl = new AbortController();
         clozeAdvanceCtrlRef.current = ctrl;
@@ -495,6 +663,7 @@ export function VocabVideoPlayer({
       audioUrl,
       currentClozeBlankKeys,
       currentItem,
+      isBlind3,
       isCartoonCloze,
       items.length,
       onIndexChange,
@@ -673,8 +842,14 @@ export function VocabVideoPlayer({
         }
       }
 
-      // In 2D cloze mode, never auto-advance until every blank in the current sentence is filled
-      if (isCartoonCloze) {
+      // In 2D cloze / 3-step mode, never auto-advance until blind-listen finishes and every blank is filled
+      if (isBlind3 && blind3Step === 'listen') {
+        setClozeFlowStatus('waiting');
+        setIsPlaying(false);
+        setStagePhase('idle');
+        return;
+      }
+      if (isClozeMode || (isBlind3 && blind3Step === 'cloze')) {
         const hasUnsolvedInCurrent = currentClozeBlankKeys.some(
           (k) => !cartoonClozeSolvedRef.current[k]
         );
@@ -780,7 +955,9 @@ export function VocabVideoPlayer({
     loopMode,
     shadowPauseSec,
     roleplaySpeaker,
-    isCartoonCloze,
+    isClozeMode,
+    isBlind3,
+    blind3Step,
     currentClozeBlankKeys,
   ]);
 
@@ -1083,7 +1260,9 @@ export function VocabVideoPlayer({
   const exampleSegments = currentItem.example
     ? splitExampleHighlights(currentItem.example, currentItem)
     : [];
-  const isCartoonStage = isDictation && (dictationStyle === 'cartoon' || dictationStyle === 'cloze');
+  const isCartoonStage =
+    isDictation &&
+    (dictationStyle === 'cartoon' || dictationStyle === 'cloze' || dictationStyle === 'blind3');
   const showEnSub = subtitleMode === 'both' || subtitleMode === 'en';
   const showViSub = subtitleMode === 'both' || subtitleMode === 'vi';
   const isCurrentStarred = starredSet.has(currentItem.id);
@@ -1265,6 +1444,11 @@ export function VocabVideoPlayer({
                   <Volume2 className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
                   <span>Đã điền hết — đang đọc lại rồi chuyển câu...</span>
                 </>
+              ) : isBlind3 && blind3Step === 'listen' ? (
+                <>
+                  <Headphones className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  <span>Bước 1: Nghe mù — bấm &ldquo;Điền từ&rdquo; khi sẵn sàng</span>
+                </>
               ) : (
                 <>
                   <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
@@ -1275,6 +1459,23 @@ export function VocabVideoPlayer({
               )}
             </div>
           )}
+
+          {/* Clean-solve Combo Badge on 2D Stage */}
+          <AnimatePresence>
+            {isCartoonStage && isCartoonCloze && clozeCombo >= 2 && (
+              <motion.div
+                key={`combo-${clozeCombo}`}
+                initial={{ opacity: 0, scale: 0.72, y: 8 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.85, y: 6 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 20 }}
+                className="pointer-events-none absolute bottom-3 left-3 z-30 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-400 border-2 border-[#36241B] text-[#36241B] text-xs font-extrabold shadow-[0_3px_0_#36241B]"
+              >
+                <Flame className="w-3.5 h-3.5 fill-rose-600 text-rose-700 shrink-0" />
+                <span>Combo ×{clozeCombo}</span>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* Center animated stage */}
           {isCartoonStage ? (
@@ -1299,8 +1500,23 @@ export function VocabVideoPlayer({
                 onClozeModeChange={setCartoonClozeMode}
                 clozeSolvedMap={cartoonClozeSolved}
                 onSolveClozeBlank={handleSolveCartoonBlank}
+                onClozeWrongAttempt={handleClozeWrongAttempt}
+                onClozeHintUsed={handleClozeHintUsed}
                 onClozeInteract={handleCartoonClozeInteract}
                 onReplayLine={handleReplaySlide}
+                hideViUntilSolved={isCartoonCloze}
+                clozeComplete={isCurrentClozeComplete}
+                activeStep={isBlind3 ? blind3Step : null}
+                onActiveStepChange={(st) => {
+                  abortClozeAdvance();
+                  setBlind3Step(st);
+                  if (st === 'reveal') {
+                    handleReplaySlide();
+                  }
+                }}
+                clozeDifficulty={clozeDifficulty}
+                presenterMode={presenterMode}
+                teacherRevealAll={teacherRevealAll}
               />
             </div>
           ) : (
@@ -1562,9 +1778,11 @@ export function VocabVideoPlayer({
                     : isDictation
                     ? isCartoonStage
                       ? isCartoonCloze
-                        ? clozeFlowStatus === 'waiting' && !isCurrentClozeComplete
+                        ? clozeFlowStatus === 'waiting' && isBlind3 && blind3Step === 'listen'
+                          ? 'Bước 1: Nghe mù xong — bấm Điền từ trong bong bóng thoại để tiếp tục'
+                          : clozeFlowStatus === 'waiting' && !isCurrentClozeComplete
                           ? `Đã dừng · Hãy điền hết ${currentClozeSolvedCount}/${currentClozeBlankKeys.length} ô của câu này để nghe lại & chuyển câu`
-                          : `Đục lỗ 2D: câu này ${currentClozeSolvedCount}/${currentClozeBlankKeys.length} ô · cả bài ${solvedCartoonClozeCount}/${totalCartoonClozeBlanks}`
+                          : `${isBlind3 ? '3 bước 2D' : 'Đục lỗ 2D'}: câu này ${currentClozeSolvedCount}/${currentClozeBlankKeys.length} ô · cả bài ${solvedCartoonClozeCount}/${totalCartoonClozeBlanks}${clozeCombo >= 2 ? ` · Combo ×${clozeCombo}` : ''}`
                         : 'Bấm Phát để xem hoạt hình 2D · Bấm vào từng từ để nghe phát âm'
                       : 'Bấm Phát để nghe cả bài kèm phụ đề từng câu'
                     : 'Bấm Phát để tự động trình chiếu & đọc bài'}
@@ -1724,7 +1942,7 @@ export function VocabVideoPlayer({
                     <button
                       type="button"
                       onClick={() => {
-                        if (isCartoonCloze) {
+                        if (isClozeMode) {
                           setDictationStyle('cartoon');
                         } else {
                           setDictationStyle('cloze');
@@ -1733,15 +1951,34 @@ export function VocabVideoPlayer({
                           }
                         }
                       }}
-                      aria-pressed={isCartoonCloze}
+                      aria-pressed={isClozeMode}
                       className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold border whitespace-nowrap shrink-0 transition-colors ${
-                        isCartoonCloze
+                        isClozeMode
                           ? 'bg-amber-400 text-slate-950 border-amber-300'
                           : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
                       }`}
                     >
                       <Sparkles className="w-3.5 h-3.5 shrink-0" />
                       <span>Đục lỗ</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isBlind3) {
+                          setDictationStyle('cartoon');
+                        } else {
+                          setDictationStyle('blind3');
+                        }
+                      }}
+                      aria-pressed={isBlind3}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold border whitespace-nowrap shrink-0 transition-colors ${
+                        isBlind3
+                          ? 'bg-emerald-400 text-slate-950 border-emerald-300'
+                          : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                      }`}
+                    >
+                      <Headphones className="w-3.5 h-3.5 shrink-0" />
+                      <span>3 bước</span>
                     </button>
                     {isCartoonCloze && (
                       <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-800 border border-amber-400/35 shrink-0">
@@ -2074,6 +2311,21 @@ export function VocabVideoPlayer({
                     <Sparkles className="w-3 h-3 shrink-0" />
                     <span>Đục lỗ 2D</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDictationStyle('blind3');
+                    }}
+                    title="Nghe mù 3 bước: Nghe mù → Điền từ → Mở full EN+VI"
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 ${
+                      dictationStyle === 'blind3'
+                        ? 'bg-emerald-400 text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <Headphones className="w-3 h-3 shrink-0" />
+                    <span>3 bước</span>
+                  </button>
                 </div>
               )}
 
@@ -2132,7 +2384,10 @@ export function VocabVideoPlayer({
                             abortClozeAdvance();
                             cartoonClozeSolvedRef.current = {};
                             clozeDoneOnceRef.current = false;
+                            taintedBlanksRef.current = new Set();
                             setCartoonClozeSolved({});
+                            setClozeCombo(0);
+                            if (isBlind3) setBlind3Step('listen');
                           }}
                           title="Che lại tất cả các ô đục lỗ 2D"
                           className="ml-0.5 p-1 rounded text-slate-300 hover:text-white hover:bg-slate-700"
@@ -2223,18 +2478,134 @@ export function VocabVideoPlayer({
               </button>
 
               {isDictation && (
-                <button
-                  type="button"
-                  onClick={() => setShowCast(true)}
-                  title="Mở thư viện 9 nhân vật và 11 bối cảnh 2D"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#1769AA] hover:bg-[#1E7CC6] text-white border border-sky-400/30 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Users className="w-3.5 h-3.5 shrink-0" />
-                  <span>Thư viện 2D</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowTeacherBar((v) => !v)}
+                    aria-pressed={showTeacherBar}
+                    title="Mở công cụ giáo viên: trình chiếu chữ lớn, đáp án, độ khó, in phiếu & link setup sẵn"
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors whitespace-nowrap shrink-0 ${
+                      showTeacherBar || presenterMode || teacherRevealAll
+                        ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                        : 'bg-slate-800 text-emerald-200 border-emerald-500/35 hover:bg-slate-700'
+                    }`}
+                  >
+                    <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+                    <span>Giáo viên</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowCast(true)}
+                    title="Mở thư viện 9 nhân vật và 11 bối cảnh 2D"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#1769AA] hover:bg-[#1E7CC6] text-white border border-sky-400/30 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Users className="w-3.5 h-3.5 shrink-0" />
+                    <span>Thư viện 2D</span>
+                  </button>
+                </>
               )}
             </div>
           </div>
+
+          {/* Collapsible Teacher Classroom Toolkit Bar */}
+          {isDictation && showTeacherBar && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-emerald-500/25">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPresenterMode((v) => !v)}
+                  aria-pressed={presenterMode}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors whitespace-nowrap shrink-0 ${
+                    presenterMode
+                      ? 'bg-amber-400 text-slate-950 border-amber-300'
+                      : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
+                  }`}
+                >
+                  <Maximize2 className="w-3 h-3 shrink-0" />
+                  <span>Trình chiếu chữ lớn</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTeacherRevealAll((v) => !v)}
+                  aria-pressed={teacherRevealAll}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors whitespace-nowrap shrink-0 ${
+                    teacherRevealAll
+                      ? 'bg-emerald-400 text-slate-950 border-emerald-300'
+                      : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
+                  }`}
+                >
+                  {teacherRevealAll ? (
+                    <EyeOff className="w-3 h-3 shrink-0" />
+                  ) : (
+                    <Eye className="w-3 h-3 shrink-0" />
+                  )}
+                  <span>{teacherRevealAll ? 'Ẩn đáp án' : 'Hiện đáp án'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setRate((r) => (Math.abs(r - 0.75) < 0.01 ? 1 : 0.75))}
+                  aria-pressed={Math.abs(rate - 0.75) < 0.01}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold border transition-colors whitespace-nowrap shrink-0 ${
+                    Math.abs(rate - 0.75) < 0.01
+                      ? 'bg-sky-400 text-slate-950 border-sky-300'
+                      : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
+                  }`}
+                >
+                  <Volume2 className="w-3 h-3 shrink-0" />
+                  <span>Chậm 0.75x</span>
+                </button>
+
+                <div
+                  role="group"
+                  aria-label="Độ khó đục lỗ"
+                  className="inline-flex items-center p-0.5 rounded-lg bg-slate-800 border border-slate-700 shrink-0"
+                >
+                  {(
+                    [
+                      { id: 'easy', label: 'Dễ' },
+                      { id: 'medium', label: 'Vừa' },
+                      { id: 'hard', label: 'Khó' },
+                    ] as Array<{ id: ClozeDifficulty; label: string }>
+                  ).map((d) => (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => handleChangeClozeDifficulty(d.id)}
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap ${
+                        clozeDifficulty === d.id
+                          ? 'bg-white text-slate-950'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {d.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowWorksheetModal(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-amber-200 border border-amber-400/35 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <FileText className="w-3 h-3 shrink-0" />
+                  <span>In phiếu bài tập</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowPresetModal(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-500 hover:bg-sky-400 text-slate-950 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Link2 className="w-3 h-3 shrink-0" />
+                  <span>Tạo link setup sẵn</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Collapsible Quick Transcript / Word List */}
@@ -2386,6 +2757,25 @@ export function VocabVideoPlayer({
 
         <ShortcutHintsBar includeRoleplay />
         <CastShowcasePanel open={showCast} onClose={() => setShowCast(false)} />
+        <WorksheetExportModal
+          open={showWorksheetModal}
+          onClose={() => setShowWorksheetModal(false)}
+          deckTitle={deckTitle}
+          items={items}
+          starredIds={starredIds}
+          initialDifficulty={clozeDifficulty}
+        />
+        <AdminPresetModal
+          open={showPresetModal}
+          onClose={() => setShowPresetModal(false)}
+          deck={{ id: deckId, title: deckTitle, subtitle: '', deckType, accent, items }}
+          baseDeckUrl={
+            typeof window !== 'undefined'
+              ? `${window.location.origin}${window.location.pathname}`
+              : `/deck/${deckId}`
+          }
+          initialPreset={currentLivePreset}
+        />
       </section>
     </>
   );

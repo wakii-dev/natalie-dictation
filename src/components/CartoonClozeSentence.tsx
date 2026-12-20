@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { AccentCode, VocabItem } from '../data/flyersDecks';
 import {
+  type ClozeDifficulty,
   buildClozeSegments,
   isSingleWordMatch,
   normalizeWordToken,
@@ -140,9 +141,12 @@ interface CartoonClozeSentenceProps {
   onModeChange?: (mode: CartoonClozeMode) => void;
   solvedMap: Record<string, string>;
   onSolveBlank: (blankKey: string, answer: string) => void;
+  onWrongAttempt?: (blankKey: string) => void;
+  onHintUsed?: (blankKey: string) => void;
   onBlankInteract?: () => void;
   onReplayLine?: () => void;
   placement?: 'floating' | 'mobile';
+  difficulty?: ClozeDifficulty;
 }
 
 export function CartoonClozeSentence({
@@ -153,9 +157,12 @@ export function CartoonClozeSentence({
   onModeChange,
   solvedMap,
   onSolveBlank,
+  onWrongAttempt,
+  onHintUsed,
   onBlankInteract,
   onReplayLine,
   placement = 'floating',
+  difficulty = 'medium',
 }: CartoonClozeSentenceProps) {
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [localMode, setLocalMode] = useState<CartoonClozeMode>(mode);
@@ -193,7 +200,7 @@ export function CartoonClozeSentence({
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [activeKey]);
 
-  const clozeData = useMemo(() => buildClozeSegments(item), [item]);
+  const clozeData = useMemo(() => buildClozeSegments(item, difficulty), [difficulty, item]);
 
   const handleOpenBlank = useCallback(
     (key: string, expected: string) => {
@@ -243,13 +250,15 @@ export function CartoonClozeSentence({
       } else {
         playMissLetterFx();
         setWrongState(true);
+        onWrongAttempt?.(key);
       }
     },
-    [onSolveBlank, typedValue]
+    [onSolveBlank, onWrongAttempt, typedValue]
   );
 
   const handleHint = useCallback(
     (key: string, expected: string) => {
+      onHintUsed?.(key);
       const nextCount = Math.min(expected.length, hintChars + 1);
       setHintChars(nextCount);
       const revealed = expected.slice(0, nextCount);
@@ -265,7 +274,7 @@ export function CartoonClozeSentence({
         inputRef.current?.focus();
       }
     },
-    [hintChars, onSolveBlank]
+    [hintChars, onHintUsed, onSolveBlank]
   );
 
   const handlePickMcq = useCallback(
@@ -280,9 +289,10 @@ export function CartoonClozeSentence({
         playMissLetterFx();
         setWrongOption(picked);
         setWrongState(true);
+        onWrongAttempt?.(key);
       }
     },
-    [onSolveBlank]
+    [onSolveBlank, onWrongAttempt]
   );
 
   return (

@@ -7,7 +7,7 @@ import { Direction, TypingQuiz } from './components/TypingQuiz';
 import { MultipleChoiceQuiz } from './components/MultipleChoiceQuiz';
 import { FlashcardDeck } from './components/FlashcardDeck';
 import { WordBankView } from './components/WordBankView';
-import { VocabVideoPlayer } from './components/VocabVideoPlayer';
+import { type ClozeItemProgress, VocabVideoPlayer } from './components/VocabVideoPlayer';
 import { LessonVideoView } from './components/LessonVideoView';
 import { DictationPassageQuiz } from './components/DictationPassageQuiz';
 import { SentenceScrambleQuiz } from './components/SentenceScrambleQuiz';
@@ -15,6 +15,7 @@ import { GameHub, type GameProgressPayload } from './components/GameHub';
 import { ClassLeaderboard } from './components/ClassLeaderboard';
 import { ControlSidebar } from './components/ControlSidebar';
 import { AdminPage } from './components/AdminPage';
+import { HomeLandingPage } from './components/HomeLandingPage';
 import { auth, googleProvider, isAdminEmail } from './firebase';
 import {
   type MistakeMap,
@@ -48,6 +49,14 @@ import {
   getBasePath,
   readAppRoute,
 } from './utils/deckCodec';
+import { hasAnyPlayerPreset, parsePlayerPreset } from './utils/playerPreset';
+import {
+  type RecentDeckLink,
+  clearRecentDeckLinks,
+  loadRecentDeckLinks,
+  removeRecentDeckLink,
+  saveRecentDeckLink,
+} from './utils/recentDeckLinks';
 
 const STORAGE_KEYS = {
   customDecks: 'flyers_custom_decks_v1',
@@ -86,6 +95,7 @@ function shuffleArray<T>(list: T[]): T[] {
 
 export default function App() {
   const [route, setRoute] = useState<AppRoute>(() => readAppRoute());
+  const [recentLinks, setRecentLinks] = useState<RecentDeckLink[]>(() => loadRecentDeckLinks());
 
   const [customDecks, setCustomDecks] = useState<VocabDeck[]>(() =>
     readStorage<VocabDeck[]>(STORAGE_KEYS.customDecks, [])
@@ -128,7 +138,13 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
   answeredIds: {},
 };
 
-  const [mode, setMode] = useState<PracticeMode>('typing');
+  const [mode, setMode] = useState<PracticeMode>(() => {
+    const preset = parsePlayerPreset(window.location.search);
+    if (preset.mode === 'video' || hasAnyPlayerPreset(preset)) {
+      return 'video';
+    }
+    return 'typing';
+  });
   const [direction, setDirection] = useState<Direction>(savedSettings.direction);
   const [autoSpeak, setAutoSpeak] = useState<boolean>(savedSettings.autoSpeak);
   const [shuffled, setShuffled] = useState<boolean>(false);
@@ -278,6 +294,10 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
       setVideoProgress(null);
       setGameStats(null);
       setFlashcardSeenIds([]);
+      const preset = parsePlayerPreset(window.location.search);
+      if (preset.mode === 'video' || hasAnyPlayerPreset(preset)) {
+        setMode('video');
+      }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -330,7 +350,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
     decoding: boolean;
   }>(() => {
     if (!route.deckId) {
-      return { deck: DEFAULT_DECKS[0], notFound: false, decoding: false };
+      return { deck: null, notFound: false, decoding: false };
     }
 
     const builtInMatch = DEFAULT_DECKS.find((d) => d.id === route.deckId);
@@ -353,7 +373,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
   useEffect(() => {
     const deckId = route.deckId;
     if (!deckId) {
-      setResolvedDeckResult({ deck: DEFAULT_DECKS[0], notFound: false, decoding: false });
+      setResolvedDeckResult({ deck: null, notFound: false, decoding: false });
       return;
     }
 
@@ -416,10 +436,26 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
   const [deckStarredIds, setDeckStarredIds] = useState<string[]>(() =>
     activeDeck ? loadVideoStudyPrefs(activeDeck.id).starredIds : []
   );
+  const [deckClozeProgress, setDeckClozeProgress] = useState<Record<string, ClozeItemProgress>>({});
 
   useEffect(() => {
     setDeckStarredIds(activeDeck ? loadVideoStudyPrefs(activeDeck.id).starredIds : []);
+    setDeckClozeProgress({});
   }, [activeDeck?.id]);
+
+  useEffect(() => {
+    if (!route.deckId || !activeDeck || typeof window === 'undefined') return;
+    const nextUrl = `${window.location.pathname}${window.location.search}`;
+    setRecentLinks(
+      saveRecentDeckLink({
+        id: activeDeck.id,
+        title: activeDeck.title,
+        deckType: activeDeck.deckType === 'dictation' ? 'dictation' : 'vocab',
+        itemCount: activeDeck.items.length,
+        url: nextUrl,
+      })
+    );
+  }, [route.deckId, activeDeck]);
 
   useEffect(() => {
     if (!activeDeck || activeDeck.deckType !== 'dictation') {
@@ -650,7 +686,12 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
     window.history.pushState({}, '', url);
     setRoute(readAppRoute());
     resetAllSessions();
-    setMode('typing');
+    const preset = parsePlayerPreset(window.location.search);
+    if (preset.mode === 'video' || hasAnyPlayerPreset(preset)) {
+      setMode('video');
+    } else {
+      setMode('typing');
+    }
   };
 
   const handleModeChange = (nextMode: PracticeMode) => {
@@ -1030,6 +1071,22 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
   }
 
   const isAdminRoute = route.view === 'admin';
+  const isHomeRoute = !isAdminRoute && !route.deckId;
+
+  if (isHomeRoute) {
+    return (
+      <HomeLandingPage
+        recentLinks={recentLinks}
+        onOpenPath={(path) => navigateTo(path)}
+        onRemoveRecent={(id) => setRecentLinks(removeRecentDeckLink(id))}
+        onClearRecent={() => {
+          clearRecentDeckLinks();
+          setRecentLinks([]);
+        }}
+      />
+    );
+  }
+
   const needsAdminAuth = isAdminRoute && !firebaseUser;
   const needsStudentPass = !isAdminRoute && !firebaseUser && !studentProfile;
 
@@ -1141,7 +1198,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                     onClick={() => navigateTo(getBasePath())}
                     className="font-extrabold text-[#1769AA] underline"
                   >
-                    Quay lại trang học của lớp
+                    Về trang chủ
                   </button>
                 </p>
               </div>
@@ -1284,7 +1341,16 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
         onSaveCustomDeck={handleSaveCustomDeck}
         onDeleteCustomDeck={handleDeleteCustomDeck}
         onHideBuiltInDeck={handleHideBuiltInDeck}
-        onOpenDeckLink={(deck) => {
+        onOpenDeckLink={(deck, presetUrl) => {
+          if (presetUrl) {
+            try {
+              const parsed = new URL(presetUrl, window.location.origin);
+              navigateTo(`${parsed.pathname}${parsed.search}`);
+              return;
+            } catch {
+              // fall through to standard deck url
+            }
+          }
           void buildDeckUrl(deck, false).then(navigateTo);
         }}
       />
@@ -1297,34 +1363,47 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
 
   if (resolvedDeckResult.notFound || !activeDeck) {
     return (
-      <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900">
-        <Header
-          mode={mode}
-          onModeChange={setMode}
-          onRestart={() => navigateTo(getBasePath())}
-        />
-        <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12">
-          <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center">
-            <h1 className="text-xl font-bold text-slate-900">
-              Không tìm thấy bộ từ vựng
+      <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#1A3A5C]">
+        <header className="border-b border-slate-200 bg-[#F8FAFC]">
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+            <button
+              type="button"
+              onClick={() => navigateTo(getBasePath())}
+              className="text-lg font-extrabold tracking-tight text-[#1A3A5C] whitespace-nowrap shrink-0"
+            >
+              Cambridge <span className="text-[#1769AA]">Vocabulary</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateTo(buildAdminUrl(false))}
+              className="px-4 py-2 text-xs sm:text-sm font-bold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              Trang giáo viên
+            </button>
+          </div>
+        </header>
+        <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-16 flex items-center justify-center">
+          <div className="max-w-lg w-full bg-white border border-slate-200 rounded-2xl p-8 text-center">
+            <h1 className="text-xl font-extrabold text-[#1A3A5C]">
+              Không tìm thấy bài học
             </h1>
-            <p className="mt-2 text-sm text-slate-600">
-              Đường dẫn bài học này không tồn tại hoặc thiếu dữ liệu bộ từ.
+            <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+              Đường dẫn này không tồn tại, đã bị xóa hoặc thiếu dữ liệu bộ từ. Hãy kiểm tra lại link giáo viên gửi.
             </p>
-            <div className="mt-6 flex items-center justify-center gap-3">
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={() => navigateTo(getBasePath())}
-                className="px-4 py-2 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors"
+                className="px-5 py-2.5 text-sm font-bold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap"
               >
-                Về bộ từ mặc định
+                Về trang chủ
               </button>
               <button
                 type="button"
                 onClick={() => navigateTo(buildAdminUrl(false))}
-                className="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                className="px-5 py-2.5 text-sm font-semibold text-[#1A3A5C] bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
               >
-                Mở trang Admin
+                Mở trang giáo viên
               </button>
             </div>
           </div>
@@ -1576,6 +1655,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                     onProgress={handleVideoProgress}
                     onPracticeLine={handlePracticeLineFromVideo}
                     onStarredIdsChange={setDeckStarredIds}
+                    onClozeProgressChange={setDeckClozeProgress}
                   />
                 )}
 
@@ -1602,6 +1682,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                   answeredIds={answeredIds}
                   masteryMap={masteryMap}
                   starredIds={deckStarredIds}
+                  clozeProgressMap={deckClozeProgress}
                   reviewEntries={deckReviewEntries}
                   onPracticeReview={handlePracticeReview}
                   onOpenReviewList={handleOpenReviewList}

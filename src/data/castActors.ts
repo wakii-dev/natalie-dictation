@@ -3,8 +3,13 @@ import gracePortrait from '../assets/images/cartoon_char_grace_1797439479249.jpg
 import finnPortrait from '../assets/images/cartoon_char_finn_1797439476468.jpg';
 import emmaPortrait from '../assets/images/cartoon_char_emma_1797759808989.jpg';
 import carterPortrait from '../assets/images/cartoon_char_carter_1797759808613.jpg';
+import msNhuPortrait from '../assets/images/cartoon_char_ms_nhu_1797765628982.jpg';
+import leoPortrait from '../assets/images/cartoon_char_leo_1797765628245.jpg';
+import mayaPortrait from '../assets/images/cartoon_char_maya_1797765629314.jpg';
+import oliverPortrait from '../assets/images/cartoon_char_oliver_1797765629616.jpg';
 
 export type ActorId =
+  | 'msnhu'
   | 'daniel'
   | 'grace'
   | 'finn'
@@ -207,6 +212,71 @@ export const VISEME_OPTIONS: Array<{ id: VisemeKind; label: string; sounds: stri
 ];
 
 export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
+  msnhu: {
+    id: 'msnhu',
+    name: 'Ms. Như',
+    roleLabel: 'Giáo viên Tiếng Anh · Chủ nhiệm trường',
+    shortTag: 'Ms. Như',
+    group: 'adults',
+    aliases: [
+      'ms như',
+      'ms. như',
+      'ms nhu',
+      'ms. nhu',
+      'miss nhu',
+      'miss như',
+      'cô như',
+      'co nhu',
+      'như',
+      'nhu',
+      'teacher',
+      'ms',
+      'miss',
+    ],
+    bestFor: ['Lớp học', 'Hành lang trường', 'Thư viện'],
+    sprites: {
+      portraitUrl: msNhuPortrait,
+    },
+    look: {
+      id: 'msnhu',
+      name: 'Ms. Như',
+      skinBase: '#FCE4D0',
+      skinShadow: '#E5BD9E',
+      eyeColor: '#563928',
+      hairBase: '#2B2220',
+      hairHighlight: '#5A4741',
+      hairStyle: 'bun',
+      outfitPrimary: '#2D7A72',
+      outfitShade: '#1D5650',
+      outfitAccent: '#F2B93B',
+      pantsColor: '#2E3A48',
+      pantsShade: '#1C2430',
+      shoePrimary: '#3D2B22',
+      shoeAccent: '#F2B93B',
+      isSkirt: true,
+      hasCollar: true,
+      glasses: true,
+      eyelashes: true,
+      personality: {
+        archetype: 'Tận tâm & Truyền cảm hứng',
+        tagline: 'Luôn mỉm cười, giảng bài dễ hiểu và cổ vũ từng học sinh tự tin nói tiếng Anh.',
+        bio: 'Ms. Như là cô giáo tiếng Anh chủ nhiệm của trường: đeo kính tròn vàng thanh lịch, áo cardigan xanh ngọc gắn ngôi sao nhỏ, luôn biến mỗi tiết nghe chép và từ vựng thành một câu chuyện đáng nhớ.',
+        traits: ['Tận tâm', 'Dịu dàng', 'Truyền cảm hứng'],
+        accentColor: '#0F766E',
+        badgeClass: 'bg-teal-50 text-teal-800 border-teal-200',
+        ringClass: 'ring-teal-500/40 border-teal-400',
+        tempoMultiplier: 1.04,
+        bounceScale: 0.92,
+        armSwingScale: 0.96,
+        blinkIntervalSec: 3.8,
+        headTiltBias: 1.02,
+        blushBoost: 1.06,
+        signatureGestures: ['explain', 'wave', 'thumbsUp', 'handOnHeart', 'nod'],
+        listenerStyle: 'warm',
+        sampleLine: 'Welcome to our English school, everyone! Let us enjoy a wonderful story today!',
+      },
+    },
+  },
   daniel: {
     id: 'daniel',
     name: 'Daniel',
@@ -465,7 +535,9 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
     group: 'students',
     aliases: ['sam', 'ben', 'tom', 'jack', 'max', 'harry', 'charlie', 'mike'],
     bestFor: ['Sân thể thao', 'Bãi biển', 'Hoạt động ngoài trời'],
-    sprites: {},
+    sprites: {
+      portraitUrl: leoPortrait,
+    },
     look: {
       id: 'leo',
       name: 'Leo',
@@ -510,7 +582,9 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
     group: 'students',
     aliases: ['zoe', 'chlo', 'sophia', 'ella', 'nina', 'lisa', 'katie', 'mum', 'mom', 'mother', 'aunt'],
     bestFor: ['Công viên', 'Bãi biển', 'Phố chợ'],
-    sprites: {},
+    sprites: {
+      portraitUrl: mayaPortrait,
+    },
     look: {
       id: 'maya',
       name: 'Maya',
@@ -558,7 +632,9 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
     group: 'students',
     aliases: ['ollie', 'alex', 'george', 'harry', 'noah', 'lucas', 'toby', 'peter', 'uncle'],
     bestFor: ['Phòng ngủ', 'Câu lạc bộ', 'Quán cà phê'],
-    sprites: {},
+    sprites: {
+      portraitUrl: oliverPortrait,
+    },
     look: {
       id: 'oliver',
       name: 'Oliver',
@@ -603,7 +679,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
     roleLabel: 'Bạn cùng lớp · Gọn gàng',
     shortTag: 'Dịu dàng',
     group: 'adults',
-    aliases: ['claire', 'lucy', 'molly', 'lily', 'mrs', 'ms', 'miss', 'grandma', 'librarian'],
+    aliases: ['claire', 'lucy', 'molly', 'lily', 'mrs', 'grandma', 'librarian'],
     bestFor: ['Thư viện', 'Phòng khách', 'Lớp học'],
     sprites: {},
     look: {
@@ -649,6 +725,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
 };
 
 export const FIXED_CAST_LIST: ActorDefinition[] = [
+  FIXED_CAST_ACTORS.msnhu,
   FIXED_CAST_ACTORS.daniel,
   FIXED_CAST_ACTORS.grace,
   FIXED_CAST_ACTORS.finn,
@@ -687,7 +764,10 @@ export function resolveActorByName(name: string): ActorDefinition | null {
   );
   if (byAlias) return byAlias;
 
-  if (/\b(mr|mrs|ms|miss|teacher|prof|coach|sir|dad|father|dr)\b/.test(cleaned)) {
+  if (/\b(ms|miss|mrs|teacher|cô)\b/.test(cleaned)) {
+    return FIXED_CAST_ACTORS.msnhu;
+  }
+  if (/\b(mr|prof|coach|sir|dad|father|dr)\b/.test(cleaned)) {
     return FIXED_CAST_ACTORS.carter;
   }
   if (/\b(mum|mom|mother|aunt|grandma|woman|lady|librarian)\b/.test(cleaned)) {

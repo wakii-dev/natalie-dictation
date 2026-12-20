@@ -38,6 +38,7 @@ interface CastShowcasePanelProps {
 }
 
 const DEFAULT_ACTOR_STAGE_SCENE: Record<ActorId, SceneId> = {
+  msnhu: 'classroom',
   daniel: 'school',
   grace: 'hobbies',
   finn: 'library',

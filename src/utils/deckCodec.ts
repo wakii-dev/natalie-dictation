@@ -115,9 +115,14 @@ export function readAppRoute(): AppRoute {
     deckId = decodeURIComponent(path.slice(deckSegIndex + '/deck/'.length)) || null;
   }
 
-  // Chuẩn hoá URL cũ (?deck=…, ?page=admin) sang path chuẩn /deck/…, /admin
+  // Chuẩn hoá URL cũ (?deck=…, ?page=admin) sang path chuẩn /deck/…, /admin nhưng giữ nguyên các tham số preset
   if (params.has('deck') || params.has('page')) {
-    window.history.replaceState(null, '', isAdmin ? '/admin' : deckId ? `/deck/${deckId}` : '/');
+    const kept = new URLSearchParams(params);
+    kept.delete('deck');
+    kept.delete('page');
+    const qs = kept.toString();
+    const targetPath = isAdmin ? '/admin' : deckId ? `/deck/${deckId}` : '/';
+    window.history.replaceState(null, '', qs ? `${targetPath}?${qs}` : targetPath);
   }
 
   if (isAdmin) {
