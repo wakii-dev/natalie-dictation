@@ -10,9 +10,11 @@ import {
   CloudSun,
   Eye,
   FileText,
+  Headphones,
   Leaf,
   Maximize2,
   Minimize2,
+  Moon,
   Pause,
   PenLine,
   Play,
@@ -22,6 +24,7 @@ import {
   Sparkles,
   Star,
   Sun,
+  Sunrise,
   Trophy,
   Users,
   Volume2,
@@ -41,15 +44,22 @@ import { formatSecLabel } from '../utils/passageParser';
 import { playCelebrationFanfareFx } from '../utils/soundFx';
 import { speakEnglishPromise, stopSpeaking, formatPos } from '../utils/speech';
 import {
+  setAmbientDucking,
+  stopAmbientSound,
+  updateAmbientSound,
+} from '../utils/ambientSound';
+import {
   type LoopMode,
   type ShadowPauseSec,
   type SubtitleMode,
   loadVideoStudyPrefs,
   saveVideoStudyPrefs,
+  saveVideoVisualPrefs,
   toggleStarredId,
 } from '../utils/videoStudyStorage';
 import { CastShowcasePanel } from './CastShowcasePanel';
 import { DictationCartoonStage, type SceneTransitionStyle } from './DictationCartoonStage';
+import { detectSceneContext } from '../data/sceneDirector';
 import {
   type ResolvedWeather,
   SceneWeatherLayer,
@@ -57,9 +67,19 @@ import {
   WEATHER_LABELS,
   WEATHER_ORDER,
   type WeatherMode,
-  getWeatherStageGradient,
+  isOutdoorWeatherEffect,
+  isSceneIndoor,
   resolveWeather,
 } from './SceneWeatherLayer';
+import {
+  SceneTimeOfDayLayer,
+  TIME_OF_DAY_BADGES,
+  TIME_OF_DAY_LABELS,
+  TIME_OF_DAY_ORDER,
+  type TimeOfDayMode,
+  getTimeStageGradient,
+  resolveTimeOfDay,
+} from './SceneTimeOfDayLayer';
 import { FireworksOverlay } from './FireworksOverlay';
 import {
   ClickableSentence,
@@ -145,9 +165,24 @@ export function VocabVideoPlayer({
   const [celebrationKey, setCelebrationKey] = useState<number>(0);
   const [segmentProgress, setSegmentProgress] = useState<number>(0);
   const [audioAmplitude, setAudioAmplitude] = useState<number | null>(null);
-  const [cameraMode, setCameraMode] = useState<'dynamic' | 'wide'>('dynamic');
-  const [transitionStyle, setTransitionStyle] = useState<SceneTransitionStyle>('auto');
-  const [weatherMode, setWeatherMode] = useState<WeatherMode>('auto');
+  const [cameraMode, setCameraMode] = useState<'dynamic' | 'wide'>(
+    initialPrefs.cameraMode ?? 'dynamic'
+  );
+  const [transitionStyle, setTransitionStyle] = useState<SceneTransitionStyle>(
+    initialPrefs.transitionStyle ?? 'auto'
+  );
+  const [weatherMode, setWeatherMode] = useState<WeatherMode>(
+    initialPrefs.weatherMode ?? 'auto'
+  );
+  const [timeOfDayMode, setTimeOfDayMode] = useState<TimeOfDayMode>(
+    initialPrefs.timeOfDayMode ?? 'auto'
+  );
+  const [ambientEnabled, setAmbientEnabled] = useState<boolean>(
+    initialPrefs.ambientEnabled ?? false
+  );
+  const [ambientVolume, setAmbientVolume] = useState<number>(
+    initialPrefs.ambientVolume ?? 0.45
+  );
   const handleCycleTransition = useCallback(() => {
     setTransitionStyle((prev) => {
       const idx = TRANSITION_ORDER.indexOf(prev);
@@ -158,6 +193,12 @@ export function VocabVideoPlayer({
     setWeatherMode((prev) => {
       const idx = WEATHER_ORDER.indexOf(prev);
       return WEATHER_ORDER[(idx + 1) % WEATHER_ORDER.length];
+    });
+  }, []);
+  const handleCycleTimeOfDay = useCallback(() => {
+    setTimeOfDayMode((prev) => {
+      const idx = TIME_OF_DAY_ORDER.indexOf(prev);
+      return TIME_OF_DAY_ORDER[(idx + 1) % TIME_OF_DAY_ORDER.length];
     });
   }, []);
   const [isNativeFullscreen, setIsNativeFullscreen] = useState<boolean>(false);
@@ -178,10 +219,24 @@ export function VocabVideoPlayer({
   const safeIndex = Math.min(Math.max(0, currentIndex), Math.max(0, items.length - 1));
   const currentItem = items[safeIndex];
   const isActivelySpeaking = (isPlaying && stagePhase === 'word') || isReplayingSingle;
-  const resolvedVideoWeather = useMemo<ResolvedWeather>(
-    () => resolveWeather(weatherMode, currentItem?.en ?? '', currentItem?.vi, null, deckTitle),
-    [weatherMode, currentItem?.en, currentItem?.vi, deckTitle]
+  const currentSceneId = useMemo(
+    () => detectSceneContext(`${currentItem?.en ?? ''} ${currentItem?.vi ?? ''} ${deckTitle}`).scene,
+    [currentItem?.en, currentItem?.vi, deckTitle]
   );
+  const currentSceneIsIndoor = isSceneIndoor(currentSceneId);
+  const resolvedVideoWeather = useMemo<ResolvedWeather>(
+    () => resolveWeather(weatherMode, currentItem?.en ?? '', currentItem?.vi, currentSceneId, deckTitle),
+    [weatherMode, currentItem?.en, currentItem?.vi, currentSceneId, deckTitle]
+  );
+  const resolvedTimeOfDay = useMemo(
+    () => resolveTimeOfDay(timeOfDayMode, currentItem?.en ?? '', currentItem?.vi, deckTitle, currentSceneId),
+    [timeOfDayMode, currentItem?.en, currentItem?.vi, deckTitle, currentSceneId]
+  );
+  const weatherHiddenIndoors =
+    currentSceneIsIndoor &&
+    weatherMode !== 'auto' &&
+    weatherMode !== 'clear' &&
+    isOutdoorWeatherEffect(weatherMode);
   const WeatherIcon =
     resolvedVideoWeather === 'rain'
       ? CloudRain
@@ -192,6 +247,12 @@ export function VocabVideoPlayer({
       : resolvedVideoWeather === 'sunny'
       ? Sun
       : CloudSun;
+  const TimeIcon =
+    resolvedTimeOfDay === 'night'
+      ? Moon
+      : resolvedTimeOfDay === 'sunset'
+      ? Sunrise
+      : Sun;
   const getVideoSlideMotion = (style: SceneTransitionStyle) => {
     if (style === 'none') {
       return { initial: { opacity: 1 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0.01 } };
@@ -261,6 +322,12 @@ export function VocabVideoPlayer({
     setSubtitleMode(p.subtitleMode);
     setShadowPauseSec(p.shadowPauseSec);
     setStarredIds(p.starredIds);
+    setCameraMode(p.cameraMode ?? 'dynamic');
+    setTransitionStyle(p.transitionStyle ?? 'auto');
+    setWeatherMode(p.weatherMode ?? 'auto');
+    setTimeOfDayMode(p.timeOfDayMode ?? 'auto');
+    setAmbientEnabled(p.ambientEnabled ?? false);
+    setAmbientVolume(p.ambientVolume ?? 0.45);
     setLoopMode('off');
     setRoleplaySpeaker(null);
     setSpeakerFilter('all');
@@ -275,8 +342,69 @@ export function VocabVideoPlayer({
       shadowPauseSec,
       starredIds,
       lastItemIndex: safeIndex,
+      cameraMode,
+      transitionStyle,
+      weatherMode,
+      timeOfDayMode,
+      ambientEnabled,
+      ambientVolume,
     });
-  }, [deckId, subtitleMode, rate, shadowPauseSec, starredIds, safeIndex]);
+    saveVideoVisualPrefs({
+      cameraMode,
+      transitionStyle,
+      weatherMode,
+      timeOfDayMode,
+      ambientEnabled,
+      ambientVolume,
+    });
+  }, [
+    deckId,
+    subtitleMode,
+    rate,
+    shadowPauseSec,
+    starredIds,
+    safeIndex,
+    cameraMode,
+    transitionStyle,
+    weatherMode,
+    timeOfDayMode,
+    ambientEnabled,
+    ambientVolume,
+  ]);
+
+  // Ambient weather & nature soundscape with auto-ducking during speech
+  useEffect(() => {
+    updateAmbientSound({
+      enabled: ambientEnabled,
+      weather: resolvedVideoWeather,
+      volume: ambientVolume,
+      ducking: isActivelySpeaking && !isRoleplayTurn,
+    });
+  }, [ambientEnabled, resolvedVideoWeather, ambientVolume, isActivelySpeaking, isRoleplayTurn]);
+
+  useEffect(() => {
+    setAmbientDucking(isActivelySpeaking && !isRoleplayTurn);
+  }, [isActivelySpeaking, isRoleplayTurn]);
+
+  useEffect(() => {
+    return () => {
+      stopAmbientSound();
+    };
+  }, []);
+
+  const handleToggleAmbient = useCallback(() => {
+    setAmbientEnabled((prev) => {
+      const next = !prev;
+      // Trigger directly inside user click so browser unlocks Web Audio cleanly
+      updateAmbientSound({
+        enabled: next,
+        weather: resolvedVideoWeather,
+        volume: ambientVolume,
+        ducking: isActivelySpeaking && !isRoleplayTurn,
+      });
+      return next;
+    });
+  }, [ambientVolume, isActivelySpeaking, isRoleplayTurn, resolvedVideoWeather]);
 
   useEffect(() => {
     setRevealRoleplayText(false);
@@ -556,10 +684,18 @@ export function VocabVideoPlayer({
       stopDictationAudio();
       setIsPlaying(false);
     } else {
+      if (ambientEnabled) {
+        updateAmbientSound({
+          enabled: true,
+          weather: resolvedVideoWeather,
+          volume: ambientVolume,
+          ducking: !isRoleplayTurn,
+        });
+      }
       singleLoopPendingRef.current = loopMode === 'single';
       setIsPlaying(true);
     }
-  }, [isPlaying, loopMode, onIndexChange, stagePhase]);
+  }, [ambientEnabled, ambientVolume, isPlaying, isRoleplayTurn, loopMode, onIndexChange, resolvedVideoWeather, stagePhase]);
 
   const handleJump = useCallback(
     (nextIdx: number) => {
@@ -767,7 +903,11 @@ export function VocabVideoPlayer({
           }`}
         >
           <div
-            style={!isCartoonStage ? { background: getWeatherStageGradient(resolvedVideoWeather) } : undefined}
+            style={
+              !isCartoonStage
+                ? { background: getTimeStageGradient(resolvedTimeOfDay, resolvedVideoWeather) }
+                : undefined
+            }
             className={`relative flex flex-col justify-between overflow-hidden transition-[background] duration-700 ${
               isFullscreen
                 ? isCartoonStage
@@ -787,11 +927,33 @@ export function VocabVideoPlayer({
                 className="pointer-events-none absolute -bottom-24 -left-20 w-72 h-72 rounded-full bg-indigo-400/15 blur-3xl"
               />
               <div className="pointer-events-none absolute inset-0 z-0">
-                <SceneWeatherLayer weather={resolvedVideoWeather} variant="video" />
+                <SceneTimeOfDayLayer
+                  timeOfDay={resolvedTimeOfDay}
+                  scene={currentSceneId}
+                  indoor={currentSceneIsIndoor}
+                  variant="video"
+                />
               </div>
-              {resolvedVideoWeather !== 'clear' && (
-                <div className="pointer-events-none absolute top-14 left-4 z-20 hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-md bg-[#0B1220]/55 backdrop-blur-xs border border-white/15 text-[11px] font-semibold text-amber-100">
-                  {WEATHER_BADGES[resolvedVideoWeather]}
+              <div className="pointer-events-none absolute inset-0 z-0">
+                <SceneWeatherLayer
+                  weather={resolvedVideoWeather}
+                  variant="video"
+                  indoor={currentSceneIsIndoor}
+                  scene={currentSceneId}
+                />
+              </div>
+              {(resolvedVideoWeather !== 'clear' || resolvedTimeOfDay !== 'day') && (
+                <div className="pointer-events-none absolute top-14 left-4 z-20 hidden sm:flex items-center gap-1.5">
+                  {resolvedTimeOfDay !== 'day' && (
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-[#0B1220]/55 backdrop-blur-xs border border-white/15 text-[11px] font-semibold text-amber-100">
+                      {TIME_OF_DAY_BADGES[resolvedTimeOfDay]}
+                    </span>
+                  )}
+                  {resolvedVideoWeather !== 'clear' && (
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-[#0B1220]/55 backdrop-blur-xs border border-white/15 text-[11px] font-semibold text-amber-100">
+                      {WEATHER_BADGES[resolvedVideoWeather]}
+                    </span>
+                  )}
                 </div>
               )}
             </>
@@ -824,165 +986,17 @@ export function VocabVideoPlayer({
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => handleToggleStar(currentItem.id)}
-                title={isCurrentStarred ? 'Bỏ đánh dấu câu khó (M)' : 'Đánh dấu câu khó (M)'}
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold transition-colors border whitespace-nowrap ${
-                  isCurrentStarred
-                    ? 'bg-amber-300 text-[#36241B] border-amber-500/60'
-                    : isCartoonStage
-                    ? 'bg-[#FFFDF8]/92 text-[#36241B] border-[#36241B]/20 hover:bg-white'
-                    : 'bg-[#0B1220]/75 text-white border-white/20 hover:bg-[#0B1220]/90'
-                }`}
-              >
-                <Star className={`w-3 h-3 ${isCurrentStarred ? 'fill-[#78350F] text-[#78350F]' : ''}`} />
-                <span className="hidden sm:inline">{isCurrentStarred ? 'Đã lưu' : 'Lưu câu'}</span>
-              </button>
-
-              {isDictation && (
-                <button
-                  type="button"
-                  onClick={() => setShowCast(true)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap border ${
-                    isCartoonStage
-                      ? 'bg-[#FFFDF8]/92 text-[#36241B] border-[#36241B]/20 hover:bg-white shadow-xs'
-                      : 'bg-[#0B1220]/75 text-sky-100 border-white/25 hover:bg-[#0B1220]/90'
-                  }`}
-                >
-                  <Users className="w-3 h-3" />
-                  <span className="hidden sm:inline">Dàn diễn viên</span>
-                  <span className="sm:hidden">Diễn viên</span>
-                </button>
-              )}
-
-              {isDictation && (
-                <div
-                  role="group"
-                  aria-label="Chế độ hiển thị"
-                  className={`inline-flex items-center p-0.5 rounded-lg border ${
-                    isCartoonStage
-                      ? 'bg-[#FFFDF8]/92 border-[#36241B]/20 shadow-xs'
-                      : 'bg-[#0B1220]/75 border-white/20 backdrop-blur-xs'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setDictationStyle('subtitle')}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap ${
-                      dictationStyle === 'subtitle'
-                        ? isCartoonStage
-                          ? 'bg-[#36241B] text-[#FFFDF8]'
-                          : 'bg-white text-[#1A3A5C]'
-                        : isCartoonStage
-                        ? 'text-[#36241B]/75 hover:text-[#36241B]'
-                        : 'text-sky-100/85 hover:text-white'
-                    }`}
-                  >
-                    <FileText className="w-3 h-3" />
-                    Phụ đề
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDictationStyle('cartoon')}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap ${
-                      dictationStyle === 'cartoon'
-                        ? 'bg-[#FBBF24] text-[#36241B]'
-                        : isCartoonStage
-                        ? 'text-[#36241B]/75 hover:text-[#36241B]'
-                        : 'text-sky-100/85 hover:text-white'
-                    }`}
-                  >
-                    <Clapperboard className="w-3 h-3" />
-                    2D
-                  </button>
-                </div>
-              )}
-
-              {!isDictation && (
-                <button
-                  type="button"
-                  onClick={() => setReadExample((prev) => !prev)}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                    readExample
-                      ? 'bg-emerald-400/20 text-emerald-100 border border-emerald-300/30'
-                      : 'bg-white/10 text-sky-100/80 border border-white/15'
-                  }`}
-                >
-                  {readExample ? 'Đọc ví dụ: Bật' : 'Đọc ví dụ: Tắt'}
-                </button>
-              )}
-
-              {isCartoonStage && (
-                <button
-                  type="button"
-                  onClick={() => setCameraMode((m) => (m === 'dynamic' ? 'wide' : 'dynamic'))}
-                  title="Chuyển góc máy zoom theo người nói hoặc toàn cảnh"
-                  aria-pressed={cameraMode === 'dynamic'}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 border ${
-                    cameraMode === 'dynamic'
-                      ? 'bg-amber-300 text-[#36241B] border-amber-500/60 shadow-xs'
-                      : 'bg-[#FFFDF8]/92 text-[#36241B] border-[#36241B]/20 hover:bg-white shadow-xs'
-                  }`}
-                >
-                  <Camera className="w-3 h-3 shrink-0" />
-                  <span className="hidden md:inline">
-                    {cameraMode === 'dynamic' ? 'Góc máy: Động' : 'Góc máy: Toàn cảnh'}
-                  </span>
-                  <span className="md:hidden">
-                    {cameraMode === 'dynamic' ? 'Động' : 'Toàn cảnh'}
-                  </span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={handleCycleWeather}
-                title="Đổi thời tiết (Tự động / Nắng vàng / Mưa rơi / Lá thu / Tuyết nhẹ / Quang đãng)"
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 border ${
-                  isCartoonStage
-                    ? weatherMode !== 'clear'
-                      ? 'bg-[#FFFDF8]/92 text-[#36241B] border-[#36241B]/20 hover:bg-white shadow-xs'
-                      : 'bg-[#2C1F17]/75 text-amber-100/80 border-amber-100/25 hover:bg-[#2C1F17]'
-                    : weatherMode !== 'clear'
-                    ? 'bg-white/15 text-amber-100 border-white/25 hover:bg-white/25'
-                    : 'bg-[#0B1220]/65 text-sky-100/75 border-white/15 hover:bg-[#0B1220]/85'
-                }`}
-              >
-                <WeatherIcon className="w-3 h-3 shrink-0" />
-                <span className="hidden lg:inline">{WEATHER_LABELS[weatherMode]}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleCycleTransition}
-                title="Đổi hiệu ứng chuyển cảnh (Tự động / Mở tròn / Trượt / Mờ dần / Tắt)"
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 border ${
-                  isCartoonStage
-                    ? transitionStyle !== 'none'
-                      ? 'bg-[#FFFDF8]/92 text-[#36241B] border-[#36241B]/20 hover:bg-white shadow-xs'
-                      : 'bg-[#2C1F17]/75 text-amber-100/80 border-amber-100/25 hover:bg-[#2C1F17]'
-                    : transitionStyle !== 'none'
-                    ? 'bg-white/15 text-sky-100 border-white/25 hover:bg-white/25'
-                    : 'bg-[#0B1220]/65 text-sky-100/75 border-white/15 hover:bg-[#0B1220]/85'
-                }`}
-              >
-                <Sparkles className="w-3 h-3 shrink-0" />
-                <span className="hidden md:inline">Chuyển: {TRANSITION_LABELS[transitionStyle]}</span>
-                <span className="md:hidden">{TRANSITION_LABELS[transitionStyle]}</span>
-              </button>
-
+            <div className="flex items-center shrink-0">
               <button
                 type="button"
                 onClick={() => void handleToggleFullscreen()}
                 aria-pressed={isFullscreen}
                 title={isFullscreen ? 'Thoát toàn màn hình (F hoặc Esc)' : 'Phóng to toàn màn hình (F)'}
-                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-[11px] font-extrabold transition-colors whitespace-nowrap border shadow-xs ${
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-[11px] font-extrabold transition-colors whitespace-nowrap shrink-0 border shadow-xs ${
                   isFullscreen
                     ? 'bg-amber-400 text-slate-950 border-amber-500 hover:bg-amber-300'
                     : isCartoonStage
-                    ? 'bg-[#36241B] text-[#FFFDF8] border-[#36241B] hover:bg-[#4F3629]'
+                    ? 'bg-[#36241B]/92 text-[#FFFDF8] border-[#36241B] hover:bg-[#4F3629]'
                     : 'bg-amber-400 text-slate-950 border-amber-300 hover:bg-amber-300'
                 }`}
               >
@@ -1041,6 +1055,7 @@ export function VocabVideoPlayer({
                 cameraMode={cameraMode}
                 transitionStyle={transitionStyle}
                 weatherMode={weatherMode}
+                timeOfDayMode={timeOfDayMode}
                 showViSub={showViSub}
                 showEnSub={showEnSub}
                 isRoleplayTurn={isRoleplayTurn}
@@ -1471,6 +1486,15 @@ export function VocabVideoPlayer({
                 </button>
                 <button
                   type="button"
+                  onClick={handleCycleTimeOfDay}
+                  title="Đổi ánh sáng theo giờ"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 whitespace-nowrap shrink-0"
+                >
+                  <TimeIcon className="w-3.5 h-3.5 text-indigo-300" />
+                  <span>{TIME_OF_DAY_LABELS[timeOfDayMode]}</span>
+                </button>
+                <button
+                  type="button"
                   onClick={handleCycleTransition}
                   title="Đổi hiệu ứng chuyển cảnh"
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 whitespace-nowrap shrink-0"
@@ -1478,6 +1502,33 @@ export function VocabVideoPlayer({
                   <Sparkles className="w-3.5 h-3.5 text-sky-300" />
                   <span>{TRANSITION_LABELS[transitionStyle]}</span>
                 </button>
+                <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleToggleAmbient}
+                    aria-pressed={ambientEnabled}
+                    title={ambientEnabled ? 'Tắt âm thanh nền' : 'Bật âm thanh nền (mưa, chim hót, gió)'}
+                    className={`inline-flex items-center gap-1 text-xs font-semibold whitespace-nowrap transition-colors ${
+                      ambientEnabled ? 'text-emerald-300' : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <Headphones className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Nền</span>
+                  </button>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={Math.round(ambientVolume * 100)}
+                    onChange={(e) => {
+                      const nextVol = Number(e.target.value) / 100;
+                      setAmbientVolume(nextVol);
+                      if (nextVol > 0 && !ambientEnabled) setAmbientEnabled(true);
+                    }}
+                    aria-label="Âm lượng âm thanh nền"
+                    className="w-14 h-1 accent-emerald-400 cursor-pointer"
+                  />
+                </div>
                 <button
                   type="button"
                   onClick={() => void handleToggleFullscreen()}
@@ -1606,6 +1657,48 @@ export function VocabVideoPlayer({
                   tone="dark"
                 />
               )}
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleToggleAmbient}
+                  aria-pressed={ambientEnabled}
+                  title={
+                    ambientEnabled
+                      ? 'Tắt âm thanh môi trường (mưa, chim hót, gió)'
+                      : 'Bật âm thanh môi trường dịu nhẹ theo thời tiết'
+                  }
+                  className={`inline-flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                    ambientEnabled ? 'text-emerald-300' : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Headphones className="w-3.5 h-3.5" />
+                  <span>{ambientEnabled ? 'Âm nền: Bật' : 'Âm nền'}</span>
+                </button>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={Math.round(ambientVolume * 100)}
+                  onChange={(e) => {
+                    const nextVol = Number(e.target.value) / 100;
+                    setAmbientVolume(nextVol);
+                    if (nextVol > 0 && !ambientEnabled) {
+                      setAmbientEnabled(true);
+                      updateAmbientSound({
+                        enabled: true,
+                        weather: resolvedVideoWeather,
+                        volume: nextVol,
+                        ducking: isActivelySpeaking && !isRoleplayTurn,
+                      });
+                    }
+                  }}
+                  aria-label="Âm lượng âm thanh môi trường"
+                  className="w-16 sm:w-20 h-1 accent-emerald-400 cursor-pointer"
+                />
+                <span className="text-[10px] font-mono text-slate-400 tabular-nums w-7 text-right">
+                  {ambientEnabled ? `${Math.round(ambientVolume * 100)}%` : '0%'}
+                </span>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
@@ -1627,6 +1720,149 @@ export function VocabVideoPlayer({
               >
                 <span>{showList ? 'Ẩn danh sách' : `Danh sách (${items.length})`}</span>
               </button>
+            </div>
+          </div>
+
+          {/* Moved out of the video frame: Display, Scene, Camera, Weather, Lighting, Transition & Library controls */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {isDictation && (
+                <div
+                  role="group"
+                  aria-label="Chế độ hiển thị"
+                  className="inline-flex items-center p-0.5 rounded-lg bg-slate-800 border border-slate-700 shrink-0"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setDictationStyle('subtitle')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 ${
+                      dictationStyle === 'subtitle'
+                        ? 'bg-white text-[#1A3A5C]'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <FileText className="w-3 h-3 shrink-0" />
+                    <span>Phụ đề</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDictationStyle('cartoon')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 ${
+                      dictationStyle === 'cartoon'
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <Clapperboard className="w-3 h-3 shrink-0" />
+                    <span>2D</span>
+                  </button>
+                </div>
+              )}
+
+              {!isDictation && (
+                <button
+                  type="button"
+                  onClick={() => setReadExample((prev) => !prev)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 border ${
+                    readExample
+                      ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/35'
+                      : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                  }`}
+                >
+                  {readExample ? 'Đọc ví dụ: Bật' : 'Đọc ví dụ: Tắt'}
+                </button>
+              )}
+
+              {isCartoonStage && (
+                <button
+                  type="button"
+                  onClick={() => setCameraMode((m) => (m === 'dynamic' ? 'wide' : 'dynamic'))}
+                  title="Chuyển góc máy zoom theo người nói hoặc toàn cảnh"
+                  aria-pressed={cameraMode === 'dynamic'}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 border ${
+                    cameraMode === 'dynamic'
+                      ? 'bg-amber-400/20 text-amber-200 border-amber-400/40 hover:bg-amber-400/30'
+                      : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
+                  }`}
+                >
+                  <Camera className="w-3.5 h-3.5 shrink-0" />
+                  <span>{cameraMode === 'dynamic' ? 'Góc máy: Động' : 'Góc máy: Toàn cảnh'}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleCycleWeather}
+                title={
+                  weatherHiddenIndoors
+                    ? 'Bối cảnh trong nhà — hiệu ứng mưa/lá thu/tuyết tự động ẩn'
+                    : 'Đổi thời tiết (Tự động / Nắng vàng / Mưa rơi / Lá thu / Tuyết nhẹ / Quang đãng)'
+                }
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 border ${
+                  weatherMode !== 'clear' && !weatherHiddenIndoors
+                    ? 'bg-sky-500/20 text-sky-200 border-sky-400/35 hover:bg-sky-500/30'
+                    : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                }`}
+              >
+                <WeatherIcon className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+                <span>{weatherHiddenIndoors ? 'Trong nhà' : WEATHER_LABELS[weatherMode]}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCycleTimeOfDay}
+                title="Đổi ánh sáng theo giờ (Tự động / Ban ngày / Hoàng hôn / Buổi tối)"
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 border ${
+                  resolvedTimeOfDay !== 'day'
+                    ? 'bg-indigo-500/25 text-indigo-100 border-indigo-400/40 hover:bg-indigo-500/35'
+                    : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                }`}
+              >
+                <TimeIcon className="w-3.5 h-3.5 shrink-0 text-indigo-300" />
+                <span>{TIME_OF_DAY_LABELS[timeOfDayMode]}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCycleTransition}
+                title="Đổi hiệu ứng chuyển cảnh (Tự động / Mở tròn / Trượt / Mờ dần / Tắt)"
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 border ${
+                  transitionStyle !== 'none'
+                    ? 'bg-slate-800 text-sky-200 border-slate-700 hover:bg-slate-700'
+                    : 'bg-slate-800 text-slate-400 border-slate-700 hover:bg-slate-700'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5 shrink-0 text-sky-300" />
+                <span>Chuyển: {TRANSITION_LABELS[transitionStyle]}</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleToggleStar(currentItem.id)}
+                title={isCurrentStarred ? 'Bỏ đánh dấu câu khó (M)' : 'Đánh dấu câu khó (M)'}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors border whitespace-nowrap shrink-0 ${
+                  isCurrentStarred
+                    ? 'bg-amber-400 text-slate-950 border-amber-500'
+                    : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
+                }`}
+              >
+                <Star className={`w-3.5 h-3.5 shrink-0 ${isCurrentStarred ? 'fill-slate-950' : ''}`} />
+                <span>{isCurrentStarred ? 'Đã lưu' : 'Lưu câu'}</span>
+              </button>
+
+              {isDictation && (
+                <button
+                  type="button"
+                  onClick={() => setShowCast(true)}
+                  title="Mở thư viện 9 nhân vật và 11 bối cảnh 2D"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#1769AA] hover:bg-[#1E7CC6] text-white border border-sky-400/30 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Users className="w-3.5 h-3.5 shrink-0" />
+                  <span>Thư viện 2D</span>
+                </button>
+              )}
             </div>
           </div>
         </div>

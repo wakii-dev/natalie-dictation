@@ -17,6 +17,16 @@ import { ControlSidebar } from './components/ControlSidebar';
 import { AdminPage } from './components/AdminPage';
 import { auth, googleProvider, isAdminEmail } from './firebase';
 import {
+  type MistakeMap,
+  type MistakeSource,
+  dismissMistakeEntry,
+  getReviewListForDeck,
+  loadMistakesMap,
+  recordCorrectReviewEntry,
+  recordMistakeEntry,
+  saveMistakesMap,
+} from './utils/reviewMistakesStorage';
+import {
   deleteDeckAudioChunks,
   deleteDeckFromFirestore,
   fetchSharedDeckById,
@@ -127,6 +137,9 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
   const [videoProgress, setVideoProgress] = useState<{ watchedCount: number; completed: boolean } | null>(null);
   const [gameStats, setGameStats] = useState<GameProgressPayload | null>(null);
   const [wordbankTick, setWordbankTick] = useState<number>(0);
+  const [wordbankFocusReview, setWordbankFocusReview] = useState<boolean>(false);
+  const [reviewToast, setReviewToast] = useState<string | null>(null);
+  const reviewToastTimerRef = useRef<number | null>(null);
   const [flashcardSeenIds, setFlashcardSeenIds] = useState<string[]>([]);
   const [leaderboardSyncRev, setLeaderboardSyncRev] = useState<number>(0);
   const [authRole, setAuthRole] = useState(
@@ -147,6 +160,23 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
   const [authReady, setAuthReady] = useState(false);
   const [googleError, setGoogleError] = useState('');
   const [googleBusy, setGoogleBusy] = useState(false);
+  const reviewUserKey = studentProfile?.username || firebaseUser?.uid || 'guest';
+  const [mistakesMap, setMistakesMap] = useState<MistakeMap>(() =>
+    loadMistakesMap(reviewUserKey)
+  );
+  useEffect(() => {
+    setMistakesMap(loadMistakesMap(reviewUserKey));
+  }, [reviewUserKey]);
+  useEffect(() => {
+    saveMistakesMap(reviewUserKey, mistakesMap);
+  }, [reviewUserKey, mistakesMap]);
+  useEffect(() => {
+    return () => {
+      if (reviewToastTimerRef.current !== null) {
+        window.clearTimeout(reviewToastTimerRef.current);
+      }
+    };
+  }, []);
   const hydratedUidRef = useRef<string | null>(null);
   const practicedModesRef = useRef<Partial<Record<PracticeMode, boolean>>>({});
   const modeTimersRef = useRef<Partial<Record<PracticeMode, number>>>({});
@@ -626,6 +656,9 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
     } else if (nextMode === 'leaderboard') {
       setLeaderboardSyncRev((v) => v + 1);
     }
+    if (nextMode !== 'wordbank') {
+      setWordbankFocusReview(false);
+    }
     setMode(nextMode);
   };
 
@@ -655,6 +688,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
 
     if (isCorrect) {
       setMasteryMap((prev) => ({ ...prev, [itemId]: true }));
+      setMistakesMap((prev) => recordCorrectReviewEntry(prev, itemId));
       setBestScores((prev) => {
         const currentBest = prev[bestKey] || 0;
         if (nextScoreForBest > currentBest) {
@@ -664,6 +698,89 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
       });
     }
   };
+
+  const handleMistake = useCallback(
+    (itemId: string, sourceOverride?: MistakeSource) => {
+      if (!activeDeck) return;
+      const item = activeDeck.items.find((it) => it.id === itemId);
+      if (!item) return;
+      const resolvedSource: MistakeSource =
+        sourceOverride ||
+        (mode === 'dictation' || mode === 'cloze' || mode === 'scramble' || mode === 'choice'
+          ? mode
+          : 'typing');
+      setMistakesMap((prev) => {
+        const { nextMap, justQualified } = recordMistakeEntry(prev, {
+          itemId: item.id,
+          deckId: activeDeck.id,
+          deckTitle: activeDeck.title,
+          en: item.en,
+          vi: item.vi,
+          ipa: item.ipa,
+          pos: item.pos,
+          speaker: item.speaker,
+          source: resolvedSource,
+        });
+        if (justQualified) {
+          const shortLabel = item.en.length > 36 ? `${item.en.slice(0, 35)}…` : item.en;
+          setReviewToast(`Đã thêm "${shortLabel}" vào danh sách cần ôn lại`);
+          if (reviewToastTimerRef.current !== null) {
+            window.clearTimeout(reviewToastTimerRef.current);
+          }
+          reviewToastTimerRef.current = window.setTimeout(() => {
+            setReviewToast(null);
+          }, 3200);
+        }
+        return nextMap;
+      });
+    },
+    [activeDeck, mode]
+  );
+
+  const deckReviewEntries = useMemo(
+    () => (activeDeck ? getReviewListForDeck(mistakesMap, activeDeck.id) : []),
+    [mistakesMap, activeDeck]
+  );
+
+  const handleDismissMistake = useCallback((itemId: string) => {
+    setMistakesMap((prev) => dismissMistakeEntry(prev, itemId));
+  }, []);
+
+  const handleOpenReviewList = useCallback(() => {
+    setWordbankFocusReview(true);
+    setMode('wordbank');
+  }, []);
+
+  const handlePracticeReview = useCallback(() => {
+    if (!activeDeck || deckReviewEntries.length === 0) return;
+    const itemById = new Map(activeDeck.items.map((it) => [it.id, it]));
+    const reviewItems = deckReviewEntries
+      .map((entry) => itemById.get(entry.itemId))
+      .filter((it): it is VocabItem => Boolean(it));
+    if (reviewItems.length === 0) return;
+
+    const targetMode: PracticeMode =
+      activeDeck.deckType === 'dictation'
+        ? mode === 'cloze' || mode === 'scramble' || mode === 'dictation'
+          ? mode
+          : 'dictation'
+        : mode === 'dictation' || mode === 'typing'
+        ? mode
+        : 'typing';
+
+    setWordbankFocusReview(false);
+    setMode(targetMode);
+    setModeSessions((prev) => ({
+      ...prev,
+      [targetMode]: {
+        sessionItems: reviewItems,
+        currentIndex: 0,
+        score: 0,
+        streak: 0,
+        answeredIds: {},
+      },
+    }));
+  }, [activeDeck, deckReviewEntries, mode]);
 
   const handleMarkMastery = (itemId: string, mastered: boolean) => {
     practicedModesRef.current.flashcards = true;
@@ -1311,6 +1428,9 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                     bestScore={bestScores[`${activeDeck.id}__${mode}`] || 0}
                     answeredIds={answeredIds}
                     masteryMap={masteryMap}
+                    reviewEntries={deckReviewEntries}
+                    onPracticeReview={handlePracticeReview}
+                    onOpenReviewList={handleOpenReviewList}
                     onDirectionChange={(dir) => {
                       setDirection(dir);
                       resetSession(sessionItems);
@@ -1343,6 +1463,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                     answeredIds={answeredIds}
                     onIndexChange={setCurrentIndex}
                     onResult={handleResult}
+                    onMistake={(id) => handleMistake(id, mode)}
                     onRestart={() => resetSession(null)}
                     onRetryMissed={retryMissed}
                   />
@@ -1360,6 +1481,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                     answeredIds={answeredIds}
                     onIndexChange={setCurrentIndex}
                     onResult={handleResult}
+                    onMistake={(id) => handleMistake(id, 'scramble')}
                     onRestart={() => resetSession(null)}
                     onRetryMissed={retryMissed}
                   />
@@ -1377,6 +1499,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                     answeredIds={answeredIds}
                     onIndexChange={setCurrentIndex}
                     onResult={handleResult}
+                    onMistake={(id) => handleMistake(id, mode === 'dictation' ? 'dictation' : 'typing')}
                     onRestart={() => resetSession(null)}
                     onRetryMissed={retryMissed}
                   />
@@ -1420,6 +1543,10 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                     audioUrl={resolvedAudioUrl}
                     items={activeDeck.items}
                     masteryMap={masteryMap}
+                    reviewEntries={deckReviewEntries}
+                    initialFilter={wordbankFocusReview ? 'review' : 'all'}
+                    onDismissMistake={handleDismissMistake}
+                    onPracticeReview={handlePracticeReview}
                     onToggleMastery={handleToggleMastery}
                     onPracticeWord={handlePracticeWordFromBank}
                     onWordAction={handleWordBankAction}
@@ -1463,6 +1590,9 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                   bestScore={bestScores[`${activeDeck.id}__${mode}`] || 0}
                   answeredIds={answeredIds}
                   masteryMap={masteryMap}
+                  reviewEntries={deckReviewEntries}
+                  onPracticeReview={handlePracticeReview}
+                  onOpenReviewList={handleOpenReviewList}
                   onDirectionChange={(dir) => {
                     setDirection(dir);
                     resetSession(sessionItems);
@@ -1525,6 +1655,15 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
           </a>
         </div>
       </footer>
+      {reviewToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-rose-950/92 text-rose-50 border border-rose-300/40 shadow-lg text-xs sm:text-sm font-semibold backdrop-blur-xs max-w-[92vw] text-center"
+        >
+          {reviewToast}
+        </div>
+      )}
     </div>
   );
 }

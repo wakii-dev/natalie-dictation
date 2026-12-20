@@ -20,6 +20,12 @@ import {
   isSceneIndoor,
   resolveWeather,
 } from './SceneWeatherLayer';
+import {
+  SceneTimeOfDayLayer,
+  TIME_OF_DAY_BADGES,
+  type TimeOfDayMode,
+  resolveTimeOfDay,
+} from './SceneTimeOfDayLayer';
 
 // Warm espresso ink matching the watercolor lineart in the painted 2D backdrops
 const INK = '#36241B';
@@ -86,9 +92,41 @@ const SCENE_LIGHTING: Record<SceneId, SceneLighting> = {
     lightFrom: 'left',
     rimColor: '#FFF8D6',
     sunrayGradient:
-      'linear-gradient(110deg, rgba(255,250,210,0.30) 0%, rgba(186,230,253,0.08) 46%, rgba(20,40,38,0.10) 100%)',
+      'linear-gradient(110deg, rgba(255,250,210,0.28) 0%, rgba(186,230,253,0.08) 46%, rgba(20,40,38,0.10) 100%)',
     floorShadowColor: '#20291B',
-    ambientWash: 'from-[#1C2719]/44 via-transparent to-[#163042]/24',
+    ambientWash: 'from-[#1C2719]/40 via-transparent to-[#163042]/22',
+  },
+  classroom: {
+    lightFrom: 'left',
+    rimColor: '#FFF5D2',
+    sunrayGradient:
+      'linear-gradient(116deg, rgba(255,244,200,0.30) 0%, rgba(255,244,200,0.07) 40%, rgba(36,38,32,0.12) 100%)',
+    floorShadowColor: '#2A1D13',
+    ambientWash: 'from-[#281E15]/50 via-transparent to-[#1E2B26]/30',
+  },
+  bedroom: {
+    lightFrom: 'right',
+    rimColor: '#FFE5BD',
+    sunrayGradient:
+      'linear-gradient(240deg, rgba(255,222,170,0.26) 0%, rgba(255,222,170,0.06) 44%, rgba(34,26,38,0.16) 100%)',
+    floorShadowColor: '#2A1B14',
+    ambientWash: 'from-[#2B1D16]/54 via-transparent to-[#201E30]/34',
+  },
+  beach: {
+    lightFrom: 'top',
+    rimColor: '#FFF8D8',
+    sunrayGradient:
+      'linear-gradient(145deg, rgba(255,248,210,0.26) 0%, rgba(186,230,253,0.10) 48%, rgba(45,38,24,0.08) 100%)',
+    floorShadowColor: '#3B2F1D',
+    ambientWash: 'from-[#3A2B18]/36 via-transparent to-[#15364C]/18',
+  },
+  market: {
+    lightFrom: 'left',
+    rimColor: '#FFEED2',
+    sunrayGradient:
+      'linear-gradient(122deg, rgba(255,238,195,0.28) 0%, rgba(255,220,165,0.08) 44%, rgba(42,30,24,0.14) 100%)',
+    floorShadowColor: '#2C2118',
+    ambientWash: 'from-[#2A2018]/44 via-transparent to-[#242D2E]/24',
   },
 };
 
@@ -217,21 +255,93 @@ const SCENE_BLOCKING: Record<SceneId, Record<number, FloorSpot[]>> = {
     ],
   },
   sports: {
-    1: [{ x: 24, footY: 92, heightPct: 43 }],
+    1: [{ x: 46, footY: 90, heightPct: 45 }],
     2: [
-      { x: 18, footY: 93.5, heightPct: 44 },
-      { x: 28.5, footY: 88.5, heightPct: 39 },
+      { x: 35, footY: 90.5, heightPct: 44 },
+      { x: 58, footY: 91.5, heightPct: 45 },
     ],
     3: [
-      { x: 15.5, footY: 94.5, heightPct: 44 },
-      { x: 23.5, footY: 90, heightPct: 40 },
-      { x: 30, footY: 85.5, heightPct: 35 },
+      { x: 28, footY: 90, heightPct: 42 },
+      { x: 47, footY: 88.5, heightPct: 41 },
+      { x: 66, footY: 91.5, heightPct: 44 },
     ],
     4: [
-      { x: 14.5, footY: 94.5, heightPct: 44 },
-      { x: 22.5, footY: 90.5, heightPct: 40 },
-      { x: 29.5, footY: 85.5, heightPct: 35 },
-      { x: 65, footY: 94, heightPct: 43 },
+      { x: 24, footY: 89.5, heightPct: 41 },
+      { x: 40, footY: 88, heightPct: 39 },
+      { x: 56, footY: 89, heightPct: 41 },
+      { x: 72, footY: 92, heightPct: 43 },
+    ],
+  },
+  classroom: {
+    1: [{ x: 50, footY: 92, heightPct: 46 }],
+    2: [
+      { x: 38, footY: 91.5, heightPct: 45 },
+      { x: 62, footY: 92.5, heightPct: 46 },
+    ],
+    3: [
+      { x: 32, footY: 90.5, heightPct: 43 },
+      { x: 49, footY: 88.5, heightPct: 41 },
+      { x: 66, footY: 92.5, heightPct: 45 },
+    ],
+    4: [
+      { x: 26, footY: 90, heightPct: 42 },
+      { x: 41, footY: 88, heightPct: 40 },
+      { x: 56, footY: 89.5, heightPct: 42 },
+      { x: 71, footY: 92.5, heightPct: 44 },
+    ],
+  },
+  bedroom: {
+    1: [{ x: 50, footY: 93, heightPct: 46 }],
+    2: [
+      { x: 37, footY: 92.5, heightPct: 45 },
+      { x: 62, footY: 93.5, heightPct: 46 },
+    ],
+    3: [
+      { x: 30, footY: 92, heightPct: 43 },
+      { x: 48, footY: 90.5, heightPct: 42 },
+      { x: 66, footY: 93.5, heightPct: 45 },
+    ],
+    4: [
+      { x: 25, footY: 91, heightPct: 41 },
+      { x: 41, footY: 89.5, heightPct: 40 },
+      { x: 57, footY: 91, heightPct: 42 },
+      { x: 72, footY: 93.5, heightPct: 44 },
+    ],
+  },
+  beach: {
+    1: [{ x: 48, footY: 91, heightPct: 45 }],
+    2: [
+      { x: 36, footY: 91.5, heightPct: 45 },
+      { x: 61, footY: 92, heightPct: 46 },
+    ],
+    3: [
+      { x: 29, footY: 91, heightPct: 43 },
+      { x: 48, footY: 89, heightPct: 41 },
+      { x: 67, footY: 92, heightPct: 45 },
+    ],
+    4: [
+      { x: 24, footY: 90.5, heightPct: 42 },
+      { x: 40, footY: 88.5, heightPct: 40 },
+      { x: 56, footY: 90, heightPct: 42 },
+      { x: 72, footY: 92.5, heightPct: 44 },
+    ],
+  },
+  market: {
+    1: [{ x: 52, footY: 91.5, heightPct: 46 }],
+    2: [
+      { x: 39, footY: 91.5, heightPct: 45 },
+      { x: 63, footY: 92, heightPct: 46 },
+    ],
+    3: [
+      { x: 32, footY: 90.5, heightPct: 43 },
+      { x: 51, footY: 89, heightPct: 41 },
+      { x: 69, footY: 92, heightPct: 45 },
+    ],
+    4: [
+      { x: 26, footY: 90, heightPct: 42 },
+      { x: 42, footY: 88.5, heightPct: 40 },
+      { x: 58, footY: 89.5, heightPct: 42 },
+      { x: 74, footY: 92.5, heightPct: 44 },
     ],
   },
 };
@@ -2848,6 +2958,52 @@ export function FullBodyCartoonCharacter({
                 </motion.g>
               )}
 
+              {/* Emma's lively high ponytail with mint ribbon peeking behind head */}
+              {look.hairStyle === 'ponytail' && (
+                <motion.g
+                  animate={isTalking || gesture === 'dance' ? { rotate: [-2.4, 2.4, -2.4] } : { rotate: [-1.0, 1.0, -1.0] }}
+                  transition={{ repeat: Infinity, duration: breatheDuration * 0.85, ease: 'easeInOut' }}
+                  style={{ transformBox: 'view-box', originX: '108px', originY: '36px' }}
+                >
+                  <path
+                    d="M104 28 C126 22, 138 44, 132 72 C128 84, 118 90, 112 80 C118 68, 116 48, 102 38 Z"
+                    fill={`url(#${gradId}-hair)`}
+                    stroke={INK}
+                    strokeWidth="2.0"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M116 40 C123 48, 124 62, 120 74"
+                    fill="none"
+                    stroke={look.hairHighlight}
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    opacity="0.65"
+                  />
+                </motion.g>
+              )}
+
+              {/* Maya's voluminous curly cloud hair silhouette */}
+              {look.hairStyle === 'curly' && (
+                <g>
+                  <circle cx="44" cy="58" r="17" fill={`url(#${gradId}-hair)`} stroke={INK} strokeWidth="2.0" />
+                  <circle cx="116" cy="58" r="17" fill={`url(#${gradId}-hair)`} stroke={INK} strokeWidth="2.0" />
+                  <circle cx="41" cy="78" r="14" fill={`url(#${gradId}-hair)`} stroke={INK} strokeWidth="2.0" />
+                  <circle cx="119" cy="78" r="14" fill={`url(#${gradId}-hair)`} stroke={INK} strokeWidth="2.0" />
+                  <circle cx="48" cy="40" r="16" fill={`url(#${gradId}-hair)`} stroke={INK} strokeWidth="2.0" />
+                  <circle cx="112" cy="40" r="16" fill={`url(#${gradId}-hair)`} stroke={INK} strokeWidth="2.0" />
+                </g>
+              )}
+
+              {/* Chloe's neat top bun behind crown */}
+              {look.hairStyle === 'bun' && (
+                <g>
+                  <circle cx="80" cy="18" r="15.5" fill={`url(#${gradId}-hair)`} stroke={INK} strokeWidth="2.0" />
+                  <path d="M70 15 Q80 8 90 15" fill="none" stroke={look.hairHighlight} strokeWidth="2.6" strokeLinecap="round" opacity="0.65" />
+                  <path d="M67 27 Q80 23 93 27" fill="none" stroke={look.outfitAccent} strokeWidth="3.8" strokeLinecap="round" />
+                </g>
+              )}
+
               {/* Daniel's tousled nape curls & hoodie hood peeking behind shoulders */}
               {look.hairStyle === 'daniel' && (
                 <g>
@@ -3346,6 +3502,17 @@ export function FullBodyCartoonCharacter({
                   opacity="0.45"
                 />
 
+                {/* Tidy trimmed beard for adult teacher character (Mr. Carter) */}
+                {look.hasBeard && (
+                  <path
+                    d="M49 71 C49 91, 61 102, 80 103 C99 102, 111 91, 111 71 C107 79, 101 84, 96 86 C93 93, 87 96, 80 96 C73 96, 67 93, 64 86 C59 84, 53 79, 49 71 Z"
+                    fill={look.hairBase}
+                    stroke={INK}
+                    strokeWidth="1.5"
+                    opacity="0.88"
+                  />
+                )}
+
                 {/* Sweat drop when worried */}
                 {mood === 'worried' && (
                   <motion.path
@@ -3795,6 +3962,103 @@ export function FullBodyCartoonCharacter({
                       <path d="M56 31 Q80 22 104 31" fill="none" stroke={look.hairHighlight} strokeWidth="4.0" strokeLinecap="round" opacity="0.65" />
                     </g>
                   )}
+
+                  {look.hairStyle === 'ponytail' && (
+                    <g>
+                      {/* Sleek black crown & airy side bangs matching Emma's portrait */}
+                      <path
+                        d="M41.5 64 C38 35, 54 18, 80 18 C106 18, 122 35, 118.5 64 C113 48, 105 40, 95 37 C90 44, 84 46, 80 45 C75 47, 68 46, 62 39 C52 43, 45 52, 41.5 64 Z"
+                        fill={`url(#${gradId}-hair)`}
+                        stroke={INK}
+                        strokeWidth="2.0"
+                        strokeLinejoin="round"
+                      />
+                      <path d="M56 31 Q78 21 102 31" fill="none" stroke={look.hairHighlight} strokeWidth="3.2" strokeLinecap="round" opacity="0.72" />
+                      {/* Mint-green ribbon bow tying ponytail */}
+                      <path d="M98 22 C106 16, 113 21, 107 28 C102 31, 96 28, 98 22 Z" fill="#86C8B2" stroke={INK} strokeWidth="1.4" />
+                      <path d="M108 25 C115 20, 121 26, 115 32 C110 34, 106 31, 108 25 Z" fill="#70B49D" stroke={INK} strokeWidth="1.4" />
+                      <circle cx="107" cy="26" r="2.8" fill="#A3DEC9" stroke={INK} strokeWidth="1.3" />
+                    </g>
+                  )}
+
+                  {look.hairStyle === 'teacher' && (
+                    <g>
+                      {/* Neat salt-and-pepper swept wavy hair matching Mr. Carter's portrait */}
+                      <path
+                        d="M42.5 58 C39 38, 49 20, 68 17 C78 13, 98 14, 108 22 C118 29, 121 44, 117.5 58 C113 42, 102 35, 88 33 C76 31, 61 36, 48 44 C45 48, 43.5 53, 42.5 58 Z"
+                        fill={`url(#${gradId}-hair)`}
+                        stroke={INK}
+                        strokeWidth="2.0"
+                        strokeLinejoin="round"
+                      />
+                      <path d="M56 26 Q78 18 103 26" fill="none" stroke={look.hairHighlight} strokeWidth="3.2" strokeLinecap="round" opacity="0.72" />
+                      <path d="M68 20 Q65 28 60 35 M88 18 Q91 25 89 32" fill="none" stroke={INK} strokeWidth="1.15" opacity="0.32" strokeLinecap="round" />
+                    </g>
+                  )}
+
+                  {look.hairStyle === 'cap' && (
+                    <g>
+                      {/* Dark hair peek at temples */}
+                      <path d="M43 58 C42 46, 48 42, 52 46 L48 61 Z M117 58 C118 46, 112 42, 108 46 L112 61 Z" fill={`url(#${gradId}-hair)`} stroke={INK} strokeWidth="1.5" />
+                      {/* Sporty red baseball cap */}
+                      <path
+                        d="M41 44 C40 20, 62 15, 80 15 C98 15, 120 20, 119 44 Z"
+                        fill={look.outfitPrimary}
+                        stroke={INK}
+                        strokeWidth="2.1"
+                      />
+                      <path
+                        d="M40 43 Q80 35 124 44 C121 49, 102 51, 80 48 C58 46, 42 48, 40 43 Z"
+                        fill={look.outfitShade}
+                        stroke={INK}
+                        strokeWidth="2.0"
+                        strokeLinejoin="round"
+                      />
+                      <path d="M60 28 Q80 20 100 28" fill="none" stroke={look.outfitAccent} strokeWidth="2.6" strokeLinecap="round" opacity="0.75" />
+                    </g>
+                  )}
+
+                  {look.hairStyle === 'curly' && (
+                    <g>
+                      <path
+                        d="M40 59 C34 44, 42 22, 62 19 C70 11, 90 11, 98 19 C118 22, 126 44, 120 59 C113 44, 100 37, 80 36 C60 37, 47 44, 40 59 Z"
+                        fill={`url(#${gradId}-hair)`}
+                        stroke={INK}
+                        strokeWidth="2.1"
+                        strokeLinejoin="round"
+                      />
+                      <circle cx="64" cy="24" r="8" fill={`url(#${gradId}-hair)`} stroke={INK} strokeWidth="1.5" />
+                      <circle cx="80" cy="20" r="8.5" fill={`url(#${gradId}-hair)`} stroke={INK} strokeWidth="1.5" />
+                      <circle cx="96" cy="24" r="8" fill={`url(#${gradId}-hair)`} stroke={INK} strokeWidth="1.5" />
+                      <path d="M58 29 Q80 22 102 29" fill="none" stroke={look.hairHighlight} strokeWidth="2.8" strokeLinecap="round" opacity="0.58" />
+                    </g>
+                  )}
+
+                  {look.hairStyle === 'spiky' && (
+                    <g>
+                      {/* Energetic spiky auburn tufts for Oliver */}
+                      <path
+                        d="M42 60 C38 46, 42 30, 50 26 L47 16 L60 22 L66 10 L76 20 L86 9 L93 21 L107 14 L104 26 C115 29, 122 44, 118 60 C112 44, 102 36, 80 36 C58 36, 48 44, 42 60 Z"
+                        fill={`url(#${gradId}-hair)`}
+                        stroke={INK}
+                        strokeWidth="2.0"
+                        strokeLinejoin="round"
+                      />
+                      <path d="M56 29 Q78 21 102 29" fill="none" stroke={look.hairHighlight} strokeWidth="3.2" strokeLinecap="round" opacity="0.7" />
+                    </g>
+                  )}
+
+                  {look.hairStyle === 'bun' && (
+                    <g>
+                      <path
+                        d="M41.5 64 C39 36, 54 19, 80 19 C106 19, 121 36, 118.5 64 C112 46, 101 38, 80 38 C59 38, 48 46, 41.5 64 Z"
+                        fill={`url(#${gradId}-hair)`}
+                        stroke={INK}
+                        strokeWidth="2.0"
+                      />
+                      <path d="M54 33 Q80 22 106 33" fill="none" stroke={look.hairHighlight} strokeWidth="3.4" strokeLinecap="round" opacity="0.68" />
+                    </g>
+                  )}
                 </motion.g>
 
                 {showSkeleton && (
@@ -3983,6 +4247,8 @@ interface DictationCartoonStageProps {
   cameraMode?: 'dynamic' | 'wide';
   transitionStyle?: SceneTransitionStyle;
   weatherMode?: WeatherMode;
+  timeOfDayMode?: TimeOfDayMode;
+  overrideSceneId?: SceneId | null;
   showViSub: boolean;
   showEnSub?: boolean;
   isRoleplayTurn?: boolean;
@@ -3999,6 +4265,8 @@ export function DictationCartoonStage({
   cameraMode = 'dynamic',
   transitionStyle = 'auto',
   weatherMode = 'auto',
+  timeOfDayMode = 'auto',
+  overrideSceneId = null,
   showViSub,
   showEnSub = true,
   isRoleplayTurn = false,
@@ -4082,6 +4350,7 @@ export function DictationCartoonStage({
       isSpeaking,
       segmentProgress,
       firstAppearanceIndex,
+      overrideSceneId,
     });
   }, [
     currentItem,
@@ -4092,6 +4361,7 @@ export function DictationCartoonStage({
     activeSpeakerName,
     isSpeaking,
     segmentProgress,
+    overrideSceneId,
   ]);
 
   const currentSceneId = directed?.sceneCtx.scene ?? null;
@@ -4144,6 +4414,13 @@ export function DictationCartoonStage({
     deckTitle
   );
   const indoorScene = isSceneIndoor(sceneCtx.scene);
+  const activeTimeOfDay = resolveTimeOfDay(
+    timeOfDayMode,
+    currentItem.en,
+    currentItem.vi,
+    deckTitle,
+    sceneCtx.scene
+  );
 
   const clampedProg = Math.min(1, Math.max(0, segmentProgress));
   const activeWordIndex =
@@ -4331,10 +4608,27 @@ export function DictationCartoonStage({
             <SceneForegroundFoliage scene={sceneCtx.scene} />
           </motion.div>
 
-          {/* Dynamic weather overlay (sunny rays, rain streaks, autumn leaves, gentle snow) */}
-          <div className="pointer-events-none absolute inset-0 z-[15]">
-            <SceneWeatherLayer weather={activeWeather} variant="cartoon" indoor={indoorScene} />
+          {/* Day / Sunset / Night atmospheric grading overlay */}
+          <div className="pointer-events-none absolute inset-0 z-[14]">
+            <SceneTimeOfDayLayer
+              timeOfDay={activeTimeOfDay}
+              scene={sceneCtx.scene}
+              indoor={indoorScene}
+              variant="cartoon"
+            />
           </div>
+
+          {/* Dynamic weather overlay: outdoor effects are completely hidden on indoor scenes */}
+          {(!indoorScene || activeWeather === 'sunny') && (
+            <div className="pointer-events-none absolute inset-0 z-[15]">
+              <SceneWeatherLayer
+                weather={activeWeather}
+                variant="cartoon"
+                indoor={indoorScene}
+                scene={sceneCtx.scene}
+              />
+            </div>
+          )}
 
           {/* Cinematic Scene Transition Overlay (warm wipe ribbon / sunlight bloom / iris ring + brief location card) */}
           <AnimatePresence>
@@ -4397,6 +4691,11 @@ export function DictationCartoonStage({
               {activeWeather !== 'clear' && (
                 <span className="px-2 py-0.5 rounded-md bg-[#2C1F17]/74 backdrop-blur-xs text-[11px] font-semibold text-amber-100 border border-amber-200/25 shadow-xs">
                   {WEATHER_BADGES[activeWeather]}
+                </span>
+              )}
+              {activeTimeOfDay !== 'day' && (
+                <span className="px-2 py-0.5 rounded-md bg-[#2C1F17]/78 backdrop-blur-xs text-[11px] font-semibold text-indigo-100 border border-indigo-200/25 shadow-xs">
+                  {TIME_OF_DAY_BADGES[activeTimeOfDay]}
                 </span>
               )}
             </div>

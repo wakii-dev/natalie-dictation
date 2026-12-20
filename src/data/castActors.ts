@@ -1,8 +1,33 @@
 import danielPortrait from '../assets/images/cartoon_char_daniel_1797439479821.jpg';
 import gracePortrait from '../assets/images/cartoon_char_grace_1797439479249.jpg';
 import finnPortrait from '../assets/images/cartoon_char_finn_1797439476468.jpg';
+import emmaPortrait from '../assets/images/cartoon_char_emma_1797759808989.jpg';
+import carterPortrait from '../assets/images/cartoon_char_carter_1797759808613.jpg';
 
-export type ActorId = 'daniel' | 'grace' | 'finn';
+export type ActorId =
+  | 'daniel'
+  | 'grace'
+  | 'finn'
+  | 'emma'
+  | 'carter'
+  | 'leo'
+  | 'maya'
+  | 'oliver'
+  | 'chloe';
+
+export type ActorGroup = 'core' | 'students' | 'adults';
+
+export type HairStyleKind =
+  | 'daniel'
+  | 'grace'
+  | 'finn'
+  | 'bob'
+  | 'ponytail'
+  | 'teacher'
+  | 'cap'
+  | 'curly'
+  | 'spiky'
+  | 'bun';
 
 export type MoodKind =
   | 'happy'
@@ -50,6 +75,7 @@ export type PropKind =
   | 'sports'
   | 'book'
   | 'cup';
+
 export type VisemeKind = 'closed' | 'small' | 'mid' | 'wide' | 'round' | 'teeth';
 
 export interface ActorPersonalityProfile {
@@ -81,8 +107,8 @@ export interface ActorPersonalityProfile {
 }
 
 export interface ActorSpriteManifest {
-  /** High-res anime portrait used in Video MP4 cutscenes and Actor Studio cards. */
-  portraitUrl: string;
+  /** High-res watercolor portrait URL when available; otherwise rendered via full-body SVG portrait. */
+  portraitUrl?: string;
   /** Optional future transparent full-body sprite sheet URL (drop-in upgrade slot). */
   spriteSheetUrl?: string;
   /** Optional per-action transparent PNG overrides for custom hand-drawn sprites. */
@@ -102,7 +128,7 @@ export interface CharacterLook {
   eyeColor: string;
   hairBase: string;
   hairHighlight: string;
-  hairStyle: 'daniel' | 'grace' | 'finn' | 'bob';
+  hairStyle: HairStyleKind;
   outfitPrimary: string;
   outfitShade: string;
   outfitAccent: string;
@@ -113,6 +139,7 @@ export interface CharacterLook {
   isSkirt?: boolean;
   hasCollar?: boolean;
   hasBackpack?: boolean;
+  hasBeard?: boolean;
   glasses?: boolean;
   freckles?: boolean;
   eyelashes?: boolean;
@@ -123,6 +150,12 @@ export interface ActorDefinition {
   id: ActorId;
   name: string;
   roleLabel: string;
+  shortTag: string;
+  group: ActorGroup;
+  /** Alternative speaker names in future transcripts that automatically map to this actor. */
+  aliases: string[];
+  /** Recommended lesson topics for reusing this character. */
+  bestFor: string[];
   look: CharacterLook;
   sprites: ActorSpriteManifest;
 }
@@ -178,6 +211,10 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
     id: 'daniel',
     name: 'Daniel',
     roleLabel: 'Nam chính · Người kết nối',
+    shortTag: 'Chính',
+    group: 'core',
+    aliases: ['dan', 'danny', 'boy', 'brother', 'narrator'],
+    bestFor: ['Trường học', 'Thể thao', 'Hội thoại nhóm'],
     sprites: {
       portraitUrl: danielPortrait,
     },
@@ -222,6 +259,10 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
     id: 'grace',
     name: 'Grace',
     roleLabel: 'Nữ chính · Người sáng tạo',
+    shortTag: 'Sáng tạo',
+    group: 'core',
+    aliases: ['girl', 'sister', 'artist'],
+    bestFor: ['Câu lạc bộ', 'Quán cà phê', 'Mỹ thuật & Âm nhạc'],
     sprites: {
       portraitUrl: gracePortrait,
     },
@@ -269,6 +310,10 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
     id: 'finn',
     name: 'Finn',
     roleLabel: 'Bạn đồng hành · Người hướng dẫn',
+    shortTag: 'Hướng dẫn',
+    group: 'core',
+    aliases: ['classmate', 'helper', 'student'],
+    bestFor: ['Thư viện', 'Ôn thi', 'Chỉ đường & Thông tin'],
     sprites: {
       portraitUrl: finnPortrait,
     },
@@ -312,98 +357,360 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
       },
     },
   },
+  emma: {
+    id: 'emma',
+    name: 'Emma',
+    roleLabel: 'Bạn cùng lớp · Hoạt bát',
+    shortTag: 'Mới · Chân dung',
+    group: 'students',
+    aliases: ['em', 'emily', 'anna', 'amy', 'sophie', 'mia', 'sarah'],
+    bestFor: ['Phố chợ', 'Bãi biển', 'Mua sắm & Du lịch'],
+    sprites: {
+      portraitUrl: emmaPortrait,
+    },
+    look: {
+      id: 'emma',
+      name: 'Emma',
+      skinBase: '#FCE1CD',
+      skinShadow: '#E6B79A',
+      eyeColor: '#694426',
+      hairBase: '#2A2322',
+      hairHighlight: '#524442',
+      hairStyle: 'ponytail',
+      outfitPrimary: '#E38E78',
+      outfitShade: '#BE6B56',
+      outfitAccent: '#86C8B2',
+      pantsColor: '#485A72',
+      pantsShade: '#313F52',
+      shoePrimary: '#FFF9F5',
+      shoeAccent: '#78B9A3',
+      isSkirt: true,
+      freckles: true,
+      eyelashes: true,
+      personality: {
+        archetype: 'Hòa đồng & Tinh tế',
+        tagline: 'Tự tin, nói chuyện rành mạch và rất thích đi dã ngoại.',
+        bio: 'Emma có mái tóc đuôi ngựa buộc nơ xanh bạc hà, luôn tươi cười rạng rỡ. Cử chỉ nhanh nhẹn, thân thiện, rất hợp với các bài hội thoại mua sắm, du lịch và dã ngoại.',
+        traits: ['Hòa đồng', 'Tự tin', 'Vui tươi'],
+        accentColor: '#EA580C',
+        badgeClass: 'bg-orange-50 text-orange-700 border-orange-200',
+        ringClass: 'ring-orange-500/40 border-orange-400',
+        tempoMultiplier: 0.9,
+        bounceScale: 1.16,
+        armSwingScale: 1.1,
+        blinkIntervalSec: 3.4,
+        headTiltBias: 1.2,
+        blushBoost: 1.14,
+        signatureGestures: ['doubleWave', 'thumbsUp', 'cheer', 'point', 'talk'],
+        listenerStyle: 'eager',
+        sampleLine: 'Let us visit the market and buy fresh fruit before going to the beach!',
+      },
+    },
+  },
+  carter: {
+    id: 'carter',
+    name: 'Mr. Carter',
+    roleLabel: 'Giáo viên · Người dẫn dắt',
+    shortTag: 'Mới · Giáo viên',
+    group: 'adults',
+    aliases: ['mr carter', 'mr. carter', 'teacher', 'sir', 'dad', 'father', 'guide', 'waiter', 'shopkeeper', 'coach', 'interviewer'],
+    bestFor: ['Lớp học', 'Thư viện', 'Phỏng vấn & Hướng dẫn'],
+    sprites: {
+      portraitUrl: carterPortrait,
+    },
+    look: {
+      id: 'carter',
+      name: 'Mr. Carter',
+      skinBase: '#F2C7A4',
+      skinShadow: '#D7A47F',
+      eyeColor: '#6C5930',
+      hairBase: '#57504A',
+      hairHighlight: '#8B827A',
+      hairStyle: 'teacher',
+      outfitPrimary: '#7C8966',
+      outfitShade: '#5C6849',
+      outfitAccent: '#8FC0E3',
+      pantsColor: '#4B433B',
+      pantsShade: '#342E28',
+      shoePrimary: '#6E4C36',
+      shoeAccent: '#422B1D',
+      hasCollar: true,
+      hasBeard: true,
+      glasses: true,
+      personality: {
+        archetype: 'Tận tâm & Khích lệ',
+        tagline: 'Giảng bài rõ ràng, bình tĩnh và luôn lắng nghe học sinh.',
+        bio: 'Thầy Carter là nhân vật giáo viên, phụ huynh hoặc người hướng dẫn trong các bài thi nghe. Tác phong điềm đạm, hay đếm ý bằng ngón tay và gật đầu tán thưởng.',
+        traits: ['Tận tâm', 'Điềm tĩnh', 'Rõ ràng'],
+        accentColor: '#4D7C0F',
+        badgeClass: 'bg-lime-50 text-lime-800 border-lime-200',
+        ringClass: 'ring-lime-600/35 border-lime-500',
+        tempoMultiplier: 1.24,
+        bounceScale: 0.68,
+        armSwingScale: 0.85,
+        blinkIntervalSec: 4.5,
+        headTiltBias: 0.78,
+        blushBoost: 0.75,
+        signatureGestures: ['explain', 'countFingers', 'nod', 'thumbsUp', 'write'],
+        listenerStyle: 'thoughtful',
+        sampleLine: 'Welcome back everyone! Today we are opening our notebooks to chapter four.',
+      },
+    },
+  },
+  leo: {
+    id: 'leo',
+    name: 'Leo',
+    roleLabel: 'Bạn cùng lớp · Đam mê thể thao',
+    shortTag: 'Thể thao',
+    group: 'students',
+    aliases: ['sam', 'ben', 'tom', 'jack', 'max', 'harry', 'charlie', 'mike'],
+    bestFor: ['Sân thể thao', 'Bãi biển', 'Hoạt động ngoài trời'],
+    sprites: {},
+    look: {
+      id: 'leo',
+      name: 'Leo',
+      skinBase: '#E9BA94',
+      skinShadow: '#CF9A72',
+      eyeColor: '#4D3828',
+      hairBase: '#3A281E',
+      hairHighlight: '#694C3C',
+      hairStyle: 'cap',
+      outfitPrimary: '#C85245',
+      outfitShade: '#9B3A30',
+      outfitAccent: '#F8E3B5',
+      pantsColor: '#2F4052',
+      pantsShade: '#1E2A37',
+      shoePrimary: '#FAF8F4',
+      shoeAccent: '#C85245',
+      personality: {
+        archetype: 'Nhiệt huyết & Bền bỉ',
+        tagline: 'Thích chạy nhảy, cổ vũ đồng đội và luôn tràn đầy năng lượng.',
+        bio: 'Leo đội chiếc mũ lưỡi trai năng động, rất hợp cho các bài hội thoại bóng đá, bơi lội, trại hè và rủ nhau vận động ngoài trời.',
+        traits: ['Nhiệt huyết', 'Mạnh mẽ', 'Đồng đội'],
+        accentColor: '#DC2626',
+        badgeClass: 'bg-red-50 text-red-700 border-red-200',
+        ringClass: 'ring-red-500/40 border-red-400',
+        tempoMultiplier: 0.8,
+        bounceScale: 1.3,
+        armSwingScale: 1.22,
+        blinkIntervalSec: 3.1,
+        headTiltBias: 1.05,
+        blushBoost: 0.92,
+        signatureGestures: ['sport', 'cheer', 'handsOnHips', 'thumbsUp', 'wave'],
+        listenerStyle: 'eager',
+        sampleLine: 'Pass the ball over here! Our football match starts in ten minutes!',
+      },
+    },
+  },
+  maya: {
+    id: 'maya',
+    name: 'Maya',
+    roleLabel: 'Bạn mới · Yêu thiên nhiên',
+    shortTag: 'Tò mò',
+    group: 'students',
+    aliases: ['zoe', 'chlo', 'sophia', 'ella', 'nina', 'lisa', 'katie', 'mum', 'mom', 'mother', 'aunt'],
+    bestFor: ['Công viên', 'Bãi biển', 'Phố chợ'],
+    sprites: {},
+    look: {
+      id: 'maya',
+      name: 'Maya',
+      skinBase: '#C99570',
+      skinShadow: '#A97552',
+      eyeColor: '#3C281E',
+      hairBase: '#2E1F1A',
+      hairHighlight: '#5A3F35',
+      hairStyle: 'curly',
+      outfitPrimary: '#D6A13C',
+      outfitShade: '#AD7B25',
+      outfitAccent: '#FFF5DC',
+      pantsColor: '#415950',
+      pantsShade: '#2C3D37',
+      shoePrimary: '#FFFBF2',
+      shoeAccent: '#D6A13C',
+      isSkirt: true,
+      hasCollar: true,
+      eyelashes: true,
+      personality: {
+        archetype: 'Tò mò & Quan sát giỏi',
+        tagline: 'Hay để ý chi tiết xung quanh và đặt câu hỏi thú vị.',
+        bio: 'Maya có mái tóc xoăn bồng bềnh ấm áp, tính cách cởi mở và rất thích tìm hiểu về thiên nhiên, động vật, ẩm thực và văn hóa.',
+        traits: ['Tò mò', 'Ấm áp', 'Tinh ý'],
+        accentColor: '#CA8A04',
+        badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+        ringClass: 'ring-amber-500/40 border-amber-400',
+        tempoMultiplier: 0.96,
+        bounceScale: 1.08,
+        armSwingScale: 1.05,
+        blinkIntervalSec: 3.5,
+        headTiltBias: 1.24,
+        blushBoost: 1.08,
+        signatureGestures: ['point', 'handOnHeart', 'think', 'wave', 'clap'],
+        listenerStyle: 'warm',
+        sampleLine: 'Look at that red lighthouse by the sea! Can we walk down the boardwalk?',
+      },
+    },
+  },
+  oliver: {
+    id: 'oliver',
+    name: 'Oliver',
+    roleLabel: 'Bạn cùng lớp · Hài hước',
+    shortTag: 'Vui tính',
+    group: 'students',
+    aliases: ['ollie', 'alex', 'george', 'harry', 'noah', 'lucas', 'toby', 'peter', 'uncle'],
+    bestFor: ['Phòng ngủ', 'Câu lạc bộ', 'Quán cà phê'],
+    sprites: {},
+    look: {
+      id: 'oliver',
+      name: 'Oliver',
+      skinBase: '#F7D7BC',
+      skinShadow: '#DEB492',
+      eyeColor: '#4E7D61',
+      hairBase: '#8A4F2B',
+      hairHighlight: '#BD7748',
+      hairStyle: 'spiky',
+      outfitPrimary: '#5B6FA8',
+      outfitShade: '#3F4F7D',
+      outfitAccent: '#F3C969',
+      pantsColor: '#4D473F',
+      pantsShade: '#332F29',
+      shoePrimary: '#FAF8F5',
+      shoeAccent: '#5B6FA8',
+      hasBackpack: true,
+      freckles: true,
+      personality: {
+        archetype: 'Hài hước & Phóng khoáng',
+        tagline: 'Hay kể chuyện vui, nhún vai hóm hỉnh và giúp cả nhóm thư giãn.',
+        bio: 'Oliver là cậu bạn tóc nâu đỏ dựng nhẹ, chuyên tạo tiếng cười trong những đoạn hội thoại đời thường, phòng học tập hoặc trò chuyện ở nhà.',
+        traits: ['Hài hước', 'Thoải mái', 'Nhanh trí'],
+        accentColor: '#4F46E5',
+        badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+        ringClass: 'ring-indigo-500/40 border-indigo-400',
+        tempoMultiplier: 0.92,
+        bounceScale: 1.15,
+        armSwingScale: 1.12,
+        blinkIntervalSec: 3.3,
+        headTiltBias: 1.18,
+        blushBoost: 0.96,
+        signatureGestures: ['shrug', 'scratchHead', 'thumbsUp', 'dance', 'talk'],
+        listenerStyle: 'eager',
+        sampleLine: 'Oops, I forgot my pencil case in my bedroom again! Wait a second!',
+      },
+    },
+  },
+  chloe: {
+    id: 'chloe',
+    name: 'Chloe',
+    roleLabel: 'Bạn cùng lớp · Gọn gàng',
+    shortTag: 'Dịu dàng',
+    group: 'adults',
+    aliases: ['claire', 'lucy', 'molly', 'lily', 'mrs', 'ms', 'miss', 'grandma', 'librarian'],
+    bestFor: ['Thư viện', 'Phòng khách', 'Lớp học'],
+    sprites: {},
+    look: {
+      id: 'chloe',
+      name: 'Chloe',
+      skinBase: '#FBE4D1',
+      skinShadow: '#E5BF9F',
+      eyeColor: '#566E7A',
+      hairBase: '#4B362C',
+      hairHighlight: '#7B5C4E',
+      hairStyle: 'bun',
+      outfitPrimary: '#638A78',
+      outfitShade: '#456456',
+      outfitAccent: '#F3D2C1',
+      pantsColor: '#3C4654',
+      pantsShade: '#282F3A',
+      shoePrimary: '#FFFBF7',
+      shoeAccent: '#638A78',
+      isSkirt: true,
+      hasCollar: true,
+      glasses: true,
+      eyelashes: true,
+      personality: {
+        archetype: 'Dịu dàng & Ngăn nắp',
+        tagline: 'Ghi chép cẩn thận, lắng nghe chu đáo và rất thích đọc sách.',
+        bio: 'Chloe buộc tóc búi cao gọn gàng và đeo kính tròn thanh lịch, rất phù hợp khi xuất hiện trong bối cảnh thư viện, lớp học, hoặc làm thủ thư/chị gái.',
+        traits: ['Dịu dàng', 'Ngăn nắp', 'Chăm chỉ'],
+        accentColor: '#0F766E',
+        badgeClass: 'bg-teal-50 text-teal-700 border-teal-200',
+        ringClass: 'ring-teal-500/40 border-teal-400',
+        tempoMultiplier: 1.12,
+        bounceScale: 0.84,
+        armSwingScale: 0.9,
+        blinkIntervalSec: 4.0,
+        headTiltBias: 0.96,
+        blushBoost: 1.04,
+        signatureGestures: ['write', 'explain', 'nod', 'leanIn', 'handOnHeart'],
+        listenerStyle: 'thoughtful',
+        sampleLine: 'This quiet library corner is perfect for reviewing our vocabulary notes.',
+      },
+    },
+  },
 };
 
 export const FIXED_CAST_LIST: ActorDefinition[] = [
   FIXED_CAST_ACTORS.daniel,
   FIXED_CAST_ACTORS.grace,
   FIXED_CAST_ACTORS.finn,
+  FIXED_CAST_ACTORS.emma,
+  FIXED_CAST_ACTORS.carter,
+  FIXED_CAST_ACTORS.leo,
+  FIXED_CAST_ACTORS.maya,
+  FIXED_CAST_ACTORS.oliver,
+  FIXED_CAST_ACTORS.chloe,
 ];
 
-const FALLBACK_STYLES: Array<Omit<CharacterLook, 'id' | 'name'>> = [
-  {
-    skinBase: '#F9CFAF',
-    skinShadow: '#E5AE88',
-    eyeColor: '#1D4ED8',
-    hairBase: '#332924',
-    hairHighlight: '#5A4A42',
-    hairStyle: 'daniel',
-    outfitPrimary: '#2563EB',
-    outfitShade: '#1D4ED8',
-    outfitAccent: '#BFDBFE',
-    pantsColor: '#1E293B',
-    pantsShade: '#0F172A',
-    shoePrimary: '#FFFFFF',
-    shoeAccent: '#2563EB',
-    personality: {
-      archetype: 'Thân thiện',
-      tagline: 'Nhân vật khách mời đồng hành cùng nhóm.',
-      bio: 'Nhân vật khách mời tham gia hội thoại.',
-      traits: ['Thân thiện', 'Tự nhiên'],
-      accentColor: '#2563EB',
-      badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
-      ringClass: 'ring-sky-500/40 border-sky-400',
-      tempoMultiplier: 1.0,
-      bounceScale: 1.0,
-      armSwingScale: 1.0,
-      blinkIntervalSec: 3.7,
-      headTiltBias: 1.0,
-      blushBoost: 1.0,
-      signatureGestures: ['wave', 'talk', 'nod'],
-      listenerStyle: 'warm',
-      sampleLine: 'Hello! Nice to meet all of you today.',
-    },
-  },
-  {
-    skinBase: '#FDE2CC',
-    skinShadow: '#EAC09F',
-    eyeColor: '#7C2D12',
-    hairBase: '#5C3317',
-    hairHighlight: '#8B5A2B',
-    hairStyle: 'bob',
-    outfitPrimary: '#D97706',
-    outfitShade: '#B45309',
-    outfitAccent: '#FEF3C7',
-    pantsColor: '#475569',
-    pantsShade: '#334155',
-    shoePrimary: '#FFFBEB',
-    shoeAccent: '#D97706',
-    isSkirt: true,
-    eyelashes: true,
-    personality: {
-      archetype: 'Cởi mở',
-      tagline: 'Nhân vật khách mời giàu năng lượng.',
-      bio: 'Nhân vật khách mời tham gia hội thoại.',
-      traits: ['Cởi mở', 'Vui vẻ'],
-      accentColor: '#D97706',
-      badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
-      ringClass: 'ring-amber-500/40 border-amber-400',
-      tempoMultiplier: 0.94,
-      bounceScale: 1.08,
-      armSwingScale: 1.05,
-      blinkIntervalSec: 3.5,
-      headTiltBias: 1.1,
-      blushBoost: 1.05,
-      signatureGestures: ['cheer', 'wave', 'explain'],
-      listenerStyle: 'eager',
-      sampleLine: 'That sounds like a really fun idea!',
-    },
-  },
-];
+export const CORE_CAST_LIST: ActorDefinition[] = FIXED_CAST_LIST.slice(0, 3);
+
+export const ACTOR_GROUP_LABELS: Record<'all' | ActorGroup, string> = {
+  all: 'Tất cả nhân vật',
+  core: 'Nhóm chính',
+  students: 'Bạn học mở rộng',
+  adults: 'Giáo viên & Nhân vật phụ',
+};
 
 export function resolveActorByName(name: string): ActorDefinition | null {
-  const key = name.trim().toLowerCase() as ActorId;
-  return FIXED_CAST_ACTORS[key] ?? null;
+  const cleaned = name.trim().toLowerCase();
+  if (!cleaned) return null;
+
+  const direct = FIXED_CAST_ACTORS[cleaned as ActorId];
+  if (direct) return direct;
+
+  const byDisplayName = FIXED_CAST_LIST.find(
+    (a) => a.name.toLowerCase() === cleaned || a.id === cleaned.replace(/[^a-z]/g, '')
+  );
+  if (byDisplayName) return byDisplayName;
+
+  // Match prefix/alias cleanly (e.g., "Teacher", "Mr Carter", "Mum", "Sam")
+  const byAlias = FIXED_CAST_LIST.find((a) =>
+    a.aliases.some((alias) => cleaned === alias || cleaned.startsWith(`${alias} `))
+  );
+  if (byAlias) return byAlias;
+
+  if (/\b(mr|mrs|ms|miss|teacher|prof|coach|sir|dad|father|dr)\b/.test(cleaned)) {
+    return FIXED_CAST_ACTORS.carter;
+  }
+  if (/\b(mum|mom|mother|aunt|grandma|woman|lady|librarian)\b/.test(cleaned)) {
+    return FIXED_CAST_ACTORS.chloe;
+  }
+  return null;
 }
 
 export function getActorLook(name: string, slotIndex: number): CharacterLook {
   const fixed = resolveActorByName(name);
-  if (fixed) return fixed.look;
-  const fallback = FALLBACK_STYLES[slotIndex % FALLBACK_STYLES.length];
+  if (fixed) {
+    return {
+      ...fixed.look,
+      name: name.trim() || fixed.look.name,
+    };
+  }
+  // Cycle cleanly across extended reusable cast so any future guest name gets a distinct look!
+  const cyclePool = FIXED_CAST_LIST.slice(3);
+  const picked = cyclePool[slotIndex % cyclePool.length] ?? FIXED_CAST_ACTORS.emma;
   return {
+    ...picked.look,
     id: name.trim().toLowerCase() || `guest-${slotIndex}`,
-    name: name.trim() || `Bạn ${slotIndex + 1}`,
-    ...fallback,
+    name: name.trim() || picked.look.name,
   };
 }
 
@@ -451,7 +758,7 @@ export function detectSpeakerGesture(
     return 'lookAtWatch';
   if (/\b(first|second|third|also|both|three|four|five|list|activities|choices|ideas|options)\b/.test(lower))
     return 'countFingers';
-  if (/\b(modern dance|dance|drums|guitar|keyboard|music|sing)\b/.test(lower)) return 'dance';
+  if (/\b(modern dance|dance|drums|guitar|keyboard|instruments?|music|sing)\b/.test(lower)) return 'dance';
   if (/\b(running|swimming|hockey|team sports?|football|race|run)\b/.test(lower)) return 'sport';
   if (/\b(spell|double l-o-w-a-y|t-o-w-n-s-e-n-d|write|email|facemail|number|phone|call me|text)\b/.test(lower))
     return 'write';
@@ -460,7 +767,7 @@ export function detectSpeakerGesture(
   if (/\b(definitely|of course|ready|easy|proud|i can do|trust me|certainly)\b/.test(lower))
     return 'handsOnHips';
   if (/\b(not yet|why not|difficult|don't know|anyway|maybe)\b/.test(lower)) return 'shrug';
-  if (/\b(turn around|look back|behind you|over there|meet my|this is grace|this is finn|this is daniel)\b/.test(lower))
+  if (/\b(turn around|look back|behind you|over there|meet my|this is grace|this is finn|this is daniel|this is emma)\b/.test(lower))
     return 'turnBody';
   if (/\b(look|website|address|33 alloway|here on|you could|i'm daniel|my name)\b/.test(lower))
     return 'point';

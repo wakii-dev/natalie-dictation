@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import type { SceneId } from '../data/sceneDirector';
+import { SCENE_CATALOG, type SceneId } from '../data/sceneDirector';
 
 export type WeatherMode = 'auto' | 'sunny' | 'rain' | 'autumn' | 'snow' | 'clear';
 export type ResolvedWeather = 'sunny' | 'rain' | 'autumn' | 'snow' | 'clear';
@@ -45,10 +45,18 @@ export function detectWeatherFromContext(
   if (AUTUMN_REGEX.test(combined)) return 'autumn';
   if (SUNNY_REGEX.test(combined)) return 'sunny';
 
-  if (scene === 'outdoors' || scene === 'sports') return 'sunny';
-  if (scene === 'cafe' || scene === 'home') return 'clear';
-  if (scene === 'school' || scene === 'library' || scene === 'hobbies') return 'sunny';
+  if (scene === 'outdoors' || scene === 'sports' || scene === 'beach' || scene === 'market') return 'sunny';
+  if (scene === 'cafe' || scene === 'home' || scene === 'bedroom') return 'clear';
+  if (scene === 'school' || scene === 'classroom' || scene === 'library' || scene === 'hobbies') return 'sunny';
   return 'clear';
+}
+
+export function isSceneIndoor(scene: SceneId): boolean {
+  return SCENE_CATALOG[scene]?.indoor ?? true;
+}
+
+export function isOutdoorWeatherEffect(weather: ResolvedWeather): boolean {
+  return weather === 'rain' || weather === 'autumn' || weather === 'snow';
 }
 
 export function resolveWeather(
@@ -58,8 +66,13 @@ export function resolveWeather(
   scene?: SceneId | null,
   deckTitle?: string
 ): ResolvedWeather {
-  if (mode !== 'auto') return mode;
-  return detectWeatherFromContext(enText, viText, scene, deckTitle);
+  const candidate =
+    mode !== 'auto' ? mode : detectWeatherFromContext(enText, viText, scene, deckTitle);
+  // Completely turn off outdoor weather effects (rain, autumn leaves, snow) on indoor scenes
+  if (scene && isSceneIndoor(scene) && isOutdoorWeatherEffect(candidate)) {
+    return 'clear';
+  }
+  return candidate;
 }
 
 export function getWeatherStageGradient(weather: ResolvedWeather): string {
@@ -76,10 +89,6 @@ export function getWeatherStageGradient(weather: ResolvedWeather): string {
     default:
       return 'linear-gradient(135deg, #0B2545 0%, #133C68 50%, #1769AA 100%)';
   }
-}
-
-export function isSceneIndoor(scene: SceneId): boolean {
-  return scene !== 'outdoors' && scene !== 'sports';
 }
 
 interface DropSpec {
@@ -204,31 +213,28 @@ interface SceneWeatherLayerProps {
   weather: ResolvedWeather;
   variant?: 'cartoon' | 'video';
   indoor?: boolean;
+  scene?: SceneId;
 }
 
 /**
  * Compositor-only atmospheric weather overlay for both the 2D cartoon stage
- * and the lesson subtitle/vocab video player. Respects MotionConfig reducedMotion.
+ * and the lesson subtitle/vocab video player. Automatically hides outdoor
+ * effects (rain, autumn leaves, snow) completely whenever the scene is indoor.
  */
 export function SceneWeatherLayer({
   weather,
   variant = 'cartoon',
   indoor = false,
+  scene,
 }: SceneWeatherLayerProps) {
   const isVideo = variant === 'video';
+  const sceneIsIndoor = indoor || (scene ? isSceneIndoor(scene) : false);
+  const effectiveWeather: ResolvedWeather =
+    sceneIsIndoor && isOutdoorWeatherEffect(weather) ? 'clear' : weather;
 
-  const rainDrops = useMemo(
-    () => makeRainDrops(isVideo ? 36 : indoor ? 22 : 42),
-    [isVideo, indoor]
-  );
-  const autumnLeaves = useMemo(
-    () => makeAutumnLeaves(isVideo ? 16 : indoor ? 8 : 18),
-    [isVideo, indoor]
-  );
-  const snowFlakes = useMemo(
-    () => makeSnowFlakes(isVideo ? 30 : indoor ? 16 : 34),
-    [isVideo, indoor]
-  );
+  const rainDrops = useMemo(() => makeRainDrops(isVideo ? 36 : 42), [isVideo]);
+  const autumnLeaves = useMemo(() => makeAutumnLeaves(isVideo ? 16 : 18), [isVideo]);
+  const snowFlakes = useMemo(() => makeSnowFlakes(isVideo ? 30 : 34), [isVideo]);
 
   const goldenSparkles = useMemo(
     () => [
@@ -255,11 +261,151 @@ export function SceneWeatherLayer({
     []
   );
 
+  // Indoor scenes never rain/snow/drop leaves inside the room — clip strictly to windows!
+  const renderPrecipitationContent = () => (
+    <>
+      {weather === 'rain' && (
+        <>
+          <div
+            className="absolute inset-0"
+            style={{
+              background: isVideo
+                ? 'linear-gradient(180deg, rgba(15, 34, 58, 0.28) 0%, rgba(30, 58, 88, 0.14) 60%, rgba(12, 26, 44, 0.30) 100%)'
+                : indoor
+                ? 'linear-gradient(180deg, rgba(38, 60, 88, 0.34) 0%, rgba(44, 68, 96, 0.22) 100%)'
+                : 'linear-gradient(180deg, rgba(30, 48, 72, 0.34) 0%, rgba(45, 68, 92, 0.14) 55%, rgba(28, 44, 62, 0.28) 100%)',
+            }}
+          />
+          {!indoor && !isVideo && (
+            <motion.div
+              animate={{ opacity: [0, 0, 0.2, 0, 0.08, 0, 0] }}
+              transition={{
+                repeat: Infinity,
+                duration: 14,
+                times: [0, 0.78, 0.795, 0.815, 0.828, 0.85, 1],
+              }}
+              className="absolute inset-0 bg-sky-100"
+            />
+          )}
+          {rainDrops.map((d, i) => (
+            <motion.span
+              key={i}
+              style={{
+                left: `${d.left}%`,
+                top: -28,
+                height: d.len,
+                opacity: indoor ? d.opacity * 0.9 : d.opacity,
+              }}
+              animate={{ y: ['0vh', '112vh'], x: [0, -28], rotate: 14 }}
+              transition={{
+                repeat: Infinity,
+                duration: d.dur,
+                delay: d.delay,
+                ease: 'linear',
+              }}
+              className="absolute w-[1.5px] rounded-full bg-gradient-to-b from-transparent via-sky-100/85 to-sky-200/95 will-change-transform"
+            />
+          ))}
+          {!indoor && !isVideo &&
+            rainRipples.map((r, i) => (
+              <motion.span
+                key={i}
+                style={{ left: r.left, bottom: r.bottom }}
+                animate={{ scale: [0.25, 1.5], opacity: [0.55, 0] }}
+                transition={{ repeat: Infinity, duration: 1.9, delay: r.delay, ease: 'easeOut' }}
+                className="absolute w-7 h-2 rounded-full border border-sky-100/75 -translate-x-1/2"
+              />
+            ))}
+        </>
+      )}
+
+      {weather === 'autumn' && (
+        <>
+          <div
+            className="absolute inset-0"
+            style={{
+              background: isVideo
+                ? 'linear-gradient(135deg, rgba(245, 158, 66, 0.14) 0%, rgba(217, 119, 44, 0.08) 55%, rgba(120, 53, 15, 0.20) 100%)'
+                : indoor
+                ? 'linear-gradient(135deg, rgba(251, 176, 86, 0.26) 0%, rgba(226, 134, 56, 0.14) 100%)'
+                : 'linear-gradient(135deg, rgba(251, 176, 86, 0.20) 0%, rgba(226, 134, 56, 0.10) 55%, rgba(120, 58, 22, 0.18) 100%)',
+            }}
+          />
+          {autumnLeaves.map((leaf, i) => (
+            <motion.div
+              key={i}
+              style={{
+                left: `${leaf.startLeft}%`,
+                top: `${leaf.startTop}%`,
+                width: leaf.size,
+                height: leaf.size,
+              }}
+              animate={{
+                x: [0, leaf.driftX * 0.3, leaf.driftX * 0.1, leaf.driftX * 0.7, leaf.driftX],
+                y: ['0vh', `${leaf.driftY * 0.25}vh`, `${leaf.driftY * 0.55}vh`, `${leaf.driftY * 0.85}vh`, `${leaf.driftY}vh`],
+                rotate: [leaf.rotStart, leaf.rotStart + 85, leaf.rotStart + 40, leaf.rotEnd],
+                scaleX: [1, 0.4, 1, 0.55, 1],
+                opacity: [0, 0.9, 0.9, 0.78, 0],
+              }}
+              transition={{
+                repeat: Infinity,
+                duration: leaf.dur,
+                delay: leaf.delay,
+                ease: 'easeInOut',
+              }}
+              className="absolute will-change-transform"
+            >
+              <AutumnLeafSvg spec={leaf} />
+            </motion.div>
+          ))}
+        </>
+      )}
+
+      {weather === 'snow' && (
+        <>
+          <div
+            className="absolute inset-0"
+            style={{
+              background: isVideo
+                ? 'linear-gradient(180deg, rgba(219, 234, 254, 0.10) 0%, transparent 60%, rgba(186, 230, 253, 0.14) 100%)'
+                : indoor
+                ? 'linear-gradient(180deg, rgba(224, 242, 254, 0.28) 0%, rgba(203, 225, 245, 0.16) 100%)'
+                : 'linear-gradient(180deg, rgba(224, 242, 254, 0.22) 0%, rgba(203, 225, 245, 0.08) 55%, rgba(226, 238, 250, 0.18) 100%)',
+            }}
+          />
+          {snowFlakes.map((f, i) => (
+            <motion.span
+              key={i}
+              style={{
+                left: `${f.left}%`,
+                top: -12,
+                width: f.size,
+                height: f.size,
+                opacity: f.opacity,
+              }}
+              animate={{
+                y: ['0vh', '108vh'],
+                x: [0, f.sway, -f.sway * 0.6, f.sway * 0.5],
+              }}
+              transition={{
+                y: { repeat: Infinity, duration: f.dur, delay: f.delay, ease: 'linear' },
+                x: { repeat: Infinity, duration: f.dur * 0.6, delay: f.delay, ease: 'easeInOut' },
+              }}
+              className={`absolute rounded-full bg-white will-change-transform ${
+                f.blur ? 'blur-[1.5px]' : 'shadow-[0_0_4px_rgba(255,255,255,0.85)]'
+              }`}
+            />
+          ))}
+        </>
+      )}
+    </>
+  );
+
   return (
     <AnimatePresence mode="wait">
-      {weather !== 'clear' && (
+      {effectiveWeather !== 'clear' && (
         <motion.div
-          key={`${weather}-${variant}-${indoor ? 'in' : 'out'}`}
+          key={`${effectiveWeather}-${variant}-${scene ?? (sceneIsIndoor ? 'in' : 'out')}`}
           aria-hidden="true"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -267,8 +413,8 @@ export function SceneWeatherLayer({
           transition={{ duration: 0.62, ease: 'easeInOut' }}
           className="pointer-events-none absolute inset-0 overflow-hidden"
         >
-          {/* === SUNNY GOLDEN SUNLIGHT === */}
-          {weather === 'sunny' && (
+          {/* === SUNNY GOLDEN SUNLIGHT (warm outdoors & subtle window glow indoors) === */}
+          {effectiveWeather === 'sunny' && (
             <>
               <div
                 className="absolute inset-0"
@@ -278,7 +424,6 @@ export function SceneWeatherLayer({
                     : 'radial-gradient(ellipse 65% 58% at 14% 6%, rgba(255, 240, 180, 0.30) 0%, rgba(255, 220, 130, 0.10) 48%, transparent 80%)',
                 }}
               />
-              {/* Sweeping golden diagonal sunbeams */}
               <motion.div
                 animate={{ opacity: [0.22, 0.42, 0.22], rotate: [-1.5, 1.5, -1.5] }}
                 transition={{ repeat: Infinity, duration: 7.5, ease: 'easeInOut' }}
@@ -297,13 +442,11 @@ export function SceneWeatherLayer({
                   }}
                 />
               </motion.div>
-              {/* Soft sun flare orb */}
               <motion.div
                 animate={{ scale: [0.95, 1.1, 0.95], opacity: [0.4, 0.68, 0.4] }}
                 transition={{ repeat: Infinity, duration: 5.8, ease: 'easeInOut' }}
                 className="absolute -top-10 -left-10 w-44 h-44 rounded-full bg-amber-200/50 blur-2xl"
               />
-              {/* Golden floating sparkles */}
               {goldenSparkles.map((s, i) => (
                 <motion.span
                   key={i}
@@ -321,142 +464,12 @@ export function SceneWeatherLayer({
             </>
           )}
 
-          {/* === RAINFALL === */}
-          {weather === 'rain' && (
-            <>
-              <div
-                className="absolute inset-0"
-                style={{
-                  background: isVideo
-                    ? 'linear-gradient(180deg, rgba(15, 34, 58, 0.28) 0%, rgba(30, 58, 88, 0.14) 60%, rgba(12, 26, 44, 0.30) 100%)'
-                    : indoor
-                    ? 'linear-gradient(180deg, rgba(36, 52, 74, 0.20) 0%, rgba(44, 62, 86, 0.08) 100%)'
-                    : 'linear-gradient(180deg, rgba(30, 48, 72, 0.34) 0%, rgba(45, 68, 92, 0.14) 55%, rgba(28, 44, 62, 0.28) 100%)',
-                }}
-              />
-              {/* Subtle rare distant overcast sheen in outdoor rain */}
-              {!indoor && !isVideo && (
-                <motion.div
-                  animate={{ opacity: [0, 0, 0.2, 0, 0.08, 0, 0] }}
-                  transition={{
-                    repeat: Infinity,
-                    duration: 14,
-                    times: [0, 0.78, 0.795, 0.815, 0.828, 0.85, 1],
-                  }}
-                  className="absolute inset-0 bg-sky-100"
-                />
-              )}
-              {/* Diagonal falling rain streaks */}
-              {rainDrops.map((d, i) => (
-                <motion.span
-                  key={i}
-                  style={{
-                    left: `${d.left}%`,
-                    top: -28,
-                    height: d.len,
-                    opacity: indoor ? d.opacity * 0.58 : d.opacity,
-                  }}
-                  animate={{ y: ['0vh', '112vh'], x: [0, -28], rotate: 14 }}
-                  transition={{
-                    repeat: Infinity,
-                    duration: d.dur,
-                    delay: d.delay,
-                    ease: 'linear',
-                  }}
-                  className="absolute w-[1.5px] rounded-full bg-gradient-to-b from-transparent via-sky-100/80 to-sky-200/95 will-change-transform"
-                />
-              ))}
-              {/* Subtle puddle splash ripples on outdoor ground */}
-              {!indoor && !isVideo &&
-                rainRipples.map((r, i) => (
-                  <motion.span
-                    key={i}
-                    style={{ left: r.left, bottom: r.bottom }}
-                    animate={{ scale: [0.25, 1.5], opacity: [0.55, 0] }}
-                    transition={{ repeat: Infinity, duration: 1.9, delay: r.delay, ease: 'easeOut' }}
-                    className="absolute w-7 h-2 rounded-full border border-sky-100/75 -translate-x-1/2"
-                  />
-                ))}
-            </>
-          )}
-
-          {/* === AUTUMN FALLING LEAVES === */}
-          {weather === 'autumn' && (
-            <>
-              <div
-                className="absolute inset-0"
-                style={{
-                  background: isVideo
-                    ? 'linear-gradient(135deg, rgba(245, 158, 66, 0.14) 0%, rgba(217, 119, 44, 0.08) 55%, rgba(120, 53, 15, 0.20) 100%)'
-                    : 'linear-gradient(135deg, rgba(251, 176, 86, 0.20) 0%, rgba(226, 134, 56, 0.10) 55%, rgba(120, 58, 22, 0.18) 100%)',
-                }}
-              />
-              {autumnLeaves.map((leaf, i) => (
-                <motion.div
-                  key={i}
-                  style={{
-                    left: `${leaf.startLeft}%`,
-                    top: `${leaf.startTop}%`,
-                    width: leaf.size,
-                    height: leaf.size,
-                  }}
-                  animate={{
-                    x: [0, leaf.driftX * 0.3, leaf.driftX * 0.1, leaf.driftX * 0.7, leaf.driftX],
-                    y: ['0vh', `${leaf.driftY * 0.25}vh`, `${leaf.driftY * 0.55}vh`, `${leaf.driftY * 0.85}vh`, `${leaf.driftY}vh`],
-                    rotate: [leaf.rotStart, leaf.rotStart + 85, leaf.rotStart + 40, leaf.rotEnd],
-                    scaleX: [1, 0.4, 1, 0.55, 1],
-                    opacity: [0, 0.9, 0.9, 0.78, 0],
-                  }}
-                  transition={{
-                    repeat: Infinity,
-                    duration: leaf.dur,
-                    delay: leaf.delay,
-                    ease: 'easeInOut',
-                  }}
-                  className="absolute will-change-transform"
-                >
-                  <AutumnLeafSvg spec={leaf} />
-                </motion.div>
-              ))}
-            </>
-          )}
-
-          {/* === GENTLE WINTER SNOW === */}
-          {weather === 'snow' && (
-            <>
-              <div
-                className="absolute inset-0"
-                style={{
-                  background: isVideo
-                    ? 'linear-gradient(180deg, rgba(219, 234, 254, 0.10) 0%, transparent 60%, rgba(186, 230, 253, 0.14) 100%)'
-                    : 'linear-gradient(180deg, rgba(224, 242, 254, 0.22) 0%, rgba(203, 225, 245, 0.08) 55%, rgba(226, 238, 250, 0.18) 100%)',
-                }}
-              />
-              {snowFlakes.map((f, i) => (
-                <motion.span
-                  key={i}
-                  style={{
-                    left: `${f.left}%`,
-                    top: -12,
-                    width: f.size,
-                    height: f.size,
-                    opacity: indoor ? f.opacity * 0.65 : f.opacity,
-                  }}
-                  animate={{
-                    y: ['0vh', '108vh'],
-                    x: [0, f.sway, -f.sway * 0.6, f.sway * 0.5],
-                  }}
-                  transition={{
-                    y: { repeat: Infinity, duration: f.dur, delay: f.delay, ease: 'linear' },
-                    x: { repeat: Infinity, duration: f.dur * 0.6, delay: f.delay, ease: 'easeInOut' },
-                  }}
-                  className={`absolute rounded-full bg-white will-change-transform ${
-                    f.blur ? 'blur-[1.5px]' : 'shadow-[0_0_4px_rgba(255,255,255,0.85)]'
-                  }`}
-                />
-              ))}
-            </>
-          )}
+          {/* === OUTDOOR RAIN / AUTUMN LEAVES / SNOW (never rendered indoors!) === */}
+          {!sceneIsIndoor &&
+            (effectiveWeather === 'rain' ||
+              effectiveWeather === 'autumn' ||
+              effectiveWeather === 'snow') &&
+            renderPrecipitationContent()}
         </motion.div>
       )}
     </AnimatePresence>

@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Eye, EyeOff, Pause, Play, Search, Sparkles, Trophy, Volume2, X } from 'lucide-react';
+import { AlertCircle, Check, Eye, EyeOff, Pause, Play, Search, Sparkles, Trophy, Volume2, X } from 'lucide-react';
 import type { AccentCode, DeckType, VocabItem } from '../data/flyersDecks';
 import { playItemSegment, playItemSegmentPromise, stopDictationAudio } from '../utils/audioPlayer';
 import { formatSecLabel } from '../utils/passageParser';
+import {
+  MISTAKE_SOURCE_LABELS,
+  type MistakeEntry,
+} from '../utils/reviewMistakesStorage';
 import { speakEnglish, formatPos } from '../utils/speech';
 import { playCelebrationFanfareFx } from '../utils/soundFx';
 import { ExampleSentence } from './ExampleSentence';
@@ -15,12 +19,16 @@ interface WordBankViewProps {
   audioUrl?: string | null;
   items: VocabItem[];
   masteryMap: Record<string, boolean>;
+  reviewEntries?: MistakeEntry[];
+  initialFilter?: FilterState;
+  onDismissMistake?: (itemId: string) => void;
+  onPracticeReview?: () => void;
   onToggleMastery: (itemId: string) => void;
   onPracticeWord: (index: number) => void;
   onWordAction?: () => void;
 }
 
-type FilterState = 'all' | 'mastered' | 'learning';
+type FilterState = 'all' | 'mastered' | 'learning' | 'review';
 
 export function WordBankView({
   deckTitle,
@@ -29,17 +37,33 @@ export function WordBankView({
   audioUrl,
   items,
   masteryMap,
+  reviewEntries = [],
+  initialFilter = 'all',
+  onDismissMistake,
+  onPracticeReview,
   onToggleMastery,
   onPracticeWord,
   onWordAction,
 }: WordBankViewProps) {
   const isDictation = deckType === 'dictation';
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<FilterState>('all');
+  const [filter, setFilter] = useState<FilterState>(initialFilter);
   const [showViTranscript, setShowViTranscript] = useState(true);
   const [playingAll, setPlayingAll] = useState(false);
   const [activeReadingIdx, setActiveReadingIdx] = useState<number | null>(null);
   const playAllAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    setFilter(initialFilter);
+  }, [initialFilter]);
+
+  const reviewById = useMemo(() => {
+    const map: Record<string, MistakeEntry> = {};
+    for (const e of reviewEntries) {
+      map[e.itemId] = e;
+    }
+    return map;
+  }, [reviewEntries]);
 
   useEffect(() => {
     return () => {
@@ -53,7 +77,9 @@ export function WordBankView({
     return items
       .map((item, originalIndex) => ({ item, originalIndex }))
       .filter(({ item }) => {
-        if (!isDictation) {
+        if (filter === 'review') {
+          if (!reviewById[item.id]) return false;
+        } else if (!isDictation) {
           const isMastered = Boolean(masteryMap[item.id]);
           if (filter === 'mastered' && !isMastered) return false;
           if (filter === 'learning' && isMastered) return false;
@@ -66,7 +92,7 @@ export function WordBankView({
           (item.pos ?? '').toLowerCase().includes(q)
         );
       });
-  }, [items, masteryMap, query, filter, isDictation]);
+  }, [items, masteryMap, query, filter, isDictation, reviewById]);
 
   const masteredCount = items.filter((item) => masteryMap[item.id]).length;
   const [showCelebration, setShowCelebration] = useState(false);
@@ -165,6 +191,43 @@ export function WordBankView({
           </div>
         </div>
 
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+            <button
+              type="button"
+              onClick={() => setFilter('all')}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                filter !== 'review' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Tất cả ({items.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilter('review')}
+              className={`inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+                filter === 'review'
+                  ? 'bg-rose-600 text-white shadow-xs'
+                  : reviewEntries.length > 0
+                  ? 'text-rose-700 hover:bg-rose-50'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <AlertCircle className="w-3.5 h-3.5" />
+              Cần ôn lại ({reviewEntries.length})
+            </button>
+          </div>
+          {filter === 'review' && reviewEntries.length > 0 && onPracticeReview && (
+            <button
+              type="button"
+              onClick={onPracticeReview}
+              className="px-3.5 py-1.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition-colors whitespace-nowrap"
+            >
+              Luyện tất cả câu sai ({reviewEntries.length})
+            </button>
+          )}
+        </div>
+
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
@@ -178,12 +241,15 @@ export function WordBankView({
 
         {filtered.length === 0 ? (
           <p className="py-10 text-center text-sm text-slate-500">
-            Không tìm thấy câu nào phù hợp.
+            {filter === 'review'
+              ? 'Chưa có câu nào bị sai nhiều lần. Khi bạn trả lời sai từ 2 lần trở lên ở bài nghe, hệ thống sẽ tự động lưu vào đây để ôn lại.'
+              : 'Không tìm thấy câu nào phù hợp.'}
           </p>
         ) : (
           <div className="space-y-2.5">
             {filtered.map(({ item, originalIndex }) => {
               const isReading = activeReadingIdx === originalIndex;
+              const mistake = reviewById[item.id];
               const hasTime =
                 typeof item.startSec === 'number' &&
                 typeof item.endSec === 'number' &&
@@ -214,6 +280,14 @@ export function WordBankView({
                             {formatSecLabel(item.startSec)} – {formatSecLabel(item.endSec)}
                           </span>
                         )}
+                        {mistake && (
+                          <span className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-700">
+                            Sai {mistake.wrongCount} lần
+                            {mistake.sources.length > 0
+                              ? ` · ${mistake.sources.map((s) => MISTAKE_SOURCE_LABELS[s]).join(', ')}`
+                              : ''}
+                          </span>
+                        )}
                       </div>
                       <p className="text-sm sm:text-base font-semibold text-slate-900 leading-relaxed">
                         {item.en}
@@ -225,7 +299,7 @@ export function WordBankView({
                       )}
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => {
@@ -246,6 +320,16 @@ export function WordBankView({
                         <Volume2 className="w-3.5 h-3.5 text-[#1769AA]" />
                         Nghe
                       </button>
+                      {mistake && onDismissMistake && (
+                        <button
+                          type="button"
+                          onClick={() => onDismissMistake(item.id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          Đã nhớ
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => onPracticeWord(originalIndex)}
@@ -305,7 +389,7 @@ export function WordBankView({
           </p>
         </div>
 
-        <div className="grid grid-cols-3 sm:flex items-center gap-1 p-1 bg-slate-100 rounded-lg w-full sm:w-auto self-start">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg w-full sm:w-auto self-start">
           <button
             type="button"
             onClick={() => {
@@ -324,6 +408,23 @@ export function WordBankView({
             type="button"
             onClick={() => {
               onWordAction?.();
+              setFilter('review');
+            }}
+            className={`inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              filter === 'review'
+                ? 'bg-rose-600 text-white shadow-xs'
+                : reviewEntries.length > 0
+                ? 'text-rose-700 hover:bg-rose-50'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <AlertCircle className="w-3.5 h-3.5" />
+            Cần ôn lại ({reviewEntries.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onWordAction?.();
               setFilter('learning');
             }}
             className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
@@ -332,7 +433,7 @@ export function WordBankView({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Cần ôn
+            Chưa thuộc
           </button>
           <button
             type="button"
@@ -351,6 +452,21 @@ export function WordBankView({
         </div>
       </div>
 
+      {filter === 'review' && reviewEntries.length > 0 && onPracticeReview && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50/75 px-3.5 py-2.5">
+          <p className="text-xs sm:text-sm font-medium text-rose-900">
+            Có <strong>{reviewEntries.length}</strong> từ bạn trả lời sai nhiều lần trong bài nghe hoặc gõ chữ.
+          </p>
+          <button
+            type="button"
+            onClick={onPracticeReview}
+            className="px-3.5 py-1.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition-colors whitespace-nowrap"
+          >
+            Luyện tất cả ({reviewEntries.length})
+          </button>
+        </div>
+      )}
+
       <div className="mt-5 relative">
         <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
@@ -364,7 +480,9 @@ export function WordBankView({
 
       {filtered.length === 0 ? (
         <div className="py-12 text-center text-sm text-slate-500">
-          Không tìm thấy từ vựng nào phù hợp.
+          {filter === 'review'
+            ? 'Chưa có từ nào bị sai nhiều lần. Khi bạn trả lời sai từ 2 lần trở lên ở bài nghe hoặc gõ chữ, ứng dụng sẽ tự động lưu vào đây để ôn lại.'
+            : 'Không tìm thấy từ vựng nào phù hợp.'}
         </div>
       ) : (
         <>
@@ -401,12 +519,18 @@ export function WordBankView({
 
                     <span
                       className={`text-[11px] font-semibold px-2 py-0.5 rounded-md whitespace-nowrap shrink-0 ${
-                        isMastered
+                        reviewById[item.id]
+                          ? 'bg-rose-100 text-rose-800'
+                          : isMastered
                           ? 'bg-emerald-50 text-emerald-700'
                           : 'bg-slate-100 text-slate-600'
                       }`}
                     >
-                      {isMastered ? 'Đã thuộc' : 'Cần ôn'}
+                      {reviewById[item.id]
+                        ? `Sai ${reviewById[item.id].wrongCount} lần`
+                        : isMastered
+                        ? 'Đã thuộc'
+                        : 'Cần ôn'}
                     </span>
                   </div>
 
@@ -438,6 +562,15 @@ export function WordBankView({
                         <Check className="w-3.5 h-3.5" />
                         {isMastered ? 'Đã thuộc' : 'Đánh dấu'}
                       </button>
+                      {reviewById[item.id] && onDismissMistake && (
+                        <button
+                          type="button"
+                          onClick={() => onDismissMistake(item.id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg transition-colors"
+                        >
+                          Đã nhớ
+                        </button>
+                      )}
                     </div>
 
                     <button
@@ -496,13 +629,28 @@ export function WordBankView({
                       </td>
                       <td className="py-3.5 px-4 text-slate-700 font-medium">{item.vi}</td>
                       <td className="py-3.5 px-4">
-                        <span
-                          className={`text-xs font-medium whitespace-nowrap ${
-                            isMastered ? 'text-emerald-700' : 'text-slate-500'
-                          }`}
-                        >
-                          {isMastered ? 'Đã thuộc' : 'Cần ôn'}
-                        </span>
+                        {reviewById[item.id] ? (
+                          <div className="space-y-0.5">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700 whitespace-nowrap">
+                              Sai {reviewById[item.id].wrongCount} lần
+                            </span>
+                            {reviewById[item.id].sources.length > 0 && (
+                              <p className="text-[11px] text-rose-600/90 whitespace-nowrap">
+                                {reviewById[item.id].sources
+                                  .map((s) => MISTAKE_SOURCE_LABELS[s])
+                                  .join(', ')}
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <span
+                            className={`text-xs font-medium whitespace-nowrap ${
+                              isMastered ? 'text-emerald-700' : 'text-slate-500'
+                            }`}
+                          >
+                            {isMastered ? 'Đã thuộc' : 'Cần ôn'}
+                          </span>
+                        )}
                       </td>
                       <td className="py-3.5 px-4">
                         <div className="flex items-center justify-end gap-2">
@@ -531,6 +679,15 @@ export function WordBankView({
                           >
                             <Check className="w-4 h-4" />
                           </button>
+                          {reviewById[item.id] && onDismissMistake && (
+                            <button
+                              type="button"
+                              onClick={() => onDismissMistake(item.id)}
+                              className="px-2 py-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-md transition-colors whitespace-nowrap shrink-0"
+                            >
+                              Đã nhớ
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => onPracticeWord(originalIndex)}

@@ -19,6 +19,7 @@ interface TypingQuizProps {
   answeredIds: Record<string, 'correct' | 'wrong'>;
   onIndexChange: (index: number) => void;
   onResult: (itemId: string, isCorrect: boolean) => void;
+  onMistake?: (itemId: string) => void;
   onRestart: () => void;
   onRetryMissed: (missedItems: VocabItem[]) => void;
 }
@@ -86,6 +87,7 @@ export function TypingQuiz({
   answeredIds,
   onIndexChange,
   onResult,
+  onMistake,
   onRestart,
   onRetryMissed,
 }: TypingQuizProps) {
@@ -223,6 +225,7 @@ export function TypingQuiz({
       if (answeredIds[currentItem.id] === undefined) {
         onResult(currentItem.id, false);
       }
+      onMistake?.(currentItem.id);
       setFeedback({
         status: 'wrong',
         message: 'Chưa đúng. Hãy thử lại hoặc bấm Bỏ qua.',
@@ -239,6 +242,7 @@ export function TypingQuiz({
     if (answeredIds[currentItem.id] === undefined) {
       onResult(currentItem.id, false);
     }
+    onMistake?.(currentItem.id);
     if (autoSpeak) {
       speakEnglish(currentItem.en);
     }

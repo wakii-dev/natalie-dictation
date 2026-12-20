@@ -38,6 +38,7 @@ interface DictationPassageQuizProps {
   answeredIds: Record<string, 'correct' | 'wrong'>;
   onIndexChange: (index: number) => void;
   onResult: (itemId: string, isCorrect: boolean) => void;
+  onMistake?: (itemId: string) => void;
   onRestart: () => void;
   onRetryMissed: (missedItems: VocabItem[]) => void;
 }
@@ -54,6 +55,7 @@ export function DictationPassageQuiz({
   answeredIds,
   onIndexChange,
   onResult,
+  onMistake,
   onRestart,
   onRetryMissed,
 }: DictationPassageQuizProps) {
@@ -253,6 +255,7 @@ export function DictationPassageQuiz({
         if (answeredIds[currentItem.id] === undefined) {
           onResult(currentItem.id, false);
         }
+        onMistake?.(currentItem.id);
         const rightCount = nextChecks.filter((c) => c === 'correct').length;
         setFeedback({
           status: 'wrong',
@@ -289,6 +292,7 @@ export function DictationPassageQuiz({
       if (answeredIds[currentItem.id] === undefined) {
         onResult(currentItem.id, false);
       }
+      onMistake?.(currentItem.id);
       setFeedback({
         status: 'wrong',
         message: 'Gần đúng rồi! Xem màu chữ bên dưới để sửa trực tiếp trong ô nhé.',
@@ -303,6 +307,7 @@ export function DictationPassageQuiz({
     if (answeredIds[currentItem.id] === undefined) {
       onResult(currentItem.id, false);
     }
+    onMistake?.(currentItem.id);
     if (mode === 'cloze' && clozeData) {
       setClozeValues(clozeData.answers);
       setClozeChecks(new Array(clozeData.answers.length).fill('correct'));

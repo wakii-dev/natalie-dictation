@@ -709,101 +709,214 @@ function WarmLampHalo({ leftPct, topPct, size = 56 }: { leftPct: number; topPct:
  * background extras feel naturally embedded inside each watercolor scene.
  */
 export function SceneLivingWorld({ scene }: { scene: SceneId }) {
-  if (scene === 'outdoors' || scene === 'sports') {
+  if (scene === 'outdoors') {
     return (
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-0">
-        {/* Drifting warm watercolor clouds */}
         <DriftingCloud leftPct={36} topPct={7} widthPct={13} driftX={26} duration={34} opacity={0.34} />
         <DriftingCloud leftPct={54} topPct={18} widthPct={10} driftX={-20} duration={28} delay={4} opacity={0.28} />
-
-        {/* Flying birds in sky */}
         <FlyingBird startX="32%" endX="68%" topPct={13} size={18} duration={15} delay={0} flapDur={0.5} color="#4A3C31" />
         <FlyingBird startX="28%" endX="70%" topPct={17} size={13} duration={16.5} delay={1.4} flapDur={0.44} color="#5B4D41" />
         <FlyingBird startX="66%" endX="30%" topPct={24} size={12} duration={18} delay={4.2} flapDur={0.52} color="#5A4D42" flip />
-
-        {/* Extra kite for sports scene */}
-        {scene === 'sports' && <FloatingKite leftPct={48} topPct={11} />}
-
-        {/* Top-left swaying tree canopy sprigs */}
         <SwayingFoliageSprig leftPct={12} topPct={4} widthPct={12} rotateBase={8} swayDeg={3.5} duration={5.2} color="#5B7A34" highlight="#90B150" />
         <SwayingFoliageSprig leftPct={24} topPct={0} widthPct={11} rotateBase={16} swayDeg={4} duration={6.1} delay={0.8} color="#6D8D3E" highlight="#A7C465" />
-
-        {/* Falling green leaves & pink blossom petals */}
         <FallingPetalOrLeaf leftPct={18} topPct={10} endX={65} endY={220} size={10} duration={10.5} delay={0} kind="leaf" />
         <FallingPetalOrLeaf leftPct={31} topPct={8} endX={-45} endY={240} size={9} duration={12} delay={2.6} kind="leaf" />
         <FallingPetalOrLeaf leftPct={10} topPct={46} endX={52} endY={120} size={9} duration={9.4} delay={1.2} kind="petal" />
-        <FallingPetalOrLeaf leftPct={19} topPct={50} endX={40} endY={110} size={8} duration={10.8} delay={4.5} kind="petal" />
-
-        {/* Perched sparrow on black lamppost arm */}
         <PerchedSparrow leftPct={40.4} topPct={41.2} size={19} />
-
-        {/* Background extras scaled to distant horizon */}
-        {scene === 'sports' ? (
-          <>
-            <TinySportsDuo leftPct={14} footYPct={65.5} />
-            <TinyWalkerExtra
-              startX="30%"
-              endX="10%"
-              footYPct={63.5}
-              heightPct={8.8}
-              duration={15}
-              delay={1}
-              coatColor="#E07B56"
-              pantsColor="#394B5C"
-              facing="left"
-              opacity={0.68}
-            />
-          </>
-        ) : (
-          <>
-            <TinyWalkerExtra
-              startX="4%"
-              endX="25%"
-              footYPct={64.5}
-              heightPct={9.2}
-              duration={23}
-              delay={0}
-              coatColor="#6F95A8"
-              pantsColor="#4A4540"
-              prop="tote"
-              opacity={0.7}
-            />
-            <TinyWalkerExtra
-              startX="26%"
-              endX="6%"
-              footYPct={66.2}
-              heightPct={8.6}
-              duration={21}
-              delay={7}
-              coatColor="#C98856"
-              pantsColor="#434C54"
-              facing="left"
-              prop="dog"
-              opacity={0.66}
-            />
-          </>
-        )}
-
-        {/* Ginger cat sitting on brick garden wall */}
+        <TinyWalkerExtra startX="4%" endX="25%" footYPct={64.5} heightPct={9.2} duration={23} delay={0} coatColor="#6F95A8" pantsColor="#4A4540" prop="tote" opacity={0.7} />
+        <TinyWalkerExtra startX="26%" endX="6%" footYPct={66.2} heightPct={8.6} duration={21} delay={7} coatColor="#C98856" pantsColor="#434C54" facing="left" prop="dog" opacity={0.66} />
         <TinyCat leftPct={78.5} topPct={69} size={24} fur="#D98B4D" stripe="#A65E2B" />
-
-        {/* Swaying grass tufts & tiny daisies along park edge */}
         <SwayingGrassTuft leftPct={4.5} bottomPct={22} size={24} duration={4.4} tone="#6A8D3A" withFlowers />
         <SwayingGrassTuft leftPct={13.5} bottomPct={18} size={22} duration={3.9} delay={0.6} tone="#7A9C44" />
         <SwayingGrassTuft leftPct={32.5} bottomPct={20} size={22} duration={4.8} delay={1.2} tone="#73953E" withFlowers flowerColor="#FFE5EC" />
         <SwayingGrassTuft leftPct={56} bottomPct={6} size={26} duration={4.2} delay={0.3} tone="#5D8134" withFlowers flowerColor="#DCE7FF" />
-
-        {/* Butterflies hovering near foreground lavender & hydrangea flower bush */}
         <FlutteringButterfly leftPct={44} topPct={76} size={16} wingColor="#F5B8C8" accentColor="#FFF5B8" driftX={26} driftY={14} duration={8.2} />
         <FlutteringButterfly leftPct={51} topPct={81} size={13} wingColor="#B7D2FA" accentColor="#FFF8D0" driftX={-22} driftY={12} duration={7.1} delay={1.5} />
       </div>
     );
   }
 
-  if (scene === 'school' || scene === 'library') {
+  if (scene === 'sports') {
     return (
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-0">
-        {/* Birds & breeze clipped neatly OUTSIDE the arched left windows */}
+        <DriftingCloud leftPct={28} topPct={12} widthPct={14} driftX={32} duration={32} opacity={0.32} />
+        <DriftingCloud leftPct={58} topPct={9} widthPct={12} driftX={-26} duration={29} delay={3} opacity={0.28} />
+        <FlyingBird startX="26%" endX="86%" topPct={14} size={17} duration={14} flapDur={0.5} color="#4A3C31" />
+        <FlyingBird startX="82%" endX="28%" topPct={22} size={12} duration={17} delay={3.4} flapDur={0.48} color="#5B4D41" flip />
+        <FloatingKite leftPct={47} topPct={17} />
+        <SwayingFoliageSprig leftPct={1} topPct={4} widthPct={15} rotateBase={6} swayDeg={3.6} duration={5.2} color="#5A7B35" highlight="#8EB252" opacity={0.55} />
+        <SwayingFoliageSprig leftPct={13} topPct={12} widthPct={11} rotateBase={14} swayDeg={3.8} duration={6.0} delay={1.1} color="#6C8C3D" highlight="#A6C262" opacity={0.48} />
+        <TinySportsDuo leftPct={75} footYPct={59} />
+        <TinyWalkerExtra startX="14%" endX="38%" footYPct={57.5} heightPct={8.2} duration={14} delay={0.8} coatColor="#E07B56" pantsColor="#394B5C" opacity={0.68} />
+        <SwayingGrassTuft leftPct={4} bottomPct={18} size={24} duration={4.3} tone="#6A8D3A" withFlowers />
+        <SwayingGrassTuft leftPct={88} bottomPct={20} size={22} duration={4.7} delay={0.8} tone="#5F8433" />
+        <FlutteringButterfly leftPct={18} topPct={76} size={14} wingColor="#F5B8C8" accentColor="#FFF5B8" driftX={24} driftY={12} duration={7.8} />
+      </div>
+    );
+  }
+
+  if (scene === 'beach') {
+    return (
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-0">
+        <DriftingCloud leftPct={10} topPct={12} widthPct={15} driftX={34} duration={36} opacity={0.34} />
+        <DriftingCloud leftPct={56} topPct={10} widthPct={14} driftX={-24} duration={30} delay={4} opacity={0.28} />
+        {/* Seagulls drifting above lighthouse & waves */}
+        <FlyingBird startX="12%" endX="86%" topPct={18} size={19} duration={15} flapDur={0.75} color="#4A5A6A" bob={8} />
+        <FlyingBird startX="84%" endX="20%" topPct={24} size={14} duration={18} delay={3.2} flapDur={0.7} color="#5B6E80" bob={6} flip />
+        {/* Gentle bobbing sailboat shimmer & lighthouse glint */}
+        <motion.span
+          style={{ left: '69.2%', top: '30.8%' }}
+          animate={{ opacity: [0.25, 0.9, 0.25], scale: [0.85, 1.45, 0.85] }}
+          transition={{ repeat: Infinity, duration: 3.4, ease: 'easeInOut' }}
+          className="absolute -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-amber-100/80 blur-[3px]"
+        />
+        {/* Swaying coastal dune grass on left */}
+        <SwayingGrassTuft leftPct={3} bottomPct={34} size={32} duration={4.1} tone="#7D964B" />
+        <SwayingGrassTuft leftPct={18} bottomPct={32} size={26} duration={4.6} delay={0.6} tone="#89A052" />
+        <SwayingGrassTuft leftPct={28} bottomPct={40} size={24} duration={3.9} delay={1.2} tone="#789248" />
+        {/* Subtle distant shimmering sea glints */}
+        {[
+          { x: '34%', y: '53%', d: 0 },
+          { x: '48%', y: '55%', d: 1.1 },
+          { x: '59%', y: '52%', d: 2.0 },
+        ].map((g, i) => (
+          <motion.span
+            key={i}
+            style={{ left: g.x, top: g.y }}
+            animate={{ opacity: [0.15, 0.72, 0.15], scaleX: [0.8, 1.35, 0.8] }}
+            transition={{ repeat: Infinity, duration: 3.2, delay: g.d, ease: 'easeInOut' }}
+            className="absolute w-7 h-[2px] rounded-full bg-white/85"
+          />
+        ))}
+      </div>
+    );
+  }
+
+  if (scene === 'market') {
+    return (
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-0">
+        <DriftingCloud leftPct={38} topPct={4} widthPct={13} driftX={22} duration={32} opacity={0.32} />
+        <FlyingBird startX="34%" endX="68%" topPct={12} size={14} duration={13} color="#58534E" />
+        {/* Gentle swaying tree sprigs peeking near townhouses */}
+        <SwayingFoliageSprig leftPct={31} topPct={34} widthPct={9} rotateBase={-12} swayDeg={3} duration={5.4} color="#6D8F42" highlight="#A3C265" opacity={0.48} />
+        <SwayingFoliageSprig leftPct={68} topPct={32} widthPct={8} rotateBase={14} swayDeg={2.8} duration={5.0} delay={0.9} color="#6E9244" highlight="#A5C467" opacity={0.48} />
+        {/* Distant townsfolk strolling down the lane */}
+        <TinyWalkerExtra startX="44%" endX="60%" footYPct={63} heightPct={9.2} duration={20} coatColor="#8F654F" pantsColor="#3F424A" prop="tote" opacity={0.68} />
+        <TinyCat leftPct={71.5} topPct={69} size={22} fur="#D88B4E" stripe="#9C592B" />
+        <FlutteringButterfly leftPct={76} topPct={64} size={15} wingColor="#D5C6FA" accentColor="#FFF5B8" driftX={22} driftY={12} duration={7.6} />
+        <FlutteringButterfly leftPct={90} topPct={68} size={13} wingColor="#F5B8C8" accentColor="#FFF8D0" driftX={-18} driftY={10} duration={6.8} delay={1.3} />
+        {/* Soft evening lantern twinkle */}
+        <WarmLampHalo leftPct={63.3} topPct={44} size={52} />
+      </div>
+    );
+  }
+
+  if (scene === 'cafe') {
+    return (
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-0">
+        {/* Birds clipped strictly outside the right arched windows */}
+        <div
+          className="absolute inset-0 overflow-hidden"
+          style={{ clipPath: 'polygon(78% 6%, 100% 6%, 100% 64%, 78% 64%)' }}
+        >
+          <FlyingBird startX="78%" endX="100%" topPct={18} size={11} duration={11} color="#5D6466" />
+          <FlyingBird startX="99%" endX="79%" topPct={26} size={9} duration={13} delay={3.8} color="#6D7476" flip />
+        </div>
+        {/* Warm pendant lamp halos */}
+        <WarmLampHalo leftPct={18.8} topPct={21} size={58} />
+        <WarmLampHalo leftPct={25.8} topPct={26} size={46} />
+        <WarmLampHalo leftPct={55.2} topPct={34} size={46} />
+        <WarmLampHalo leftPct={66.8} topPct={29} size={52} />
+        {/* Espresso machine & table cup steam wisps */}
+        <SteamWisps leftPct={11.5} topPct={52.5} count={4} />
+        <SteamWisps leftPct={69.5} topPct={67.5} count={2} />
+        {/* Subtle potted herbs on right window sill */}
+        <SwayingGrassTuft leftPct={82} bottomPct={34} size={22} duration={4.6} tone="#5F863B" withFlowers flowerColor="#EE6A64" />
+        <SwayingGrassTuft leftPct={94} bottomPct={28} size={20} duration={5.2} delay={0.8} tone="#648B40" />
+        {/* Subtle distant barista behind pastry counter */}
+        <TinySeatedReader leftPct={17.5} topPct={53} heightPct={10.5} sweater="#6E5242" opacity={0.48} />
+      </div>
+    );
+  }
+
+  if (scene === 'library') {
+    return (
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-0">
+        {/* Birds & breeze clipped neatly outside the three tall arched left windows */}
+        <div
+          className="absolute inset-0 overflow-hidden"
+          style={{ clipPath: 'polygon(3% 6%, 43% 6%, 43% 68%, 3% 68%)' }}
+        >
+          <FlyingBird startX="6%" endX="42%" topPct={18} size={11} duration={12} color="#5A666C" />
+          <FlyingBird startX="41%" endX="8%" topPct={26} size={9} duration={14} delay={4.2} color="#68747A" flip />
+        </div>
+        <SwayingFoliageSprig leftPct={5} topPct={62} widthPct={13} rotateBase={-18} swayDeg={2.5} duration={5.4} origin="bottom center" color="#5D8439" highlight="#96BD5E" opacity={0.42} />
+        <WarmLampHalo leftPct={39.5} topPct={52.5} size={62} />
+        <TinySeatedReader leftPct={44} topPct={56.5} heightPct={11.5} sweater="#7F6652" opacity={0.58} />
+      </div>
+    );
+  }
+
+  if (scene === 'home') {
+    return (
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-0">
+        {/* Birds clipped inside the right garden window */}
+        <div
+          className="absolute inset-0 overflow-hidden"
+          style={{ clipPath: 'polygon(80% 12%, 97% 12%, 97% 52%, 80% 52%)' }}
+        >
+          <FlyingBird startX="80%" endX="97%" topPct={22} size={10} duration={10} color="#5C6364" />
+        </div>
+        <WarmLampHalo leftPct={19.6} topPct={29.5} size={74} />
+        {/* Gentle monstera & sill geranium sway */}
+        <SwayingFoliageSprig leftPct={21} topPct={42} widthPct={10} rotateBase={-18} swayDeg={2.4} duration={5.5} origin="bottom center" color="#527B3A" highlight="#8CB05D" opacity={0.42} />
+        <SwayingGrassTuft leftPct={81.5} bottomPct={44} size={22} duration={4.5} tone="#5F863B" withFlowers flowerColor="#EE6A64" />
+        {/* Sleepy ginger cat curled on the mustard sofa */}
+        <TinyCat leftPct={39} topPct={58.5} size={25} fur="#D98B4E" stripe="#A15D2C" sleeping />
+      </div>
+    );
+  }
+
+  if (scene === 'classroom') {
+    return (
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-0">
+        {/* Birds clipped neatly behind left arched classroom windows */}
+        <div
+          className="absolute inset-0 overflow-hidden"
+          style={{ clipPath: 'polygon(0% 4%, 36% 4%, 36% 62%, 0% 62%)' }}
+        >
+          <FlyingBird startX="2%" endX="35%" topPct={18} size={11} duration={11} color="#58636A" />
+        </div>
+        <WarmLampHalo leftPct={66.5} topPct={6.5} size={68} />
+        <SwayingGrassTuft leftPct={3} bottomPct={42} size={22} duration={4.8} tone="#5F863B" withFlowers flowerColor="#EE6A64" />
+        <SwayingFoliageSprig leftPct={11} topPct={42} widthPct={8} rotateBase={-12} swayDeg={2.5} duration={5.3} origin="bottom center" color="#558038" highlight="#8FB25B" opacity={0.42} />
+      </div>
+    );
+  }
+
+  if (scene === 'bedroom') {
+    return (
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-0">
+        {/* Soft bird glimpse outside right garden window */}
+        <div
+          className="absolute inset-0 overflow-hidden"
+          style={{ clipPath: 'polygon(71% 14%, 92% 14%, 92% 54%, 71% 54%)' }}
+        >
+          <FlyingBird startX="71%" endX="92%" topPct={24} size={9} duration={10.5} color="#5D6466" />
+        </div>
+        {/* Cozy twinkling string fairy lights above bed & desk */}
+        <FairyLightsOverlay />
+        <WarmLampHalo leftPct={70.8} topPct={51} size={68} />
+        <SwayingFoliageSprig leftPct={82} topPct={44} widthPct={8.5} rotateBase={-8} swayDeg={2.5} duration={5.6} origin="bottom center" color="#5D843B" highlight="#95BD5C" opacity={0.42} />
+        {/* Sleepy ginger cat curled on the quilt */}
+        <TinyCat leftPct={28.5} topPct={65.5} size={24} fur="#DC8F50" stripe="#A55E2B" sleeping flip />
+      </div>
+    );
+  }
+
+  if (scene === 'school') {
+    return (
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-0">
         <div
           className="absolute inset-0 overflow-hidden"
           style={{ clipPath: 'polygon(0% 0%, 30% 0%, 30% 56%, 0% 56%)' }}
@@ -812,179 +925,37 @@ export function SceneLivingWorld({ scene }: { scene: SceneId }) {
           <FlyingBird startX="29%" endX="5%" topPct={24} size={9} duration={13} delay={4.2} color="#69747A" flip />
           <FallingPetalOrLeaf leftPct={14} topPct={18} endX={36} endY={110} size={8} duration={9.5} delay={0.5} kind="leaf" />
         </div>
-        <div
-          className="absolute inset-0 overflow-hidden"
-          style={{ clipPath: 'polygon(38% 14%, 50% 14%, 50% 52%, 38% 52%)' }}
-        >
-          <FlyingBird startX="37%" endX="51%" topPct={24} size={9} duration={12} delay={2.8} color="#606B72" />
-        </div>
-
-        {/* Swaying courtyard tree hint outside main window */}
-        <SwayingFoliageSprig
-          leftPct={14}
-          topPct={20}
-          widthPct={9}
-          rotateBase={-6}
-          swayDeg={3}
-          duration={5.8}
-          color="#7D9E5C"
-          highlight="#B0C980"
-          opacity={0.45}
-        />
-
-        {/* Subtle breathing fronds over potted fern & fiddle-leaf fig */}
-        <SwayingFoliageSprig
-          leftPct={20}
-          topPct={58}
-          widthPct={11}
-          rotateBase={-24}
-          swayDeg={2.8}
-          duration={4.9}
-          origin="bottom center"
-          color="#5F8739"
-          highlight="#95BD5A"
-          opacity={0.48}
-        />
-        <SwayingFoliageSprig
-          leftPct={32}
-          topPct={49}
-          widthPct={9}
-          rotateBase={-12}
-          swayDeg={2.6}
-          duration={5.6}
-          delay={1.1}
-          origin="bottom center"
-          color="#4F7935"
-          highlight="#85AF54"
-          opacity={0.42}
-        />
-
-        {/* Distant hallway extras */}
-        <TinyWalkerExtra
-          startX={scene === 'library' ? '73%' : '56%'}
-          endX={scene === 'library' ? '56%' : '73%'}
-          footYPct={63}
-          heightPct={12}
-          duration={20}
-          delay={0.5}
-          coatColor={scene === 'library' ? '#7D6A58' : '#587899'}
-          pantsColor="#3B3D42"
-          prop="books"
-          facing={scene === 'library' ? 'left' : 'right'}
-          opacity={0.56}
-        />
-        <TinySeatedReader
-          leftPct={scene === 'library' ? 58.2 : 71.8}
-          topPct={54.2}
-          heightPct={11.5}
-          sweater={scene === 'library' ? '#8A6D53' : '#64856F'}
-          opacity={0.62}
-        />
-        {scene === 'library' && (
-          <TinyCat leftPct={64.2} topPct={59.5} size={18} fur="#C98650" stripe="#9A5B2C" sleeping />
-        )}
-
-        {/* Warm pulse on hallway reading lamp */}
+        <SwayingFoliageSprig leftPct={20} topPct={58} widthPct={11} rotateBase={-24} swayDeg={2.8} duration={4.9} origin="bottom center" color="#5F8739" highlight="#95BD5A" opacity={0.48} />
+        <TinyWalkerExtra startX="56%" endX="73%" footYPct={63} heightPct={12} duration={20} delay={0.5} coatColor="#587899" pantsColor="#3B3D42" prop="books" facing="right" opacity={0.56} />
+        <TinySeatedReader leftPct={71.8} topPct={54.2} heightPct={11.5} sweater="#64856F" opacity={0.62} />
         <WarmLampHalo leftPct={79.5} topPct={52} size={62} />
       </div>
     );
   }
 
-  // hobbies / cafe / home
+  // hobbies
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-0">
-      {/* Flying birds & sunlit drifting leaves clipped cleanly inside right & back garden windows */}
       <div
         className="absolute inset-0 overflow-hidden"
         style={{ clipPath: 'polygon(75% 8%, 99% 8%, 99% 54%, 75% 54%)' }}
       >
         <FlyingBird startX="74%" endX="100%" topPct={18} size={12} duration={11.5} delay={0.8} color="#5C6364" />
         <FlyingBird startX="99%" endX="74%" topPct={26} size={9} duration={14} delay={5.2} color="#6D7576" flip />
-        <FallingPetalOrLeaf leftPct={82} topPct={16} endX={28} endY={110} size={8} duration={9.8} delay={1.1} kind="leaf" />
       </div>
-      <div
-        className="absolute inset-0 overflow-hidden"
-        style={{ clipPath: 'polygon(52% 22%, 60% 22%, 60% 44%, 52% 44%)' }}
-      >
-        <FlyingBird startX="51%" endX="61%" topPct={28} size={8} duration={9.5} delay={3.4} color="#646C6E" />
-      </div>
-
-      {/* Warm twinkling fairy string lights */}
       <FairyLightsOverlay />
-
-      {/* Warm lamp glow pulses */}
       <WarmLampHalo leftPct={43.5} topPct={47} size={58} />
-
-      {/* Gentle indoor plant motion: palm beside easel, hanging ivy, windowsill geraniums */}
-      <SwayingFoliageSprig
-        leftPct={27.5}
-        topPct={36}
-        widthPct={9.5}
-        rotateBase={-28}
-        swayDeg={2.8}
-        duration={5.2}
-        origin="bottom left"
-        color="#567E3B"
-        highlight="#8FB15E"
-        opacity={0.44}
-      />
-      <SwayingFoliageSprig
-        leftPct={66}
-        topPct={25}
-        widthPct={7.5}
-        rotateBase={64}
-        swayDeg={3.1}
-        duration={4.8}
-        delay={0.9}
-        origin="top left"
-        color="#5E853D"
-        highlight="#9AB862"
-        opacity={0.46}
-      />
+      <SwayingFoliageSprig leftPct={27.5} topPct={36} widthPct={9.5} rotateBase={-28} swayDeg={2.8} duration={5.2} origin="bottom left" color="#567E3B" highlight="#8FB15E" opacity={0.44} />
       <SwayingGrassTuft leftPct={90} bottomPct={47} size={22} duration={4.5} tone="#5F863B" withFlowers flowerColor="#EE6A64" />
-      <SwayingGrassTuft leftPct={95.5} bottomPct={47} size={20} duration={5.1} delay={0.7} tone="#648B40" withFlowers flowerColor="#F27972" />
-
-      {/* Cozy coffee/tea steam curls */}
-      {(scene === 'cafe' || scene === 'home') && (
-        <SteamWisps leftPct={49.5} topPct={50.5} count={scene === 'cafe' ? 4 : 3} />
-      )}
-
-      {/* Background extras tailored per cozy indoor scene */}
-      {scene === 'cafe' && (
-        <>
-          <TinyWalkerExtra
-            startX="37%"
-            endX="50%"
-            footYPct={55}
-            heightPct={11.5}
-            duration={18}
-            coatColor="#8F5D42"
-            pantsColor="#3E322C"
-            prop="tote"
-            opacity={0.58}
-          />
-          <TinyCat leftPct={37.8} topPct={54.5} size={18} fur="#D88E52" stripe="#A15D2E" sleeping />
-        </>
-      )}
-      {scene === 'hobbies' && (
-        <>
-          <TinySeatedReader leftPct={40.2} topPct={53.2} heightPct={11} sweater="#D98A4E" hair="#3F2D24" opacity={0.58} />
-          <TinyCat leftPct={93} topPct={78} size={26} fur="#DC8F50" stripe="#A55E2B" sleeping flip />
-        </>
-      )}
-      {scene === 'home' && (
-        <>
-          <TinySeatedReader leftPct={50.5} topPct={51.5} heightPct={11.5} sweater="#9E6E78" hair="#4C3629" opacity={0.6} />
-          <TinyCat leftPct={93} topPct={78} size={26} fur="#D98B4E" stripe="#A15D2C" sleeping flip />
-        </>
-      )}
+      <TinySeatedReader leftPct={40.2} topPct={53.2} heightPct={11} sweater="#D98A4E" hair="#3F2D24" opacity={0.58} />
+      <TinyCat leftPct={93} topPct={78} size={26} fur="#DC8F50" stripe="#A55E2B" sleeping flip />
     </div>
   );
 }
 
 /**
  * Subtle corner foreground foliage placed ABOVE speakers at low opacity so characters feel
- * framed inside a living environment without ever blocking faces, arms, or dialogue bubbles.
+ * framed inside a living outdoor environment without ever blocking faces, arms, or dialogue bubbles.
  */
 export function SceneForegroundFoliage({ scene }: { scene: SceneId }) {
   if (scene === 'outdoors' || scene === 'sports') {

@@ -1,5 +1,6 @@
-import { RotateCcw, Shuffle, Volume2 } from 'lucide-react';
+import { AlertCircle, RotateCcw, Shuffle, Volume2 } from 'lucide-react';
 import { VocabDeck, VocabItem } from '../data/flyersDecks';
+import type { MistakeEntry } from '../utils/reviewMistakesStorage';
 import { Direction } from './TypingQuiz';
 
 interface ControlSidebarProps {
@@ -14,6 +15,9 @@ interface ControlSidebarProps {
   bestScore: number;
   answeredIds: Record<string, 'correct' | 'wrong'>;
   masteryMap: Record<string, boolean>;
+  reviewEntries?: MistakeEntry[];
+  onPracticeReview?: () => void;
+  onOpenReviewList?: () => void;
   onDirectionChange: (dir: Direction) => void;
   onToggleShuffle: () => void;
   onToggleAutoSpeak: () => void;
@@ -33,6 +37,9 @@ export function ControlSidebar({
   bestScore,
   answeredIds,
   masteryMap,
+  reviewEntries = [],
+  onPracticeReview,
+  onOpenReviewList,
   onDirectionChange,
   onToggleShuffle,
   onToggleAutoSpeak,
@@ -70,6 +77,57 @@ export function ControlSidebar({
           </div>
         </div>
       </div>
+
+      {reviewEntries.length > 0 && (
+        <div className="bg-rose-50/75 border border-rose-200 rounded-xl p-4 sm:p-5 space-y-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              <h2 className="text-sm font-bold text-rose-950 truncate">
+                {isDictation ? 'Câu cần ôn lại' : 'Từ vựng cần ôn lại'}
+              </h2>
+            </div>
+            <span className="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 text-[11px] font-bold tabular-nums shrink-0">
+              {reviewEntries.length}
+            </span>
+          </div>
+
+          <ul className="space-y-1.5">
+            {reviewEntries.slice(0, 3).map((entry) => (
+              <li
+                key={entry.itemId}
+                className="flex items-center justify-between gap-2 text-xs text-rose-950/90"
+              >
+                <span className="truncate font-medium">{entry.en}</span>
+                <span className="px-1.5 py-0.5 rounded bg-white/85 border border-rose-200/80 text-[10px] font-mono font-bold text-rose-700 tabular-nums shrink-0">
+                  ×{entry.wrongCount}
+                </span>
+              </li>
+            ))}
+          </ul>
+
+          <div className="flex items-center gap-2 pt-0.5">
+            {onPracticeReview && (
+              <button
+                type="button"
+                onClick={onPracticeReview}
+                className="flex-1 px-3 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition-colors whitespace-nowrap"
+              >
+                Luyện ngay ({reviewEntries.length})
+              </button>
+            )}
+            {onOpenReviewList && (
+              <button
+                type="button"
+                onClick={onOpenReviewList}
+                className="px-3 py-2 text-xs font-semibold text-rose-800 bg-white hover:bg-rose-100/70 border border-rose-200 rounded-lg transition-colors whitespace-nowrap"
+              >
+                Xem hết
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4 sm:space-y-5">
         <div>

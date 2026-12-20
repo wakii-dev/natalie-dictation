@@ -28,6 +28,7 @@ interface SentenceScrambleQuizProps {
   answeredIds: Record<string, 'correct' | 'wrong'>;
   onIndexChange: (index: number) => void;
   onResult: (itemId: string, isCorrect: boolean) => void;
+  onMistake?: (itemId: string) => void;
   onRestart: () => void;
   onRetryMissed: (missedItems: VocabItem[]) => void;
 }
@@ -66,6 +67,7 @@ export function SentenceScrambleQuiz({
   answeredIds,
   onIndexChange,
   onResult,
+  onMistake,
   onRestart,
   onRetryMissed,
 }: SentenceScrambleQuizProps) {
@@ -259,6 +261,7 @@ export function SentenceScrambleQuiz({
       if (answeredIds[currentItem.id] === undefined) {
         onResult(currentItem.id, false);
       }
+      onMistake?.(currentItem.id);
       setFeedback({
         status: 'wrong',
         message: 'Thứ tự chưa khớp với câu nghe được. Hãy nhấn vào thẻ để điều chỉnh lại.',
@@ -287,6 +290,7 @@ export function SentenceScrambleQuiz({
     if (answeredIds[currentItem.id] === undefined) {
       onResult(currentItem.id, false);
     }
+    onMistake?.(currentItem.id);
     setPlacedIndices(expectedWords.map((_, idx) => idx));
     setFeedback({
       status: 'skipped',
