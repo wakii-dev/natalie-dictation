@@ -193,8 +193,8 @@ export function LessonVideoView({
         <div className="bg-slate-950">
           <video
             ref={videoRef}
-            src={videoUrl.includes('?') ? videoUrl : `${videoUrl}?v=3`}
-            poster={videoPoster ? (videoPoster.includes('?') ? videoPoster : `${videoPoster}?v=3`) : undefined}
+            src={videoUrl.includes('?') ? videoUrl : `${videoUrl}?v=5`}
+            poster={videoPoster ? (videoPoster.includes('?') ? videoPoster : `${videoPoster}?v=5`) : undefined}
             controls
             playsInline
             preload="metadata"

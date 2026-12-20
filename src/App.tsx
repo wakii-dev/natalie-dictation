@@ -46,6 +46,15 @@ const STORAGE_KEYS = {
   settings: 'flyers_settings_v3',
 };
 
+const LOCAL_DEMO_STUDENT: StudentMember = {
+  username: 'demo',
+  displayName: 'Học sinh Demo',
+  classId: 'local-demo',
+  className: 'Lớp trải nghiệm',
+  active: true,
+  ownerId: 'local',
+};
+
 function readStorage<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -257,6 +266,9 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
       const pending = pendingPayloadsRef.current[m];
       if (pending) {
         delete pendingPayloadsRef.current[m];
+        if (pending.student.ownerId === 'local') {
+          continue;
+        }
         tasks.push(
           recordStudentDeckProgress(pending.student, pending.payload).catch(() => {
             // ignore transient offline tracking error
@@ -1007,7 +1019,20 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                   setCheckingUsername(true);
                   setAuthError('');
                   try {
-                    const found = await verifyStudentUsername(raw);
+                    const normalized = raw.toLowerCase();
+                    let found: StudentMember | null = null;
+                    if (normalized === LOCAL_DEMO_STUDENT.username) {
+                      try {
+                        found = await verifyStudentUsername(raw);
+                      } catch {
+                        found = null;
+                      }
+                      if (!found) {
+                        found = LOCAL_DEMO_STUDENT;
+                      }
+                    } else {
+                      found = await verifyStudentUsername(raw);
+                    }
                     if (found) {
                       sessionStorage.setItem('flyers_role', 'user');
                       sessionStorage.setItem('flyers_student_profile', JSON.stringify(found));
@@ -1088,7 +1113,11 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                 </button>
 
                 <p className="mt-6 text-[13px] text-[#5C7A99] text-center font-semibold">
-                  Chưa có username?{' '}
+                  Dùng thử ngay với username{' '}
+                  <span className="font-mono font-bold text-[#1769AA] bg-[#EEF6FC] px-1.5 py-0.5 rounded">
+                    demo
+                  </span>{' '}
+                  · Chưa có tài khoản lớp?{' '}
                   <span className="inline-flex items-center gap-1 font-extrabold text-[#1769AA] align-middle">
                     Hỏi cô Như nhé!
                     <svg viewBox="0 0 24 24" className="w-[17px] h-[17px] shrink-0" aria-hidden="true">

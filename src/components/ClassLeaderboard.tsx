@@ -110,6 +110,11 @@ export function ClassLeaderboard({
   }, [studentProfile, firebaseUser]);
 
   const loadLeaderboard = useCallback(async () => {
+    if (studentProfile?.ownerId === 'local') {
+      setEntries([]);
+      setErrorMsg('');
+      return;
+    }
     const classId = studentProfile?.classId || selectedClassId;
     if (!classId) {
       setEntries([]);
@@ -125,7 +130,7 @@ export function ClassLeaderboard({
     } finally {
       setLoading(false);
     }
-  }, [studentProfile?.classId, selectedClassId]);
+  }, [studentProfile?.classId, studentProfile?.ownerId, selectedClassId]);
 
   useEffect(() => {
     void loadLeaderboard();

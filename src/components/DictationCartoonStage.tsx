@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { motion, AnimatePresence, MotionConfig } from 'motion/react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { motion, AnimatePresence, MotionConfig, useAnimationFrame } from 'motion/react';
 import type { VocabItem } from '../data/flyersDecks';
 import { formatSecLabel } from '../utils/passageParser';
 import {
@@ -10,84 +10,1847 @@ import {
   type VisemeKind,
   getActorLook,
 } from '../data/castActors';
-import { type OutfitTheme, directSceneLine } from '../data/sceneDirector';
+import { type OutfitTheme, type SceneId, directSceneLine } from '../data/sceneDirector';
+
+// Warm espresso ink matching the watercolor lineart in the painted 2D backdrops
+const INK = '#36241B';
+const INK_SOFT = '#4F3629';
+
+interface SceneLighting {
+  lightFrom: 'left' | 'right' | 'top';
+  rimColor: string;
+  sunrayGradient: string;
+  floorShadowColor: string;
+  ambientWash: string;
+}
+
+const SCENE_LIGHTING: Record<SceneId, SceneLighting> = {
+  school: {
+    lightFrom: 'left',
+    rimColor: '#FFF5D6',
+    sunrayGradient:
+      'linear-gradient(118deg, rgba(255,244,206,0.30) 0%, rgba(255,244,206,0.08) 38%, rgba(44,31,23,0.12) 100%)',
+    floorShadowColor: '#2B1B11',
+    ambientWash: 'from-[#2A1B12]/58 via-transparent to-[#1F2430]/36',
+  },
+  library: {
+    lightFrom: 'left',
+    rimColor: '#FFF2CF',
+    sunrayGradient:
+      'linear-gradient(118deg, rgba(255,238,195,0.24) 0%, rgba(255,238,195,0.05) 40%, rgba(30,28,36,0.18) 100%)',
+    floorShadowColor: '#241812',
+    ambientWash: 'from-[#221814]/60 via-transparent to-[#1C2232]/40',
+  },
+  hobbies: {
+    lightFrom: 'right',
+    rimColor: '#FFE8BF',
+    sunrayGradient:
+      'linear-gradient(242deg, rgba(255,228,175,0.30) 0%, rgba(255,228,175,0.08) 40%, rgba(46,27,19,0.14) 100%)',
+    floorShadowColor: '#2E1B11',
+    ambientWash: 'from-[#2C1A12]/56 via-transparent to-[#2A1D1B]/34',
+  },
+  cafe: {
+    lightFrom: 'right',
+    rimColor: '#FFE1B0',
+    sunrayGradient:
+      'linear-gradient(240deg, rgba(255,214,155,0.28) 0%, rgba(255,214,155,0.08) 42%, rgba(45,25,16,0.18) 100%)',
+    floorShadowColor: '#2B190F',
+    ambientWash: 'from-[#2F1B10]/60 via-transparent to-[#2B1D14]/38',
+  },
+  home: {
+    lightFrom: 'right',
+    rimColor: '#FFE6C4',
+    sunrayGradient:
+      'linear-gradient(240deg, rgba(255,224,180,0.26) 0%, rgba(255,224,180,0.06) 44%, rgba(40,26,24,0.14) 100%)',
+    floorShadowColor: '#2C1B14',
+    ambientWash: 'from-[#2E1B14]/54 via-transparent to-[#251A22]/32',
+  },
+  outdoors: {
+    lightFrom: 'left',
+    rimColor: '#FFF6CE',
+    sunrayGradient:
+      'linear-gradient(112deg, rgba(255,248,205,0.32) 0%, rgba(255,248,205,0.07) 42%, rgba(35,44,32,0.10) 100%)',
+    floorShadowColor: '#282518',
+    ambientWash: 'from-[#232618]/44 via-transparent to-[#1B2B3A]/24',
+  },
+  sports: {
+    lightFrom: 'left',
+    rimColor: '#FFF8D6',
+    sunrayGradient:
+      'linear-gradient(110deg, rgba(255,250,210,0.30) 0%, rgba(186,230,253,0.08) 46%, rgba(20,40,38,0.10) 100%)',
+    floorShadowColor: '#20291B',
+    ambientWash: 'from-[#1C2719]/44 via-transparent to-[#163042]/24',
+  },
+};
+
+interface FloorSpot {
+  /** Horizontal center (%) inside the 1376x768 background image */
+  x: number;
+  /** Vertical ground contact Y (%) from top of the 1376x768 image where shoe soles rest */
+  footY: number;
+  /** Character SVG height (% of 768px stage height) matched to doors/tables/paths */
+  heightPct: number;
+}
+
+/**
+ * Pixel-calibrated walkable floor spots measured directly from each 1376x768 painted backdrop:
+ * - school/library: sunlit wooden hallway planks (x=44..82%, clear of fern, plant pot, lockers & right wall)
+ * - hobbies/cafe/home: open wood planks & patterned rug cleanly IN FRONT of chess table, easel & drum kit
+ * - outdoors/sports: sun-dappled brick park path on the left (clear of center flower bush x=36..58% & road cars)
+ */
+const SCENE_BLOCKING: Record<SceneId, Record<number, FloorSpot[]>> = {
+  school: {
+    1: [{ x: 63, footY: 91, heightPct: 45 }],
+    2: [
+      { x: 54, footY: 90, heightPct: 43 },
+      { x: 72, footY: 92, heightPct: 46 },
+    ],
+    3: [
+      { x: 48, footY: 89.5, heightPct: 42 },
+      { x: 63, footY: 88, heightPct: 40 },
+      { x: 77, footY: 92.5, heightPct: 46 },
+    ],
+    4: [
+      { x: 46, footY: 89.5, heightPct: 41 },
+      { x: 58, footY: 87.5, heightPct: 39 },
+      { x: 70, footY: 89.5, heightPct: 41 },
+      { x: 82, footY: 93, heightPct: 45 },
+    ],
+  },
+  library: {
+    1: [{ x: 63, footY: 91, heightPct: 45 }],
+    2: [
+      { x: 54, footY: 90, heightPct: 43 },
+      { x: 72, footY: 92, heightPct: 46 },
+    ],
+    3: [
+      { x: 48, footY: 89.5, heightPct: 42 },
+      { x: 63, footY: 88, heightPct: 40 },
+      { x: 77, footY: 92.5, heightPct: 46 },
+    ],
+    4: [
+      { x: 46, footY: 89.5, heightPct: 41 },
+      { x: 58, footY: 87.5, heightPct: 39 },
+      { x: 70, footY: 89.5, heightPct: 41 },
+      { x: 82, footY: 93, heightPct: 45 },
+    ],
+  },
+  hobbies: {
+    1: [{ x: 51, footY: 93, heightPct: 47 }],
+    2: [
+      { x: 37, footY: 92, heightPct: 45 },
+      { x: 65, footY: 93, heightPct: 46 },
+    ],
+    3: [
+      { x: 34, footY: 91.5, heightPct: 44 },
+      { x: 52, footY: 94.5, heightPct: 48 },
+      { x: 69, footY: 92, heightPct: 45 },
+    ],
+    4: [
+      { x: 32, footY: 90.5, heightPct: 42 },
+      { x: 45, footY: 94, heightPct: 46 },
+      { x: 59, footY: 94, heightPct: 46 },
+      { x: 72, footY: 91.5, heightPct: 43 },
+    ],
+  },
+  cafe: {
+    1: [{ x: 51, footY: 93, heightPct: 47 }],
+    2: [
+      { x: 37, footY: 92, heightPct: 45 },
+      { x: 65, footY: 93, heightPct: 46 },
+    ],
+    3: [
+      { x: 34, footY: 91.5, heightPct: 44 },
+      { x: 52, footY: 94.5, heightPct: 48 },
+      { x: 69, footY: 92, heightPct: 45 },
+    ],
+    4: [
+      { x: 32, footY: 90.5, heightPct: 42 },
+      { x: 45, footY: 94, heightPct: 46 },
+      { x: 59, footY: 94, heightPct: 46 },
+      { x: 72, footY: 91.5, heightPct: 43 },
+    ],
+  },
+  home: {
+    1: [{ x: 51, footY: 93, heightPct: 47 }],
+    2: [
+      { x: 37, footY: 92, heightPct: 45 },
+      { x: 65, footY: 93, heightPct: 46 },
+    ],
+    3: [
+      { x: 34, footY: 91.5, heightPct: 44 },
+      { x: 52, footY: 94.5, heightPct: 48 },
+      { x: 69, footY: 92, heightPct: 45 },
+    ],
+    4: [
+      { x: 32, footY: 90.5, heightPct: 42 },
+      { x: 45, footY: 94, heightPct: 46 },
+      { x: 59, footY: 94, heightPct: 46 },
+      { x: 72, footY: 91.5, heightPct: 43 },
+    ],
+  },
+  outdoors: {
+    1: [{ x: 24, footY: 92, heightPct: 43 }],
+    2: [
+      { x: 18, footY: 93.5, heightPct: 44 },
+      { x: 28.5, footY: 88.5, heightPct: 39 },
+    ],
+    3: [
+      { x: 15.5, footY: 94.5, heightPct: 44 },
+      { x: 23.5, footY: 90, heightPct: 40 },
+      { x: 30, footY: 85.5, heightPct: 35 },
+    ],
+    4: [
+      { x: 14.5, footY: 94.5, heightPct: 44 },
+      { x: 22.5, footY: 90.5, heightPct: 40 },
+      { x: 29.5, footY: 85.5, heightPct: 35 },
+      { x: 65, footY: 94, heightPct: 43 },
+    ],
+  },
+  sports: {
+    1: [{ x: 24, footY: 92, heightPct: 43 }],
+    2: [
+      { x: 18, footY: 93.5, heightPct: 44 },
+      { x: 28.5, footY: 88.5, heightPct: 39 },
+    ],
+    3: [
+      { x: 15.5, footY: 94.5, heightPct: 44 },
+      { x: 23.5, footY: 90, heightPct: 40 },
+      { x: 30, footY: 85.5, heightPct: 35 },
+    ],
+    4: [
+      { x: 14.5, footY: 94.5, heightPct: 44 },
+      { x: 22.5, footY: 90.5, heightPct: 40 },
+      { x: 29.5, footY: 85.5, heightPct: 35 },
+      { x: 65, footY: 94, heightPct: 43 },
+    ],
+  },
+};
+
+function getFloorSpot(scene: SceneId, castCount: number, slotIndex: number): FloorSpot {
+  const table = SCENE_BLOCKING[scene] ?? SCENE_BLOCKING.school;
+  const clampedCount = Math.min(4, Math.max(1, castCount));
+  const spots = table[clampedCount] ?? table[2];
+  return spots[Math.min(slotIndex, spots.length - 1)];
+}
 
 function HandPropGraphic({ prop }: { prop: PropKind }) {
   if (prop === 'art') {
     return (
-      <g transform="translate(-8, -14)">
-        <ellipse cx="14" cy="14" rx="13" ry="10" fill="#FDE68A" stroke="#1E293B" strokeWidth="2.1" />
-        <circle cx="8" cy="10" r="2.6" fill="#EF4444" />
-        <circle cx="17" cy="9" r="2.6" fill="#3B82F6" />
-        <circle cx="19" cy="17" r="2.6" fill="#10B981" />
-        <line x1="-1" y1="22" x2="10" y2="-5" stroke="#92400E" strokeWidth="3" strokeLinecap="round" />
-        <circle cx="10" cy="-6" r="2.8" fill="#EC4899" />
+      <g transform="translate(-10, -14)">
+        <ellipse cx="14" cy="14" rx="13" ry="9.5" fill="#FDE6B8" stroke={INK} strokeWidth="2" />
+        <ellipse cx="11" cy="11" rx="9" ry="5" fill="#FFF7DF" opacity="0.5" />
+        <circle cx="7.5" cy="10" r="2.6" fill="#E0524D" />
+        <circle cx="16.5" cy="9" r="2.6" fill="#3B82C4" />
+        <circle cx="18.5" cy="17" r="2.6" fill="#2CA17A" />
+        <path d="M-2 22 L9.5 -4.5" stroke="#85512C" strokeWidth="3.2" strokeLinecap="round" />
+        <path d="M9.5 -4.5 L12 -9" stroke="#D95782" strokeWidth="4.2" strokeLinecap="round" />
       </g>
     );
   }
   if (prop === 'music') {
     return (
-      <g transform="translate(-6, -16)">
-        <line x1="2" y1="26" x2="17" y2="-4" stroke="#B45309" strokeWidth="3.2" strokeLinecap="round" />
-        <circle cx="18" cy="-5" r="3.4" fill="#FDE68A" stroke="#1E293B" strokeWidth="1.8" />
-        <text x="-8" y="-6" fontSize="14" fill="#FBBF24" fontWeight="bold">♪</text>
+      <g transform="translate(-6, -18)">
+        <path d="M2 27 L17 -4" stroke="#9D622F" strokeWidth="3.2" strokeLinecap="round" />
+        <circle cx="18" cy="-5" r="3.6" fill="#FDE68A" stroke={INK} strokeWidth="1.7" />
+        <text x="-9" y="-5" fontSize="14" fill="#F59E0B" stroke={INK} strokeWidth="0.4" fontWeight="bold">
+          ♪
+        </text>
       </g>
     );
   }
   if (prop === 'chess') {
     return (
       <g transform="translate(-4, -18)">
-        <rect x="2" y="18" width="18" height="5" rx="2" fill="#1E293B" />
-        <path d="M5 18 L8 4 L15 2 L17 9 L13 11 L17 18 Z" fill="#FFFDF7" stroke="#1E293B" strokeWidth="2.1" />
+        <rect x="2" y="18" width="18" height="5" rx="2" fill="#4B382D" stroke={INK} strokeWidth="1.5" />
+        <path d="M5 18 L8 4 L15 2 L17 9 L13 11 L17 18 Z" fill="#FFFBF0" stroke={INK} strokeWidth="1.9" strokeLinejoin="round" />
       </g>
     );
   }
   if (prop === 'phone') {
     return (
-      <g transform="translate(-2, -16)">
-        <rect x="0" y="0" width="16" height="26" rx="4" fill="#1E293B" stroke="#F8FAFC" strokeWidth="1.4" />
-        <rect x="2" y="3" width="12" height="17" rx="1.5" fill="#38BDF8" />
+      <g transform="translate(-3, -17)">
+        <rect x="0" y="0" width="16" height="26" rx="4" fill="#2E2A2B" stroke="#F8FAFC" strokeWidth="1.2" />
+        <rect x="2.2" y="3.2" width="11.6" height="17" rx="1.6" fill="#7DD3FC" />
+        <line x1="4" y1="6" x2="10" y2="12" stroke="#E0F2FE" strokeWidth="1.4" opacity="0.7" strokeLinecap="round" />
       </g>
     );
   }
   if (prop === 'email') {
     return (
-      <g transform="translate(-6, -10)">
-        <rect x="0" y="2" width="24" height="16" rx="3" fill="#FFFDF7" stroke="#1E293B" strokeWidth="2" />
-        <path d="M1 3 L12 12 L23 3" fill="none" stroke="#1769AA" strokeWidth="2" />
+      <g transform="translate(-7, -11)">
+        <rect x="0" y="2" width="24" height="16" rx="3" fill="#FFFDF7" stroke={INK} strokeWidth="1.9" />
+        <path d="M1.5 3.5 L12 12 L22.5 3.5" fill="none" stroke="#2563A6" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
       </g>
     );
   }
   if (prop === 'sports') {
     return (
-      <g transform="translate(-4, -12)">
-        <circle cx="11" cy="11" r="9.5" fill="#FFFFFF" stroke="#1E293B" strokeWidth="2" />
-        <path d="M4 6 Q11 11 18 6 M4 16 Q11 11 18 16" fill="none" stroke="#0EA5E9" strokeWidth="1.8" />
+      <g transform="translate(-5, -12)">
+        <circle cx="11" cy="11" r="9.5" fill="#FFFDF7" stroke={INK} strokeWidth="1.9" />
+        <path d="M4 6 Q11 11 18 6 M4 16 Q11 11 18 16" fill="none" stroke="#2563A6" strokeWidth="1.7" />
+        <ellipse cx="8" cy="7" rx="3" ry="1.8" fill="#FFFFFF" opacity="0.7" />
       </g>
     );
   }
   if (prop === 'book') {
     return (
       <g transform="translate(-8, -14)">
-        <rect x="0" y="2" width="22" height="19" rx="2.5" fill="#0284C7" stroke="#1E293B" strokeWidth="2" />
-        <rect x="3" y="4" width="16" height="15" rx="1" fill="#F8FAFC" />
-        <line x1="11" y1="4" x2="11" y2="19" stroke="#94A3B8" strokeWidth="1.6" />
-        <line x1="5" y1="8" x2="9" y2="8" stroke="#38BDF8" strokeWidth="1.5" strokeLinecap="round" />
-        <line x1="13" y1="8" x2="17" y2="8" stroke="#38BDF8" strokeWidth="1.5" strokeLinecap="round" />
+        <rect x="0" y="2" width="22" height="19" rx="2.5" fill="#22689B" stroke={INK} strokeWidth="1.9" />
+        <rect x="3" y="4" width="16" height="15" rx="1" fill="#FFFBF0" />
+        <line x1="11" y1="4" x2="11" y2="19" stroke="#C4B5A0" strokeWidth="1.5" />
+        <line x1="5" y1="8.5" x2="9" y2="8.5" stroke="#5A95BD" strokeWidth="1.4" strokeLinecap="round" />
+        <line x1="13" y1="8.5" x2="17" y2="8.5" stroke="#5A95BD" strokeWidth="1.4" strokeLinecap="round" />
+        <line x1="5" y1="12" x2="9" y2="12" stroke="#C4B5A0" strokeWidth="1.2" strokeLinecap="round" />
       </g>
     );
   }
   if (prop === 'cup') {
     return (
       <g transform="translate(-5, -14)">
-        <path d="M2 7 H16 V19 A4 4 0 0 1 12 23 H6 A4 4 0 0 1 2 19 Z" fill="#FEF3C7" stroke="#1E293B" strokeWidth="2" />
-        <path d="M16 10 H19 A3 3 0 0 1 19 16 H16" fill="none" stroke="#1E293B" strokeWidth="2" />
-        <rect x="2" y="11" width="14" height="5" fill="#B45309" opacity="0.8" />
-        <path d="M6 4 Q5 1 7 -1 M11 4 Q10 1 12 -1" fill="none" stroke="#FDE68A" strokeWidth="1.8" strokeLinecap="round" />
+        <path d="M2 7 H16 V19 A4 4 0 0 1 12 23 H6 A4 4 0 0 1 2 19 Z" fill="#FFF6DC" stroke={INK} strokeWidth="1.9" />
+        <path d="M16 10 H19 A3 3 0 0 1 19 16 H16" fill="none" stroke={INK} strokeWidth="1.9" />
+        <rect x="2.8" y="11.5" width="12.4" height="4.8" fill="#B5723E" opacity="0.82" />
+        <path d="M6 4 Q4.8 1.2 7 -1 M11 4 Q9.8 1.2 12 -1" fill="none" stroke="#FFF4CC" strokeWidth="1.6" strokeLinecap="round" opacity="0.85" />
       </g>
     );
   }
   return null;
+}
+
+type HandPose = 'relaxed' | 'open' | 'point';
+
+/** Natural storybook 2D hand with slender wrist, angled palm, soft thumb & expressive fingers. */
+function IllustratedHand({
+  x,
+  y,
+  fill,
+  shade,
+  side,
+  pose = 'relaxed',
+  scale = 1,
+  hasWristband = false,
+}: {
+  x: number;
+  y: number;
+  fill: string;
+  shade: string;
+  side: 'left' | 'right';
+  pose?: HandPose;
+  scale?: number;
+  hasWristband?: boolean;
+}) {
+  // Mirror so thumb always faces naturally INWARD toward the body on relaxed/open hands
+  const mirror = side === 'left' ? -1 : 1;
+  return (
+    <g transform={`translate(${x}, ${y}) scale(${mirror * scale}, ${scale})`}>
+      {/* Slender skin wrist extending cleanly from inside the ribbed cuff */}
+      <path d="M-2.7 -4.5 L2.7 -4.5 L3.1 1.8 L-3.1 1.8 Z" fill={fill} />
+      <path
+        d="M-2.7 -4.2 L-3.0 1.4 M2.7 -4.2 L3.0 1.4"
+        fill="none"
+        stroke={INK}
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+      {/* Subtle cuff cast shadow across top of wrist */}
+      <path d="M-2.7 -2.6 Q0 -1.5 2.7 -2.6" fill="none" stroke={shade} strokeWidth="2.0" opacity="0.55" />
+
+      {/* Tiny leather wrist cord (Daniel's signature detail) hugging slender wrist */}
+      {hasWristband && (
+        <g>
+          <path d="M-3.0 -0.9 Q0 0.2 3.0 -0.9" fill="none" stroke="#4B2F21" strokeWidth="1.5" strokeLinecap="round" />
+          <path d="M-3.1 0.5 Q0 1.6 3.1 0.5" fill="none" stroke="#754932" strokeWidth="1.1" strokeLinecap="round" />
+        </g>
+      )}
+
+      {pose === 'open' ? (
+        <g>
+          {/* Expressive fanned hand for waving, cheering, explaining & clapping */}
+          <path
+            d="M-3.0 1.0 C-4.8 1.5, -7.8 3.2, -8.3 5.2 C-8.6 6.4, -7.3 7.1, -6.2 6.3 C-5.1 5.5, -4.2 4.6, -3.7 5.0 C-3.9 7.5, -3.5 11.4, -2.1 11.8 C-1.0 12.1, -0.7 9.6, -0.6 7.5 C-0.3 10.2, 0.2 12.9, 1.4 13.0 C2.6 13.0, 2.5 9.8, 2.3 7.5 C2.8 9.9, 3.6 12.0, 4.7 11.8 C5.7 11.5, 5.2 8.7, 4.6 6.5 C5.4 8.2, 6.4 9.7, 7.2 9.2 C8.0 8.7, 6.9 5.8, 5.6 3.8 C4.6 2.2, 3.7 1.4, 2.9 0.9"
+            fill={fill}
+            stroke={INK}
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+          {/* Subtle inner palm fold */}
+          <path
+            d="M-1.8 4.4 Q0.8 5.2 2.9 4.1"
+            fill="none"
+            stroke={shade}
+            strokeWidth="1.15"
+            strokeLinecap="round"
+            opacity="0.7"
+          />
+        </g>
+      ) : pose === 'point' ? (
+        <g>
+          {/* Natural pointing hand: slim extended index finger + softly curled fingers */}
+          <path
+            d="M-3.0 1.0 C-4.4 2.0, -5.2 4.0, -4.2 5.4 C-3.5 6.4, -2.2 6.1, -1.7 5.2 L-1.4 13.0 C-1.3 14.3, 0.5 14.4, 0.7 13.0 L0.9 7.2 C1.4 8.8, 2.5 9.6, 3.5 9.0 C4.4 8.5, 4.5 6.8, 4.4 5.4 C5.0 6.2, 6.0 6.4, 6.4 5.3 C6.9 4.0, 5.4 2.1, 3.0 1.0"
+            fill={fill}
+            stroke={INK}
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+          <path
+            d="M1.1 5.8 Q2.8 6.8 4.3 5.4"
+            fill="none"
+            stroke={shade}
+            strokeWidth="1.1"
+            strokeLinecap="round"
+            opacity="0.65"
+          />
+        </g>
+      ) : (
+        <g>
+          {/* Natural relaxed hand at rest/conversation: graceful sloped palm, curled fingers & thumb */}
+          <path
+            d="M-3.0 1.0 C-4.4 1.9, -5.4 4.0, -4.9 6.0 C-4.5 7.2, -3.2 7.2, -2.7 6.1 C-2.4 5.4, -2.3 4.8, -2.0 5.4 C-1.9 7.8, -1.3 10.6, 0.0 10.9 C1.2 11.2, 1.5 9.5, 1.6 8.3 C1.9 9.7, 2.8 10.4, 3.7 9.8 C4.5 9.2, 4.3 7.6, 4.1 6.7 C4.8 7.5, 5.6 7.4, 5.9 6.2 C6.3 4.5, 4.9 2.0, 2.9 0.9"
+            fill={fill}
+            stroke={INK}
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+          {/* Soft curved knuckle crease & palm shade */}
+          <path
+            d="M-1.1 4.6 Q0.9 5.5 3.1 4.4"
+            fill="none"
+            stroke={shade}
+            strokeWidth="1.15"
+            strokeLinecap="round"
+            opacity="0.72"
+          />
+          <path
+            d="M1.4 6.2 L1.6 8.4 M3.5 5.6 L3.9 7.4"
+            fill="none"
+            stroke={INK}
+            strokeWidth="0.9"
+            strokeLinecap="round"
+            opacity="0.32"
+          />
+        </g>
+      )}
+    </g>
+  );
+}
+
+/** Local IK arm target pose: shoulder is (0,0), +x = outward away from body, +y = down. */
+interface ArmCtrl {
+  /** Target wrist X (outward positive). */
+  wx: number;
+  /** Target wrist Y (downward positive). */
+  wy: number;
+  /** Preferred elbow pole hint: 'downOut' chooses the most natural gravity-aware outward bend. */
+  pole?: 'downOut' | 'out' | 'down' | 'upOut';
+  /** Optional subtle extra wrist tilt (degrees) for expressive waving/flicking. */
+  twist?: number;
+  /** Secondary vertical clavicle/shoulder lift (negative = raised up). */
+  lift?: number;
+  /** Optional secondary hand follow-through swing (degrees) on lively gestures. */
+  handLag?: number;
+}
+
+const ARM_L1 = 27.5; // Constant upper arm (humerus) length in SVG px
+const ARM_L2 = 25.5; // Constant forearm (radius/ulna) length in SVG px
+
+interface ArmGeom {
+  fillD: string;
+  outerD: string;
+  innerD: string;
+  rimD: string;
+  creaseD: string;
+  ex: number;
+  ey: number;
+  wx: number;
+  wy: number;
+  lift: number;
+  angleDeg: number;
+  handLag: number;
+  targetX: number;
+  targetY: number;
+}
+
+function fmtN(n: number): string {
+  return n.toFixed(1);
+}
+
+/** Converts a fixed-length polyline into a smooth quadratic SVG path (stable command count for Motion morphing). */
+function toSmoothSvgPath(pts: Array<[number, number]>): string {
+  if (pts.length < 2) return '';
+  let d = `M${fmtN(pts[0][0])} ${fmtN(pts[0][1])}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const mx = (pts[i][0] + pts[i + 1][0]) * 0.5;
+    const my = (pts[i][1] + pts[i + 1][1]) * 0.5;
+    d += ` Q${fmtN(pts[i][0])} ${fmtN(pts[i][1])} ${fmtN(mx)} ${fmtN(my)}`;
+  }
+  const last = pts[pts.length - 1];
+  return `${d} L${fmtN(last[0])} ${fmtN(last[1])}`;
+}
+
+/**
+ * Analytical 2-bone Inverse Kinematics solver (Law of Cosines) in arm-local coords
+ * (+x = outward away from torso, +y = downward). Keeps L1 & L2 constant with zero snapping.
+ */
+function solveTwoBoneIK(
+  rawWx: number,
+  rawWy: number,
+  L1 = ARM_L1,
+  L2 = ARM_L2,
+  pole: ArmCtrl['pole'] = 'downOut'
+): { ex: number; ey: number; wx: number; wy: number } {
+  const minR = Math.abs(L1 - L2) + 4.5;
+  const maxR = L1 + L2 - 1.1; // Keep a subtle natural micro-bend, never hyper-extend
+  const rawD = Math.hypot(rawWx, rawWy) || 0.001;
+  const d = Math.max(minR, Math.min(maxR, rawD));
+  const wx = (rawWx / rawD) * d;
+  const wy = (rawWy / rawD) * d;
+
+  const baseAngle = Math.atan2(wy, wx);
+  const cosA = Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d)));
+  const alpha = Math.acos(cosA);
+
+  const e1x = Math.cos(baseAngle + alpha) * L1;
+  const e1y = Math.sin(baseAngle + alpha) * L1;
+  const e2x = Math.cos(baseAngle - alpha) * L1;
+  const e2y = Math.sin(baseAngle - alpha) * L1;
+
+  // Score both mathematical elbow solutions to pick the anatomically natural bend
+  const score = (x: number, y: number) => {
+    switch (pole) {
+      case 'out':
+        return x * 1.4 + y * 0.45;
+      case 'down':
+        return y * 1.5 + x * 0.35;
+      case 'upOut':
+        return x * 1.2 - y * 0.25;
+      case 'downOut':
+      default:
+        return x * 0.95 + y * 1.05;
+    }
+  };
+
+  return score(e1x, e1y) >= score(e2x, e2y)
+    ? { ex: e1x, ey: e1y, wx, wy }
+    : { ex: e2x, ey: e2y, wx, wy };
+}
+
+/**
+ * Evaluates a continuous, anatomically tapered sleeve around the exact 2-bone IK skeleton
+ * (shoulder -> rounded IK elbow -> forearm -> wrist). Fixed 9 samples for silky Motion morphing.
+ */
+function buildTaperedArmGeometry(side: 'left' | 'right', pose: ArmCtrl): ArmGeom {
+  const dir = side === 'right' ? 1 : -1;
+  const ik = solveTwoBoneIK(pose.wx, pose.wy, ARM_L1, ARM_L2, pose.pole ?? 'downOut');
+  const lift = pose.lift ?? 0;
+
+  // Mirror solved elbow & wrist into SVG coordinates (left side flips X)
+  const ex = ik.ex * dir;
+  const ey = ik.ey;
+  const wx = ik.wx * dir;
+  const wy = ik.wy;
+
+  const steps = 8; // Fixed 9 samples along upper-arm -> rounded elbow -> forearm
+  const sideA: Array<[number, number]> = [];
+  const sideB: Array<[number, number]> = [];
+  const rimPts: Array<[number, number]> = [];
+
+  // Smooth corner rounding radius around elbow joint (keeps straighter bones with plump cloth curve)
+  const elbowStartT = 0.36;
+  const elbowEndT = 0.64;
+
+  const sampleCenter = (t: number): [number, number] => {
+    if (t <= elbowStartT) {
+      const u = t / 0.5;
+      return [ex * u, ey * u];
+    }
+    if (t >= elbowEndT) {
+      const u = (t - 0.5) / 0.5;
+      return [ex + (wx - ex) * u, ey + (wy - ey) * u];
+    }
+    // Smooth quadratic fillet across the IK elbow bend
+    const u = (t - elbowStartT) / (elbowEndT - elbowStartT);
+    const omt = 1 - u;
+    const p0x = ex * (elbowStartT / 0.5);
+    const p0y = ey * (elbowStartT / 0.5);
+    const p2x = ex + (wx - ex) * ((elbowEndT - 0.5) / 0.5);
+    const p2y = ey + (wy - ey) * ((elbowEndT - 0.5) / 0.5);
+    return [
+      omt * omt * p0x + 2 * omt * u * ex + u * u * p2x,
+      omt * omt * p0y + 2 * omt * u * ey + u * u * p2y,
+    ];
+  };
+
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const [px, py] = sampleCenter(t);
+    const [pPrevX, pPrevY] = sampleCenter(Math.max(0, t - 0.04));
+    const [pNextX, pNextY] = sampleCenter(Math.min(1, t + 0.04));
+    let tx = pNextX - pPrevX;
+    let ty = pNextY - pPrevY;
+    const len = Math.hypot(tx, ty) || 1;
+    tx /= len;
+    ty /= len;
+    const nx = ty * dir;
+    const ny = -tx * dir;
+
+    // Anatomical sleeve profile: shoulder 7.0 -> bicep 6.1 -> elbow 5.5 -> forearm muscle 5.7 -> cuff 4.35
+    const baseTaper = 7.0 * (1 - t) + 4.35 * t;
+    const bicepBump = Math.exp(-Math.pow((t - 0.24) / 0.16, 2)) * 0.45;
+    const forearmBump = Math.exp(-Math.pow((t - 0.68) / 0.15, 2)) * 0.52;
+    const elbowPinch = Math.exp(-Math.pow((t - 0.5) / 0.1, 2)) * -0.22;
+    const halfW = baseTaper + bicepBump + forearmBump + elbowPinch;
+
+    sideA.push([px + nx * halfW, py + ny * halfW]);
+    sideB.push([px - nx * halfW, py - ny * halfW]);
+    if (i <= 6) {
+      rimPts.push([px + nx * (halfW - 1.9), py + ny * (halfW - 1.9)]);
+    }
+  }
+
+  // Smooth closed sleeve polygon (sideA forward -> sideB backward)
+  const fillPts = [...sideA, ...[...sideB].reverse()];
+  const fillD =
+    fillPts.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${fmtN(p[0])} ${fmtN(p[1])}`).join(' ') + ' Z';
+
+  // For the foreground arm, start inner armpit ink cleanly at t=1/8 so NO black seam cuts the shoulder!
+  const outerD = toSmoothSvgPath(sideA);
+  const innerD = toSmoothSvgPath(side === 'right' ? sideB.slice(1) : sideB);
+  const rimD = toSmoothSvgPath(rimPts);
+
+  // Elbow cloth fold oriented strictly along the true interior angle bisector
+  const [eMidX, eMidY] = sampleCenter(0.5);
+  const u1x = ex / (Math.hypot(ex, ey) || 1);
+  const u1y = ey / (Math.hypot(ex, ey) || 1);
+  const u2x = (wx - ex) / (Math.hypot(wx - ex, wy - ey) || 1);
+  const u2y = (wy - ey) / (Math.hypot(wx - ex, wy - ey) || 1);
+  const bisRawX = u2x - u1x;
+  const bisRawY = u2y - u1y;
+  const bisLen = Math.hypot(bisRawX, bisRawY);
+  const bisX = bisLen > 0.01 ? (bisRawX / bisLen) * 1.9 : 0;
+  const bisY = bisLen > 0.01 ? (bisRawY / bisLen) * 1.9 : 1.4;
+  const mxA = sideA[4];
+  const mxB = sideB[4];
+  const creaseD = `M${fmtN(eMidX + (mxA[0] - eMidX) * 0.56)} ${fmtN(eMidY + (mxA[1] - eMidY) * 0.56)} Q${fmtN(eMidX + bisX)} ${fmtN(eMidY + bisY)} ${fmtN(eMidX + (mxB[0] - eMidX) * 0.5)} ${fmtN(eMidY + (mxB[1] - eMidY) * 0.5)}`;
+
+  // Exact forearm tangent angle matching wrist bone vector (elbow -> wrist)
+  const endTx = wx - ex;
+  const endTy = wy - ey;
+  const baseDeg = (Math.atan2(endTy, endTx) * 180) / Math.PI - 90;
+  const angleDeg = baseDeg + (pose.twist ?? 0) * dir;
+  const handLag = (pose.handLag ?? 0) * dir;
+
+  return {
+    fillD,
+    outerD,
+    innerD,
+    rimD,
+    creaseD,
+    ex,
+    ey,
+    wx,
+    wy,
+    lift,
+    angleDeg,
+    handLag,
+    targetX: pose.wx * dir,
+    targetY: pose.wy,
+  };
+}
+
+function getArmPoseCycle(
+  side: 'left' | 'right',
+  gesture: GestureKind,
+  isTalking: boolean,
+  isEntering: boolean,
+  facing: 'left' | 'right' | 'center',
+  swing: number
+): { poses: ArmCtrl[]; duration: number; loop: boolean } {
+  const s = (v: number, rest: number) => rest + (v - rest) * Math.min(1.18, Math.max(0.82, swing));
+  const restA: ArmCtrl = { wx: 10.5, wy: 49.5, pole: 'downOut', lift: 0 };
+  const restB: ArmCtrl = { wx: 12.2, wy: 48.2, pole: 'downOut', lift: -0.9 };
+
+  if (isEntering) {
+    return {
+      poses:
+        side === 'left'
+          ? [
+              { wx: 21, wy: 45, pole: 'downOut', handLag: -6 },
+              { wx: -3, wy: 46, pole: 'downOut', handLag: 5 },
+              { wx: 21, wy: 45, pole: 'downOut', handLag: -6 },
+            ]
+          : [
+              { wx: -3, wy: 46, pole: 'downOut', handLag: 5 },
+              { wx: 21, wy: 45, pole: 'downOut', handLag: -6 },
+              { wx: -3, wy: 46, pole: 'downOut', handLag: 5 },
+            ],
+      duration: 0.72,
+      loop: true,
+    };
+  }
+
+  if (gesture === 'wave' && side === 'right') {
+    return {
+      poses: [
+        { wx: 31, wy: -18, pole: 'downOut', twist: -10, lift: -2.2, handLag: -9 },
+        { wx: 42, wy: -12, pole: 'downOut', twist: 12, lift: -1.6, handLag: 11 },
+        { wx: 31, wy: -18, pole: 'downOut', twist: -10, lift: -2.2, handLag: -9 },
+      ],
+      duration: 0.84,
+      loop: true,
+    };
+  }
+  if (gesture === 'doubleWave') {
+    const waveOffset = side === 'right' ? 0 : 1;
+    const seq: ArmCtrl[] = [
+      { wx: 31, wy: -17, pole: 'downOut', twist: -9, lift: -2.2, handLag: -8 },
+      { wx: 41, wy: -11, pole: 'downOut', twist: 11, lift: -1.4, handLag: 10 },
+    ];
+    const p0 = seq[waveOffset];
+    const p1 = seq[1 - waveOffset];
+    return { poses: [p0, p1, p0], duration: 0.82, loop: true };
+  }
+  if (gesture === 'cheer') {
+    return {
+      poses: [
+        { wx: 26, wy: -32, pole: 'out', twist: -5, lift: -3.2, handLag: -6 },
+        { wx: 33, wy: -26, pole: 'out', twist: 7, lift: -1.8, handLag: 7 },
+        { wx: 26, wy: -32, pole: 'out', twist: -5, lift: -3.2, handLag: -6 },
+      ],
+      duration: 0.88,
+      loop: true,
+    };
+  }
+  if (gesture === 'clap') {
+    return {
+      poses: [
+        { wx: -16, wy: 22, pole: 'downOut', lift: -0.6, handLag: -4 },
+        { wx: -3, wy: 23, pole: 'downOut', lift: -0.2, handLag: 5 },
+        { wx: -16, wy: 22, pole: 'downOut', lift: -0.6, handLag: -4 },
+      ],
+      duration: 0.44,
+      loop: true,
+    };
+  }
+  if (gesture === 'dance') {
+    const a: ArmCtrl = { wx: 35, wy: -9, pole: 'downOut', twist: -6, lift: -2.0, handLag: -8 };
+    const b: ArmCtrl = { wx: 27, wy: 26, pole: 'out', twist: 6, lift: 0.2, handLag: 7 };
+    return {
+      poses: side === 'right' ? [a, b, a] : [b, a, b],
+      duration: 0.92,
+      loop: true,
+    };
+  }
+  if (gesture === 'sport') {
+    const a: ArmCtrl = { wx: 24, wy: 2, pole: 'downOut', lift: -1.4, handLag: -5 };
+    const b: ArmCtrl = { wx: 28, wy: 35, pole: 'downOut', lift: 0.2, handLag: 5 };
+    return {
+      poses: side === 'right' ? [a, b, a] : [b, a, b],
+      duration: 0.72,
+      loop: true,
+    };
+  }
+  if (gesture === 'write') {
+    if (side === 'left') {
+      return {
+        poses: [
+          { wx: -12, wy: 25, pole: 'downOut' },
+          { wx: -12, wy: 24, pole: 'downOut', lift: -0.4 },
+          { wx: -12, wy: 25, pole: 'downOut' },
+        ],
+        duration: 1.2,
+        loop: true,
+      };
+    }
+    return {
+      poses: [
+        { wx: -15, wy: 22, pole: 'downOut', handLag: -3 },
+        { wx: -9, wy: 24, pole: 'downOut', handLag: 3 },
+        { wx: -15, wy: 22, pole: 'downOut', handLag: -3 },
+      ],
+      duration: 0.68,
+      loop: true,
+    };
+  }
+  if (gesture === 'point') {
+    if ((side === 'right' && facing !== 'left') || (side === 'left' && facing === 'left')) {
+      return {
+        poses: [
+          { wx: 47, wy: 1, pole: 'down', lift: -1.2 },
+          { wx: 50, wy: -2, pole: 'down', lift: -1.8 },
+          { wx: 47, wy: 1, pole: 'down', lift: -1.2 },
+        ],
+        duration: 1.25,
+        loop: true,
+      };
+    }
+    return { poses: [restA, restB, restA], duration: 2.8, loop: true };
+  }
+  if (gesture === 'think' && side === 'right') {
+    return {
+      poses: [
+        { wx: -22, wy: -10, pole: 'down', twist: 14, lift: -0.9 },
+        { wx: -21, wy: -12, pole: 'down', twist: 16, lift: -1.4 },
+        { wx: -22, wy: -10, pole: 'down', twist: 14, lift: -0.9 },
+      ],
+      duration: 2.2,
+      loop: true,
+    };
+  }
+  if (gesture === 'shrug') {
+    return {
+      poses: [
+        { wx: 35, wy: 18, pole: 'down', twist: 8, lift: -1.4 },
+        { wx: 41, wy: 7, pole: 'down', twist: 12, lift: -4.4, handLag: 4 },
+        { wx: 35, wy: 18, pole: 'down', twist: 8, lift: -1.4 },
+      ],
+      duration: 1.5,
+      loop: true,
+    };
+  }
+  if (gesture === 'reactSurprise') {
+    return {
+      poses: [
+        { wx: 30, wy: -12, pole: 'downOut', lift: -2.8, handLag: -5 },
+        { wx: 33, wy: -15, pole: 'downOut', lift: -3.2, handLag: 4 },
+        { wx: 30, wy: -12, pole: 'downOut', lift: -2.8, handLag: -5 },
+      ],
+      duration: 0.9,
+      loop: true,
+    };
+  }
+  if (gesture === 'explain') {
+    const a: ArmCtrl = { wx: s(32, 10.5), wy: 13, pole: 'downOut', twist: 4, lift: -1.4, handLag: -4 };
+    const b: ArmCtrl = { wx: s(36, 10.5), wy: 24, pole: 'downOut', twist: 6, lift: -0.4, handLag: 5 };
+    return {
+      poses: side === 'right' ? [a, b, a] : [b, a, b],
+      duration: 1.85,
+      loop: true,
+    };
+  }
+  if (gesture === 'turnBody') {
+    return {
+      poses: [
+        { wx: 18, wy: 43, pole: 'downOut' },
+        { wx: 9, wy: 45, pole: 'downOut', lift: -0.6 },
+        { wx: 18, wy: 43, pole: 'downOut' },
+      ],
+      duration: 2.2,
+      loop: true,
+    };
+  }
+  if (isTalking) {
+    const lift: ArmCtrl = { wx: s(29, 10.5), wy: 16, pole: 'downOut', twist: 4, lift: -1.3, handLag: -4 };
+    const open: ArmCtrl = { wx: s(24, 10.5), wy: 38, pole: 'downOut', twist: 2, lift: -0.3, handLag: 3 };
+    return {
+      poses: side === 'right' ? [restA, lift, open, restA] : [open, restA, lift, open],
+      duration: 2.15,
+      loop: true,
+    };
+  }
+  // Calm resting breathing sway
+  return {
+    poses: side === 'right' ? [restA, restB, restA] : [restB, restA, restB],
+    duration: 3.4,
+    loop: true,
+  };
+}
+
+/** Smoothly interpolates a cyclic ArmCtrl pose array at continuous phase [0, 1) with gentle curved arcs. */
+function sampleArmPoseCycle(poses: ArmCtrl[], phase01: number): ArmCtrl {
+  const n = poses.length;
+  if (n === 0) return { wx: 10.5, wy: 49.5, pole: 'downOut', lift: 0 };
+  if (n === 1) return poses[0];
+  const segCount = n - 1;
+  const clamped = ((phase01 % 1) + 1) % 1;
+  const scaled = clamped * segCount;
+  const idx = Math.min(segCount - 1, Math.floor(scaled));
+  const rawU = scaled - idx;
+  // Smooth cosine easing prevents robotic linear speed reversals at pose extremes
+  const u = 0.5 - 0.5 * Math.cos(rawU * Math.PI);
+  const a = poses[idx];
+  const b = poses[idx + 1];
+  // Add a subtle outward swing arc when the wrist travels far so arms glide naturally around the torso
+  const dist = Math.hypot(b.wx - a.wx, b.wy - a.wy);
+  const arcBoost = Math.sin(u * Math.PI) * Math.min(3.6, dist * 0.085);
+  return {
+    wx: a.wx + (b.wx - a.wx) * u + arcBoost,
+    wy: a.wy + (b.wy - a.wy) * u,
+    pole: rawU < 0.5 ? (a.pole ?? 'downOut') : (b.pole ?? 'downOut'),
+    twist: (a.twist ?? 0) + ((b.twist ?? 0) - (a.twist ?? 0)) * u,
+    lift: (a.lift ?? 0) + ((b.lift ?? 0) - (a.lift ?? 0)) * u,
+    handLag: (a.handLag ?? 0) + ((b.handLag ?? 0) - (a.handLag ?? 0)) * u,
+  };
+}
+
+/** Smooth angular delta wrapped into (-180, 180] to prevent 360-degree wrist flips. */
+function shortestAngleDiff(target: number, current: number): number {
+  let d = (target - current) % 360;
+  if (d > 180) d -= 360;
+  if (d < -180) d += 360;
+  return d;
+}
+
+/** Real-time 60fps analytical 2-bone IK sleeve arm with cross-gesture blending & spring-damper wrist physics. */
+function SeamlessBezArm({
+  side,
+  shoulderX,
+  shoulderY,
+  sleeveColor,
+  cuffColor,
+  skinFill,
+  skinShade,
+  rimColor,
+  showRim,
+  gesture,
+  isTalking,
+  isEntering,
+  facing,
+  swing,
+  tempo,
+  handPose,
+  hasWristband,
+  handProp,
+  showSkeleton,
+}: {
+  side: 'left' | 'right';
+  shoulderX: number;
+  shoulderY: number;
+  sleeveColor: string;
+  cuffColor: string;
+  skinFill: string;
+  skinShade: string;
+  rimColor: string;
+  showRim: boolean;
+  gesture: GestureKind;
+  isTalking: boolean;
+  isEntering: boolean;
+  facing: 'left' | 'right' | 'center';
+  swing: number;
+  tempo: number;
+  handPose: HandPose;
+  hasWristband?: boolean;
+  handProp?: PropKind;
+  showSkeleton?: boolean;
+}) {
+  const cycle = useMemo(
+    () => getArmPoseCycle(side, gesture, isTalking, isEntering, facing, swing),
+    [side, gesture, isTalking, isEntering, facing, swing]
+  );
+  const armDuration = Math.max(0.32, cycle.duration * tempo);
+  const dir = side === 'right' ? 1 : -1;
+
+  // Compute exact frame-0 geometry synchronously so first paint is complete with zero flash
+  const initPose = useMemo(() => sampleArmPoseCycle(cycle.poses, 0), [cycle]);
+  const initGeom = useMemo(() => buildTaperedArmGeometry(side, initPose), [side, initPose]);
+
+  // Local sternum hub vector relative to shoulder so clavicle bone hinges cleanly
+  const sternumX = 80 - shoulderX;
+  const sternumY = 120 - shoulderY;
+  const clavX = sternumX * 0.45;
+  const clavY = sternumY * 0.45;
+  const tipY = handPose === 'point' ? 17.5 : handPose === 'open' ? 16.5 : 14.5;
+
+  // Direct SVG DOM refs (zero React re-renders per frame, zero motion-dom SVG origin bugs!)
+  const shoulderGRef = useRef<SVGGElement>(null);
+  const fillRef = useRef<SVGPathElement>(null);
+  const outerRef = useRef<SVGPathElement>(null);
+  const innerRef = useRef<SVGPathElement>(null);
+  const creaseRef = useRef<SVGPathElement>(null);
+  const rimRef = useRef<SVGPathElement>(null);
+  const wristGRef = useRef<SVGGElement>(null);
+  const handGRef = useRef<SVGGElement>(null);
+  const clav1Ref = useRef<SVGLineElement>(null);
+  const clav2Ref = useRef<SVGLineElement>(null);
+  const clavDotRef = useRef<SVGCircleElement>(null);
+  const humerusRef = useRef<SVGLineElement>(null);
+  const forearmRef = useRef<SVGLineElement>(null);
+  const ikTargetRef = useRef<SVGCircleElement>(null);
+  const elbowDotRef = useRef<SVGCircleElement>(null);
+  const wristDotRef = useRef<SVGCircleElement>(null);
+
+  // Latest props ref so useAnimationFrame never captures stale closures
+  const latestRef = useRef({
+    side,
+    cycle,
+    armDuration,
+    dir,
+    sternumY,
+    clavY,
+  });
+  useEffect(() => {
+    latestRef.current = { side, cycle, armDuration, dir, sternumY, clavY };
+  }, [side, cycle, armDuration, dir, sternumY, clavY]);
+
+  // Live continuous kinematic & spring-damper state
+  const stateRef = useRef({
+    phase: side === 'left' ? 0.08 : 0, // Subtle natural L/R asymmetry
+    wx: initPose.wx,
+    wy: initPose.wy,
+    prevWx: initPose.wx,
+    prevWy: initPose.wy,
+    twist: initPose.twist ?? 0,
+    lift: initPose.lift ?? 0,
+    wristAngle: initGeom.angleDeg,
+    handAngle: initGeom.handLag,
+    handVel: 0,
+    creaseOpacity: 0.22,
+  });
+
+  useAnimationFrame((_, deltaMs) => {
+    const dt = Math.min(0.05, Math.max(0.001, deltaMs / 1000));
+    const p = latestRef.current;
+    const st = stateRef.current;
+
+    if (p.cycle.loop) {
+      st.phase = (st.phase + dt / p.armDuration) % 1;
+    } else {
+      st.phase = Math.min(1, st.phase + dt / p.armDuration);
+    }
+
+    const target = sampleArmPoseCycle(p.cycle.poses, st.phase);
+    // Critically damped exponential smoothing for silky cross-gesture transitions
+    const blend = 1 - Math.exp(-11.5 * dt);
+    st.prevWx = st.wx;
+    st.prevWy = st.wy;
+    st.wx += (target.wx - st.wx) * blend;
+    st.wy += (target.wy - st.wy) * blend;
+    st.twist += ((target.twist ?? 0) - st.twist) * blend;
+    st.lift += ((target.lift ?? 0) - st.lift) * blend;
+
+    // Solve exact 2-bone IK LIVE on every single frame (constant L1 & L2 guaranteed!)
+    const geom = buildTaperedArmGeometry(p.side, {
+      wx: st.wx,
+      wy: st.wy,
+      pole: target.pole ?? 'downOut',
+      twist: st.twist,
+      lift: st.lift,
+      handLag: target.handLag ?? 0,
+    });
+
+    // Unwrap forearm angle smoothly to prevent any sudden 360° flip
+    st.wristAngle += shortestAngleDiff(geom.angleDeg, st.wristAngle);
+
+    // Real wrist velocity -> secondary spring-damper hand follow-through
+    const vWx = (st.wx - st.prevWx) / dt;
+    const vWy = (st.wy - st.prevWy) / dt;
+    const inertiaDeg = Math.max(-13, Math.min(13, (vWx * 0.08 - vWy * 0.04) * -p.dir));
+    const springTarget = (target.handLag ?? 0) * p.dir * 0.65 + inertiaDeg;
+    const springForce = (springTarget - st.handAngle) * 140 - st.handVel * 14;
+    st.handVel += springForce * dt;
+    st.handAngle = Math.max(-20, Math.min(20, st.handAngle + st.handVel * dt));
+
+    // Dynamic elbow fold crease deepens naturally as arm bends tighter
+    const ex = geom.ex;
+    const ey = geom.ey;
+    const uDot = ((geom.wx - ex) * ex + (geom.wy - ey) * ey) / (ARM_L1 * ARM_L2);
+    const bendNorm = Math.max(0, Math.min(1, (uDot + 0.15) / 0.85));
+    const creaseOp = 0.14 + bendNorm * 0.28;
+
+    // Live continuous breathing lift + natural clavicle protraction/retraction across ALL gestures
+    const breathClock = performance.now() / 1000;
+    const breathLift = Math.sin(breathClock * (Math.PI * 2 / 3.2) + (p.side === 'left' ? 0.15 : 0)) * -0.85;
+    const totalLift = st.lift + breathLift;
+    const protractX = Math.max(-1.6, Math.min(0.9, (st.wx - 16) * 0.03)) * p.dir;
+
+    // Write directly to native SVG DOM nodes (zero React overhead!)
+    if (shoulderGRef.current) {
+      shoulderGRef.current.setAttribute(
+        'transform',
+        `translate(${protractX.toFixed(2)}, ${totalLift.toFixed(2)})`
+      );
+    }
+    if (fillRef.current) fillRef.current.setAttribute('d', geom.fillD);
+    if (outerRef.current) outerRef.current.setAttribute('d', geom.outerD);
+    if (innerRef.current) innerRef.current.setAttribute('d', geom.innerD);
+    if (creaseRef.current) {
+      creaseRef.current.setAttribute('d', geom.creaseD);
+      creaseRef.current.setAttribute('opacity', creaseOp.toFixed(2));
+    }
+    if (rimRef.current) rimRef.current.setAttribute('d', geom.rimD);
+    if (wristGRef.current) {
+      wristGRef.current.setAttribute(
+        'transform',
+        `translate(${geom.wx.toFixed(2)}, ${geom.wy.toFixed(2)}) rotate(${st.wristAngle.toFixed(2)})`
+      );
+    }
+    if (handGRef.current) {
+      handGRef.current.setAttribute('transform', `rotate(${st.handAngle.toFixed(2)}, 0, 1.5)`);
+    }
+
+    // Update live 2-bone IK skeleton overlay in exact lockstep (sternum pinned while shoulder protracts & lifts)
+    if (clav1Ref.current) {
+      clav1Ref.current.setAttribute('x1', (sternumX - protractX).toFixed(2));
+      clav1Ref.current.setAttribute('y1', (p.sternumY - totalLift).toFixed(2));
+      clav1Ref.current.setAttribute('x2', (clavX - protractX * 0.55).toFixed(2));
+      clav1Ref.current.setAttribute('y2', (p.clavY - totalLift * 0.55).toFixed(2));
+    }
+    if (clav2Ref.current) {
+      clav2Ref.current.setAttribute('x1', (clavX - protractX * 0.55).toFixed(2));
+      clav2Ref.current.setAttribute('y1', (p.clavY - totalLift * 0.55).toFixed(2));
+    }
+    if (clavDotRef.current) {
+      clavDotRef.current.setAttribute('cx', (clavX - protractX * 0.55).toFixed(2));
+      clavDotRef.current.setAttribute('cy', (p.clavY - totalLift * 0.55).toFixed(2));
+    }
+    if (humerusRef.current) {
+      humerusRef.current.setAttribute('x2', geom.ex.toFixed(2));
+      humerusRef.current.setAttribute('y2', geom.ey.toFixed(2));
+    }
+    if (forearmRef.current) {
+      forearmRef.current.setAttribute('x1', geom.ex.toFixed(2));
+      forearmRef.current.setAttribute('y1', geom.ey.toFixed(2));
+      forearmRef.current.setAttribute('x2', geom.wx.toFixed(2));
+      forearmRef.current.setAttribute('y2', geom.wy.toFixed(2));
+    }
+    if (ikTargetRef.current) {
+      ikTargetRef.current.setAttribute('cx', geom.targetX.toFixed(2));
+      ikTargetRef.current.setAttribute('cy', geom.targetY.toFixed(2));
+    }
+    if (elbowDotRef.current) {
+      elbowDotRef.current.setAttribute('cx', geom.ex.toFixed(2));
+      elbowDotRef.current.setAttribute('cy', geom.ey.toFixed(2));
+    }
+    if (wristDotRef.current) {
+      wristDotRef.current.setAttribute('cx', geom.wx.toFixed(2));
+      wristDotRef.current.setAttribute('cy', geom.wy.toFixed(2));
+    }
+  });
+
+  return (
+    <g transform={`translate(${shoulderX}, ${shoulderY})`}>
+      {/* Live clavicle/shoulder vertical lift group */}
+      <g ref={shoulderGRef} transform={`translate(0, ${initGeom.lift.toFixed(2)})`}>
+        {/* Soft fill-only shoulder socket blending smoothly into torso */}
+        <circle cx="0" cy="0" r="7.1" fill={sleeveColor} />
+
+        {/* Live 60fps morphed continuous IK sleeve silhouette */}
+        <path ref={fillRef} d={initGeom.fillD} fill={sleeveColor} />
+        <path
+          ref={outerRef}
+          d={initGeom.outerD}
+          fill="none"
+          stroke={INK}
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          ref={innerRef}
+          d={initGeom.innerD}
+          fill="none"
+          stroke={INK}
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          ref={creaseRef}
+          d={initGeom.creaseD}
+          fill="none"
+          stroke={INK}
+          strokeWidth="1.05"
+          opacity="0.22"
+          strokeLinecap="round"
+        />
+        {showRim && (
+          <path
+            ref={rimRef}
+            d={initGeom.rimD}
+            fill="none"
+            stroke={rimColor}
+            strokeWidth="1.4"
+            opacity="0.35"
+            strokeLinecap="round"
+          />
+        )}
+
+        {/* Native SVG wrist cuff + spring-physics hand locked at exact 0.00px drift on end of forearm */}
+        <g
+          ref={wristGRef}
+          transform={`translate(${initGeom.wx.toFixed(2)}, ${initGeom.wy.toFixed(2)}) rotate(${initGeom.angleDeg.toFixed(2)})`}
+        >
+          <g ref={handGRef} transform={`rotate(${initGeom.handLag.toFixed(2)}, 0, 1.5)`}>
+            <IllustratedHand
+              x={0}
+              y={4.2}
+              fill={skinFill}
+              shade={skinShade}
+              side={side}
+              pose={handPose}
+              hasWristband={hasWristband}
+            />
+            {handProp && handProp !== 'none' && (
+              <g transform="translate(-8, 6)">
+                <HandPropGraphic prop={handProp} />
+              </g>
+            )}
+            {showSkeleton && (
+              <g pointerEvents="none">
+                <line x1="0" y1="0" x2="0" y2="9.2" stroke="#34D399" strokeWidth="2.4" strokeLinecap="round" />
+                <line x1="0" y1="9.2" x2="0" y2={tipY} stroke="#F8FAFC" strokeWidth="1.9" strokeLinecap="round" />
+                <circle cx="0" cy="9.2" r="2.6" fill="#34D399" stroke="#0F172A" strokeWidth="1.15" />
+                <circle cx="0" cy={tipY} r="2.0" fill="#F8FAFC" stroke="#0F172A" strokeWidth="1.05" />
+              </g>
+            )}
+          </g>
+
+          {/* Tapered ribbed cuff overlapping sleeve end & wrist top seamlessly */}
+          <path
+            d="M-5.1 -3.0 Q0 -1.5 5.1 -3.0 L4.5 1.8 Q0 3.2 -4.5 1.8 Z"
+            fill={cuffColor}
+            stroke={INK}
+            strokeWidth="1.55"
+            strokeLinejoin="round"
+          />
+          <path d="M-2.2 -1.4 L-2.0 1.9 M0.2 -1.2 L0.2 2.2 M2.4 -1.4 L2.2 1.9" stroke={INK} strokeWidth="0.72" opacity="0.32" />
+        </g>
+
+        {showSkeleton && (
+          <g pointerEvents="none">
+            <line
+              ref={clav1Ref}
+              x1={sternumX}
+              y1={sternumY - initGeom.lift}
+              x2={clavX}
+              y2={clavY - initGeom.lift * 0.55}
+              stroke="#FDE047"
+              strokeWidth="2.8"
+              strokeLinecap="round"
+            />
+            <line
+              ref={clav2Ref}
+              x1={clavX}
+              y1={clavY - initGeom.lift * 0.55}
+              x2={0}
+              y2={0}
+              stroke="#FDE047"
+              strokeWidth="2.8"
+              strokeLinecap="round"
+            />
+            <line
+              ref={humerusRef}
+              x1="0"
+              y1="0"
+              x2={initGeom.ex}
+              y2={initGeom.ey}
+              stroke="#38BDF8"
+              strokeWidth="3.1"
+              strokeLinecap="round"
+            />
+            <line
+              ref={forearmRef}
+              x1={initGeom.ex}
+              y1={initGeom.ey}
+              x2={initGeom.wx}
+              y2={initGeom.wy}
+              stroke="#38BDF8"
+              strokeWidth="2.9"
+              strokeLinecap="round"
+            />
+            <circle
+              ref={ikTargetRef}
+              cx={initGeom.targetX}
+              cy={initGeom.targetY}
+              r="5.6"
+              fill="none"
+              stroke="#34D399"
+              strokeWidth="1.2"
+              strokeDasharray="2 2"
+              opacity="0.72"
+            />
+            <circle
+              ref={clavDotRef}
+              cx={clavX}
+              cy={clavY - initGeom.lift * 0.55}
+              r="2.7"
+              fill="#FDE047"
+              stroke="#0F172A"
+              strokeWidth="1.2"
+            />
+            <circle cx="0" cy="0" r="3.7" fill="#FDE047" stroke="#0F172A" strokeWidth="1.4" />
+            <circle
+              ref={elbowDotRef}
+              cx={initGeom.ex}
+              cy={initGeom.ey}
+              r="3.2"
+              fill="#34D399"
+              stroke="#0F172A"
+              strokeWidth="1.3"
+            />
+            <circle
+              ref={wristDotRef}
+              cx={initGeom.wx}
+              cy={initGeom.wy}
+              r="3.1"
+              fill="#38BDF8"
+              stroke="#0F172A"
+              strokeWidth="1.3"
+            />
+          </g>
+        )}
+      </g>
+    </g>
+  );
+}
+
+const LEG_L1 = 40.8; // Constant femur length (poised 4.9px standing knee micro-flex, zero bow-leg!)
+const LEG_L2 = 40.8; // Constant tibia length in SVG px
+const LEG_REST_ANKLE_Y = 81.0; // Hip(170) + Ankle(81) + ShoeSoleOffset(14.5) = 265.5 exact!
+
+/** Analytical 2-bone leg IK keeping knee bent naturally outward (never backwards or bow-legged). */
+function solveLegIK(
+  hipOffX: number,
+  hipOffY: number,
+  ankleX: number,
+  ankleY: number,
+  side: 'left' | 'right'
+): { kx: number; ky: number; ax: number; ay: number } {
+  const dir = side === 'left' ? -1 : 1;
+  const dx = ankleX - hipOffX;
+  const dy = ankleY - hipOffY;
+  const minR = 16;
+  const maxR = LEG_L1 + LEG_L2 - 0.35; // 81.25px allows tall poised stance (>81.0 rest) with natural micro-flex
+  const rawD = Math.hypot(dx, dy) || 0.001;
+  const d = Math.max(minR, Math.min(maxR, rawD));
+  const ux = dx / rawD;
+  const uy = dy / rawD;
+  const ax = hipOffX + ux * d;
+  const ay = hipOffY + uy * d;
+
+  const base = Math.atan2(uy, ux);
+  const cosA = Math.max(-1, Math.min(1, (LEG_L1 * LEG_L1 + d * d - LEG_L2 * LEG_L2) / (2 * LEG_L1 * d)));
+  const alpha = Math.acos(cosA);
+  const k1x = hipOffX + Math.cos(base + alpha) * LEG_L1;
+  const k1y = hipOffY + Math.sin(base + alpha) * LEG_L1;
+  const k2x = hipOffX + Math.cos(base - alpha) * LEG_L1;
+  const k2y = hipOffY + Math.sin(base - alpha) * LEG_L1;
+
+  // Knees flex gently outward away from center line (never knock-kneed backwards)
+  const k1Score = k1x * dir;
+  const k2Score = k2x * dir;
+  return k1Score >= k2Score ? { kx: k1x, ky: k1y, ax, ay } : { kx: k2x, ky: k2y, ax, ay };
+}
+
+/** Builds a smooth continuous tapered leg/trouser silhouette through hip -> rounded IK knee -> ankle cuff. */
+function buildTaperedLegGeometry(
+  side: 'left' | 'right',
+  hx: number,
+  hy: number,
+  kx: number,
+  ky: number,
+  ax: number,
+  ay: number,
+  isSkirt?: boolean
+) {
+  const dir = side === 'right' ? 1 : -1;
+  const steps = 8; // Fixed 9 samples
+  const sideA: Array<[number, number]> = [];
+  const sideB: Array<[number, number]> = [];
+  const kStart = 0.36;
+  const kEnd = 0.64;
+
+  const sample = (t: number): [number, number] => {
+    if (t <= kStart) {
+      const u = t / 0.5;
+      return [hx + (kx - hx) * u, hy + (ky - hy) * u];
+    }
+    if (t >= kEnd) {
+      const u = (t - 0.5) / 0.5;
+      return [kx + (ax - kx) * u, ky + (ay - ky) * u];
+    }
+    const u = (t - kStart) / (kEnd - kStart);
+    const omt = 1 - u;
+    const p0x = hx + (kx - hx) * (kStart / 0.5);
+    const p0y = hy + (ky - hy) * (kStart / 0.5);
+    const p2x = kx + (ax - kx) * ((kEnd - 0.5) / 0.5);
+    const p2y = ky + (ay - ky) * ((kEnd - 0.5) / 0.5);
+    return [
+      omt * omt * p0x + 2 * omt * u * kx + u * u * p2x,
+      omt * omt * p0y + 2 * omt * u * ky + u * u * p2y,
+    ];
+  };
+
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const [px, py] = sample(t);
+    const [p0x, p0y] = sample(Math.max(0, t - 0.04));
+    const [p1x, p1y] = sample(Math.min(1, t + 0.04));
+    let tx = p1x - p0x;
+    let ty = p1y - p0y;
+    const len = Math.hypot(tx, ty) || 1;
+    tx /= len;
+    ty /= len;
+    const nx = ty * dir;
+    const ny = -tx * dir;
+
+    const hipW = isSkirt ? 8.8 : 11.4;
+    const ankleW = isSkirt ? 7.2 : 9.4;
+    const calfBump = Math.exp(-Math.pow((t - 0.66) / 0.16, 2)) * (isSkirt ? 0.8 : 0.4);
+    const halfW = hipW * (1 - t) + ankleW * t + calfBump;
+    sideA.push([px + nx * halfW, py + ny * halfW]);
+    sideB.push([px - nx * halfW, py - ny * halfW]);
+  }
+
+  // Stop trouser slightly higher (-7.5px above ankle) so cuff overlaps crew sock cleanly
+  const fillPts = [...sideA, ...[...sideB].reverse()];
+  const fillD =
+    fillPts.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${fmtN(p[0])} ${fmtN(p[1])}`).join(' ') + ' Z';
+  const outerD = toSmoothSvgPath(sideA);
+  const innerD = toSmoothSvgPath(sideB);
+
+  // Knee fabric fold oriented along true interior bend bisector
+  const [kmx, kmy] = sample(0.5);
+  const f1x = (kx - hx) / (Math.hypot(kx - hx, ky - hy) || 1);
+  const f1y = (ky - hy) / (Math.hypot(kx - hx, ky - hy) || 1);
+  const f2x = (ax - kx) / (Math.hypot(ax - kx, ay - ky) || 1);
+  const f2y = (ay - ky) / (Math.hypot(ax - kx, ay - ky) || 1);
+  const kBisX = f2x - f1x;
+  const kBisY = f2y - f1y;
+  const kBisLen = Math.hypot(kBisX, kBisY);
+  const kBendX = kBisLen > 0.01 ? (kBisX / kBisLen) * 1.8 : -dir * 0.8;
+  const kBendY = kBisLen > 0.01 ? (kBisY / kBisLen) * 1.8 : 1.6;
+  const bendNorm = Math.max(0, Math.min(1, ((f1x * f2x + f1y * f2y) * -1 + 1) * 0.55));
+  const creaseOp = 0.14 + (1 - Math.max(0, Math.min(1, f1x * f2x + f1y * f2y))) * 0.45 + bendNorm * 0.05;
+  const creaseD = `M${fmtN(kmx + (sideA[4][0] - kmx) * 0.54)} ${fmtN(kmy + (sideA[4][1] - kmy) * 0.54)} Q${fmtN(kmx + kBendX)} ${fmtN(kmy + kBendY)} ${fmtN(kmx + (sideB[4][0] - kmx) * 0.54)} ${fmtN(kmy + (sideB[4][1] - kmy) * 0.54)}`;
+
+  return { fillD, outerD, innerD, creaseD, creaseOp: Math.min(0.42, creaseOp) };
+}
+
+/** Real-time 60fps 2-bone IK leg with grounded floor lock (soles flush at y=265.5) & ankle counter-rotation. */
+function LiveIKLeg({
+  side,
+  hipX,
+  hipY,
+  pantsFill,
+  pantsShade,
+  skinFill,
+  shoePrimary,
+  shoeAccent,
+  isSkirt,
+  gesture,
+  isTalking,
+  isEntering,
+  isActive,
+  facing,
+  tempo,
+  slotIndex,
+  showSkeleton,
+}: {
+  side: 'left' | 'right';
+  hipX: number;
+  hipY: number;
+  pantsFill: string;
+  pantsShade: string;
+  skinFill: string;
+  shoePrimary: string;
+  shoeAccent: string;
+  isSkirt?: boolean;
+  gesture: GestureKind;
+  isTalking: boolean;
+  isEntering: boolean;
+  isActive: boolean;
+  facing: 'left' | 'right' | 'center';
+  tempo: number;
+  slotIndex: number;
+  showSkeleton?: boolean;
+}) {
+  const dir = side === 'left' ? -1 : 1;
+  const restAnkleX = side === 'left' ? -1 : 1;
+  const restAnkleY = LEG_REST_ANKLE_Y;
+  const legFill = isSkirt ? skinFill : pantsFill;
+
+  const initIk = useMemo(
+    () => solveLegIK(0, 0, restAnkleX, restAnkleY, side),
+    [restAnkleX, restAnkleY, side]
+  );
+  const initGeom = useMemo(
+    () => buildTaperedLegGeometry(side, 0, 0, initIk.kx, initIk.ky, initIk.ax, initIk.ay - 7.0, isSkirt),
+    [side, initIk, isSkirt]
+  );
+
+  const fillRef = useRef<SVGPathElement>(null);
+  const outerRef = useRef<SVGPathElement>(null);
+  const innerRef = useRef<SVGPathElement>(null);
+  const creaseRef = useRef<SVGPathElement>(null);
+  const kneeTintRef = useRef<SVGEllipseElement>(null);
+  const cuffRef = useRef<SVGRectElement>(null);
+  const ankleGRef = useRef<SVGGElement>(null);
+  const femurRef = useRef<SVGLineElement>(null);
+  const tibiaRef = useRef<SVGLineElement>(null);
+  const hipDotRef = useRef<SVGCircleElement>(null);
+  const kneeDotRef = useRef<SVGCircleElement>(null);
+  const ankleDotRef = useRef<SVGCircleElement>(null);
+  const targetDotRef = useRef<SVGCircleElement>(null);
+
+  const latestRef = useRef({
+    side,
+    dir,
+    restAnkleX,
+    restAnkleY,
+    isSkirt,
+    gesture,
+    isTalking,
+    isEntering,
+    isActive,
+    facing,
+    tempo,
+    slotIndex,
+  });
+  useEffect(() => {
+    latestRef.current = {
+      side,
+      dir,
+      restAnkleX,
+      restAnkleY,
+      isSkirt,
+      gesture,
+      isTalking,
+      isEntering,
+      isActive,
+      facing,
+      tempo,
+      slotIndex,
+    };
+  }, [side, dir, restAnkleX, restAnkleY, isSkirt, gesture, isTalking, isEntering, isActive, facing, tempo, slotIndex]);
+
+  const stRef = useRef({
+    t: 0,
+    hipX: 0,
+    hipY: 0,
+    ankX: restAnkleX,
+    ankY: restAnkleY,
+    tilt: 0,
+  });
+
+  useAnimationFrame((_, deltaMs) => {
+    const dt = Math.min(0.05, Math.max(0.001, deltaMs / 1000));
+    const p = latestRef.current;
+    const st = stRef.current;
+    st.t += dt;
+
+    let targetHipX = 0;
+    let targetHipY = 0;
+    let targetAnkX = p.restAnkleX;
+    let targetAnkY = p.restAnkleY;
+    let targetTilt = 0;
+
+    if (p.isEntering) {
+      // Smooth walking gait cycle (heel strike -> flat plant -> toe-off, NEVER below floor!)
+      const freq = Math.PI * 2 / (0.72 * p.tempo);
+      const ph = st.t * freq + (p.side === 'left' ? 0 : Math.PI);
+      const stride = Math.sin(ph) * 11.5;
+      const lift = Math.max(0, Math.cos(ph)) * -9.5;
+      targetAnkX = p.restAnkleX + stride;
+      targetAnkY = p.restAnkleY + lift;
+      targetHipY = Math.abs(Math.sin(ph)) * 1.6;
+      targetTilt = lift < -0.5 ? Math.sin(ph) * 12 : 0;
+    } else if (p.gesture === 'sport') {
+      const freq = Math.PI * 2 / (0.58 * p.tempo);
+      const ph = st.t * freq + (p.side === 'left' ? 0 : Math.PI);
+      const lift = Math.max(0, Math.sin(ph)) * -12.5;
+      targetAnkX = p.restAnkleX + Math.cos(ph) * 9.5;
+      targetAnkY = p.restAnkleY + lift;
+      targetHipY = Math.sin(st.t * freq * 2) * 1.2 + 1.4;
+      targetTilt = lift < -0.5 ? Math.cos(ph) * 13 : 0;
+    } else if (p.gesture === 'dance') {
+      const freq = Math.PI * 2 / (0.92 * p.tempo);
+      const ph = st.t * freq + (p.side === 'left' ? 0 : Math.PI);
+      const lift = Math.max(0, Math.sin(ph) - 0.15) * -7.5;
+      targetHipX = Math.sin(st.t * freq) * 2.8;
+      targetHipY = (Math.cos(st.t * freq * 2) * 0.5 + 0.5) * 2.2;
+      targetAnkX = p.restAnkleX + Math.sin(st.t * freq) * 2.0 * p.dir;
+      targetAnkY = p.restAnkleY + lift;
+      targetTilt = lift < -0.4 ? -p.dir * 8 : 0;
+    } else if (p.isTalking) {
+      // REAL grounded weight shift: hips sway gently while BOTH soles stay 100% LOCKED at y = 265.5!
+      const swayPh = st.t * (Math.PI * 2 / (2.8 * p.tempo));
+      const bobPh = st.t * (Math.PI * 2 / (1.8 * p.tempo));
+      targetHipX = Math.sin(swayPh) * 1.15;
+      targetHipY = (Math.sin(bobPh) * 0.5 + 0.5) * 0.85;
+    } else {
+      // Quiet breathing weight shift with rock-solid locked feet
+      const ph = st.t * (Math.PI * 2 / ((3.8 + p.slotIndex * 0.4) * p.tempo));
+      targetHipX = Math.sin(ph) * (p.facing === 'right' ? 0.65 : -0.65);
+      targetHipY = (Math.sin(ph * 1.15) * 0.5 + 0.5) * 0.55;
+    }
+
+    const blend = 1 - Math.exp(-12 * dt);
+    st.hipX += (targetHipX - st.hipX) * blend;
+    st.hipY += (targetHipY - st.hipY) * blend;
+    st.ankX += (targetAnkX - st.ankX) * blend;
+    st.tilt += (targetTilt - st.tilt) * blend;
+
+    // Exact rotated-foot floor clearance clamp: NEITHER toe NOR heel can EVER sink below y = 265.5!
+    const footDrop = Math.abs(Math.sin((st.tilt * Math.PI) / 180)) * 21.5;
+    const maxSafeAnkY = p.restAnkleY - footDrop;
+    const safeTargetY = Math.min(maxSafeAnkY, targetAnkY);
+    st.ankY = Math.min(maxSafeAnkY, st.ankY + (safeTargetY - st.ankY) * blend);
+
+    const ik = solveLegIK(st.hipX, st.hipY, st.ankX, st.ankY, p.side);
+    const geom = buildTaperedLegGeometry(p.side, st.hipX, st.hipY, ik.kx, ik.ky, ik.ax, ik.ay - 7.0, p.isSkirt);
+
+    if (fillRef.current) fillRef.current.setAttribute('d', geom.fillD);
+    if (outerRef.current) outerRef.current.setAttribute('d', geom.outerD);
+    if (innerRef.current) innerRef.current.setAttribute('d', geom.innerD);
+    if (creaseRef.current) {
+      creaseRef.current.setAttribute('d', geom.creaseD);
+      creaseRef.current.setAttribute('opacity', geom.creaseOp.toFixed(2));
+    }
+    if (kneeTintRef.current) {
+      kneeTintRef.current.setAttribute('cx', ik.kx.toFixed(2));
+      kneeTintRef.current.setAttribute('cy', ik.ky.toFixed(2));
+    }
+    if (ankleGRef.current) {
+      ankleGRef.current.setAttribute(
+        'transform',
+        `translate(${ik.ax.toFixed(2)}, ${ik.ay.toFixed(2)}) rotate(${st.tilt.toFixed(2)})`
+      );
+    }
+
+    if (femurRef.current) {
+      femurRef.current.setAttribute('x1', st.hipX.toFixed(2));
+      femurRef.current.setAttribute('y1', st.hipY.toFixed(2));
+      femurRef.current.setAttribute('x2', ik.kx.toFixed(2));
+      femurRef.current.setAttribute('y2', ik.ky.toFixed(2));
+    }
+    if (tibiaRef.current) {
+      tibiaRef.current.setAttribute('x1', ik.kx.toFixed(2));
+      tibiaRef.current.setAttribute('y1', ik.ky.toFixed(2));
+      tibiaRef.current.setAttribute('x2', ik.ax.toFixed(2));
+      tibiaRef.current.setAttribute('y2', ik.ay.toFixed(2));
+    }
+    if (hipDotRef.current) {
+      hipDotRef.current.setAttribute('cx', st.hipX.toFixed(2));
+      hipDotRef.current.setAttribute('cy', st.hipY.toFixed(2));
+    }
+    if (kneeDotRef.current) {
+      kneeDotRef.current.setAttribute('cx', ik.kx.toFixed(2));
+      kneeDotRef.current.setAttribute('cy', ik.ky.toFixed(2));
+    }
+    if (ankleDotRef.current) {
+      ankleDotRef.current.setAttribute('cx', ik.ax.toFixed(2));
+      ankleDotRef.current.setAttribute('cy', ik.ay.toFixed(2));
+    }
+    if (targetDotRef.current) {
+      targetDotRef.current.setAttribute('cx', st.ankX.toFixed(2));
+      targetDotRef.current.setAttribute('cy', st.ankY.toFixed(2));
+    }
+  });
+
+  const heelX = side === 'left' ? 10 : -10;
+  const ballX = side === 'left' ? -10 : 10;
+  const toeX = side === 'left' ? -18.5 : 18.5;
+
+  return (
+    <g transform={`translate(${hipX}, ${hipY})`}>
+      {/* Continuous rounded 2-bone leg/trouser silhouette */}
+      <path ref={fillRef} d={initGeom.fillD} fill={legFill} />
+      <path
+        ref={outerRef}
+        d={initGeom.outerD}
+        fill="none"
+        stroke={INK}
+        strokeWidth="2.0"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        ref={innerRef}
+        d={initGeom.innerD}
+        fill="none"
+        stroke={INK}
+        strokeWidth="2.0"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {isSkirt ? (
+        <ellipse
+          ref={kneeTintRef}
+          cx={initIk.kx}
+          cy={initIk.ky}
+          rx="4.6"
+          ry="2.6"
+          fill="#E8A286"
+          opacity="0.28"
+        />
+      ) : (
+        <path
+          ref={creaseRef}
+          d={initGeom.creaseD}
+          fill="none"
+          stroke={INK}
+          strokeWidth="1.05"
+          opacity="0.24"
+          strokeLinecap="round"
+        />
+      )}
+
+      {/* Grounded Sneaker, Cuff & Ankle Joint (sole bottom flush at y = 265.5!) */}
+      <g
+        ref={ankleGRef}
+        transform={`translate(${initIk.ax.toFixed(2)}, ${initIk.ay.toFixed(2)}) rotate(0)`}
+      >
+        <g transform="translate(0, -41)">
+          <IllustratedSneaker
+            side={side}
+            primary={shoePrimary}
+            accent={shoeAccent}
+            sockTopY={32}
+            isSkirt={isSkirt}
+          />
+        </g>
+        {!isSkirt && (
+          <rect
+            ref={cuffRef}
+            x="-10.2"
+            y="-12.2"
+            width="20.4"
+            height="5.6"
+            rx="2"
+            fill={pantsShade}
+            stroke={INK}
+            strokeWidth="1.6"
+          />
+        )}
+        {showSkeleton && (
+          <g pointerEvents="none">
+            <line x1="0" y1="0" x2={heelX} y2="12" stroke="#34D399" strokeWidth="2.3" strokeLinecap="round" />
+            <line x1="0" y1="0" x2={ballX} y2="12" stroke="#34D399" strokeWidth="2.4" strokeLinecap="round" />
+            <line x1={ballX} y1="12" x2={toeX} y2="11" stroke="#F8FAFC" strokeWidth="2.0" strokeLinecap="round" />
+            <circle cx={heelX} cy="12" r="2.2" fill="#F8FAFC" stroke="#0F172A" strokeWidth="1.1" />
+            <circle cx={ballX} cy="12" r="2.3" fill="#38BDF8" stroke="#0F172A" strokeWidth="1.1" />
+            <circle cx={toeX} cy="11" r="2.0" fill="#F8FAFC" stroke="#0F172A" strokeWidth="1.05" />
+          </g>
+        )}
+      </g>
+
+      {showSkeleton && (
+        <g pointerEvents="none">
+          <line ref={femurRef} x1="0" y1="0" x2={initIk.kx} y2={initIk.ky} stroke="#38BDF8" strokeWidth="3.3" strokeLinecap="round" />
+          <line ref={tibiaRef} x1={initIk.kx} y1={initIk.ky} x2={initIk.ax} y2={initIk.ay} stroke="#38BDF8" strokeWidth="3.2" strokeLinecap="round" />
+          <circle ref={targetDotRef} cx={restAnkleX} cy={restAnkleY} r="5.0" fill="none" stroke="#34D399" strokeWidth="1.1" strokeDasharray="2 2" opacity="0.65" />
+          <circle ref={hipDotRef} cx="0" cy="0" r="4.0" fill="#FDE047" stroke="#0F172A" strokeWidth="1.5" />
+          <circle ref={kneeDotRef} cx={initIk.kx} cy={initIk.ky} r="3.6" fill="#34D399" stroke="#0F172A" strokeWidth="1.4" />
+          <circle ref={ankleDotRef} cx={initIk.ax} cy={initIk.ay} r="3.1" fill="#34D399" stroke="#0F172A" strokeWidth="1.3" />
+        </g>
+      )}
+    </g>
+  );
+}
+
+/** Detailed storybook canvas sneaker resting flat at y = 55.5 in shin-local coords. */
+function IllustratedSneaker({
+  side,
+  primary,
+  accent,
+  sockTopY = 31,
+  isSkirt,
+}: {
+  side: 'left' | 'right';
+  primary: string;
+  accent: string;
+  sockTopY?: number;
+  isSkirt?: boolean;
+}) {
+  const isLeft = side === 'left';
+  return (
+    <g>
+      {/* Crew sock with soft ribbing & double varsity stripe */}
+      <path
+        d={
+          isSkirt
+            ? isLeft
+              ? `M-7 ${sockTopY} L8.5 ${sockTopY} L9.5 42 L-8 42 Z`
+              : `M-8.5 ${sockTopY} L7 ${sockTopY} L8 42 L-9.5 42 Z`
+            : `M-9.5 ${sockTopY} L9.5 ${sockTopY} L10.5 42 L-10.5 42 Z`
+        }
+        fill="#FFFDF8"
+        stroke={INK}
+        strokeWidth="1.65"
+        strokeLinejoin="round"
+      />
+      <line
+        x1={isSkirt ? (isLeft ? -6.4 : -7.6) : -8.5}
+        y1={sockTopY + 3.2}
+        x2={isSkirt ? (isLeft ? 7.6 : 6.4) : 8.5}
+        y2={sockTopY + 3.2}
+        stroke={accent}
+        strokeWidth="1.8"
+        opacity="0.82"
+      />
+      <line
+        x1={isSkirt ? (isLeft ? -6.6 : -7.8) : -8.7}
+        y1={sockTopY + 6.0}
+        x2={isSkirt ? (isLeft ? 7.8 : 6.6) : 8.7}
+        y2={sockTopY + 6.0}
+        stroke={accent}
+        strokeWidth="1.05"
+        opacity="0.48"
+      />
+
+      {/* Shoe upper */}
+      <g transform={isLeft ? 'scale(1,1)' : 'scale(-1,1)'}>
+        {/* Flat-bottomed grounded sneaker facing outward */}
+        <path
+          d="M-21.5 52.5 C-22 44.5, -14.5 40.5, -6.5 40.5 L7.5 40.5 C10.8 40.5, 12.2 44.5, 12.2 52.5 Z"
+          fill={primary}
+          stroke={INK}
+          strokeWidth="1.95"
+          strokeLinejoin="round"
+        />
+        {/* Accent heel patch + side racing stripe */}
+        <path
+          d="M5.5 40.8 L7.5 40.8 C10.5 40.8, 12 44.5, 12 51.0 L4.5 51.0 Z"
+          fill={accent}
+          opacity="0.22"
+        />
+        <path
+          d="M-9.5 48.2 Q-2 46.2 7.8 44.0 L9.8 48.8 L-10.2 50.2 Z"
+          fill={accent}
+          opacity="0.92"
+        />
+        {/* Rounded rubber toe cap with soft sheen */}
+        <path
+          d="M-21.2 50.8 C-21.2 45.2, -16.8 43, -12.6 43.2 L-11.2 50.8 Z"
+          fill="#FFFDF9"
+          stroke={INK}
+          strokeWidth="1.35"
+          strokeLinejoin="round"
+        />
+        <path d="M-19.2 46.6 Q-17.2 44.5 -14.6 44.8" fill="none" stroke="#FFFFFF" strokeWidth="1.2" opacity="0.8" strokeLinecap="round" />
+        {/* Tiny metal eyelets & criss-cross laces */}
+        <circle cx="-9.8" cy="43.1" r="0.85" fill={INK} opacity="0.55" />
+        <circle cx="-7.6" cy="41.7" r="0.85" fill={INK} opacity="0.55" />
+        <path
+          d="M-10.5 42.4 L-6.0 43.5 M-8.2 40.9 L-3.8 42.0"
+          stroke="#FFFDF9"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+        />
+        <path
+          d="M-10.5 42.4 L-6.0 43.5 M-8.2 40.9 L-3.8 42.0"
+          stroke={INK}
+          strokeWidth="0.65"
+          strokeLinecap="round"
+          opacity="0.45"
+        />
+        {/* Flat grounded rubber midsole + crisp outsole resting flush on y = 55.5 */}
+        <path
+          d="M-22 51.2 L12.5 51.2 L12 54.6 C12 55.2, 11.4 55.5, 10.6 55.5 L-20.4 55.5 C-21.4 55.5, -22 54.8, -22 53.8 Z"
+          fill="#F5EFE6"
+          stroke={INK}
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        <line x1="-20.8" y1="53.5" x2="11.2" y2="53.5" stroke={accent} strokeWidth="1.2" opacity="0.72" />
+      </g>
+    </g>
+  );
 }
 
 export function FullBodyCartoonCharacter({
@@ -106,6 +1869,10 @@ export function FullBodyCartoonCharacter({
   outfitTheme = 'school',
   viseme,
   showSkeleton = false,
+  lightFrom = 'left',
+  rimColor = '#FFF5D6',
+  floorShadowColor = '#2B1B11',
+  positioned = false,
 }: {
   look: CharacterLook;
   slotIndex: number;
@@ -122,330 +1889,182 @@ export function FullBodyCartoonCharacter({
   outfitTheme?: OutfitTheme;
   viseme: VisemeKind;
   showSkeleton?: boolean;
+  lightFrom?: 'left' | 'right' | 'top';
+  rimColor?: string;
+  floorShadowColor?: string;
+  /** When true, wrapper height matches the SVG exactly so CSS `bottom` lands flush on shoe soles. */
+  positioned?: boolean;
 }) {
   const p = look.personality;
   const tempo = p.tempoMultiplier;
   const bounce = p.bounceScale;
   const swing = p.armSwingScale;
-  const scaleSwing = (vals: number[]) => vals.map((v) => Number((v * swing).toFixed(1)));
+
   const scaleBase = isActive
     ? mood === 'excited' || gesture === 'cheer'
-      ? 1.09
-      : 1.07
+      ? 1.07
+      : 1.05
     : gesture === 'reactSurprise'
     ? 0.99
-    : 0.96;
+    : 0.97;
 
   const isTurningAction = gesture === 'turnBody';
-  // True directional gaze locked toward the active speaker (clipped cleanly to sclera!)
-  const baseEyeShiftX =
-    facing === 'left'
-      ? mood === 'thinking'
-        ? -3.4
-        : -3.2
-      : facing === 'right'
-      ? mood === 'thinking'
-        ? 3.4
-        : 3.2
-      : 0;
-  const eyeShiftY = mood === 'thinking' ? -1.8 + gazeY * 0.5 : gazeY;
 
-  // 2.5D head/body parallax when turning toward the person who is speaking
-  const baseFaceTurnX = facing === 'left' ? -4.8 : facing === 'right' ? 4.8 : 0;
-  const baseEarTurnX = facing === 'left' ? 2.1 : facing === 'right' ? -2.1 : 0;
-  const baseHairTurnX = facing === 'left' ? -2.0 : facing === 'right' ? 2.0 : 0;
-  const baseTorsoTurnX = facing === 'left' ? -2.4 : facing === 'right' ? 2.4 : 0;
-  const turnScaleTarget = facing === 'center' ? 1 : 0.96;
+  // Directional eye gaze locked toward speaker
+  const baseEyeShiftX =
+    facing === 'left' ? -3.1 : facing === 'right' ? 3.1 : 0;
+  const eyeShiftY = mood === 'thinking' ? -1.7 + gazeY * 0.45 : gazeY * 0.85;
+
+  // Gentle 2.5D head/body turn parallax
+  const baseFaceTurnX = facing === 'left' ? -4.2 : facing === 'right' ? 4.2 : 0;
+  const baseEarTurnX = facing === 'left' ? 1.9 : facing === 'right' ? -1.9 : 0;
+  const baseHairTurnX = facing === 'left' ? -1.8 : facing === 'right' ? 1.8 : 0;
+  const baseTorsoTurnX = facing === 'left' ? -2.0 : facing === 'right' ? 2.0 : 0;
+  const turnScaleTarget = facing === 'center' ? 1 : 0.97;
 
   const eyeShiftAnim = isTurningAction
-    ? { x: [-3.6, 3.6, -3.6], y: eyeShiftY }
+    ? { x: [-3.4, 3.4, -3.4], y: eyeShiftY }
     : { x: baseEyeShiftX, y: eyeShiftY };
   const eyeShiftTransition = isTurningAction
-    ? { repeat: Infinity, duration: 2.1 * tempo, ease: 'easeInOut' as const }
+    ? { repeat: Infinity, duration: 2.2 * tempo, ease: 'easeInOut' as const }
     : { duration: 0.3, ease: 'easeOut' as const };
 
-  const faceTurnAnim = isTurningAction
-    ? { x: [-6.8, 6.8, -6.8] }
-    : { x: baseFaceTurnX };
-  const earTurnAnim = isTurningAction
-    ? { x: [2.8, -2.8, 2.8] }
-    : { x: baseEarTurnX };
-  const hairTurnAnim = isTurningAction
-    ? { x: [-2.8, 2.8, -2.8] }
-    : { x: baseHairTurnX };
-  const torsoTurnAnim = isTurningAction
-    ? { x: [-3.5, 3.5, -3.5] }
-    : { x: baseTorsoTurnX };
+  const faceTurnAnim = isTurningAction ? { x: [-6, 6, -6] } : { x: baseFaceTurnX };
+  const earTurnAnim = isTurningAction ? { x: [2.4, -2.4, 2.4] } : { x: baseEarTurnX };
+  const hairTurnAnim = isTurningAction ? { x: [-2.4, 2.4, -2.4] } : { x: baseHairTurnX };
+  const torsoTurnAnim = isTurningAction ? { x: [-3, 3, -3] } : { x: baseTorsoTurnX };
   const bodyTurnTransition = isTurningAction
-    ? { repeat: Infinity, duration: 2.1 * tempo, ease: 'easeInOut' as const }
-    : { type: 'spring' as const, stiffness: 140, damping: 18 };
-  const eyeRx = mood === 'surprised' ? 8.4 : 7.5;
-  const eyeRy = mood === 'surprised' ? 9.5 : 8.2;
+    ? { repeat: Infinity, duration: 2.2 * tempo, ease: 'easeInOut' as const }
+    : { type: 'spring' as const, stiffness: 135, damping: 20 };
+
+  const eyeRx = mood === 'surprised' ? 8.2 : 7.4;
+  const eyeRy = mood === 'surprised' ? 9.3 : 8.1;
+
   const bodyLeanDeg =
     gesture === 'reactSurprise'
       ? facing === 'right'
-        ? -4.5
+        ? -3.5
         : facing === 'left'
-        ? 4.5
-        : -3
+        ? 3.5
+        : -2.5
       : gesture === 'dance'
       ? 0
       : isActive
       ? facing === 'right'
-        ? 2.4
+        ? 1.8
         : facing === 'left'
-        ? -2.4
+        ? -1.8
         : 0
       : facing === 'right'
-      ? 3.6
+      ? 2.8
       : facing === 'left'
-      ? -3.6
+      ? -2.8
       : 0;
+
   const baseHeadTilt =
     mood === 'question'
-      ? 5.2
+      ? 4.6
       : mood === 'thinking' || mood === 'worried'
-      ? -5.0
+      ? -4.4
       : mood === 'laugh'
-      ? 3.5
+      ? 3.2
       : gesture === 'cheer'
-      ? -2.2
+      ? -2.0
       : isTalking
-      ? -1.5
+      ? -1.2
       : 0;
   const headTilt = Number((baseHeadTilt * p.headTiltBias).toFixed(2));
-  const gradId = `fb-${look.name.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
-  const listenerNodAngle = facing === 'right' ? 3.2 : facing === 'left' ? -3.2 : 1.5;
-  const breatheDuration = (2.8 + slotIndex * 0.32) * tempo;
+  const gradId = `fb2-${look.name.toLowerCase().replace(/[^a-z0-9]/g, '')}-${slotIndex}`;
+  const listenerNodAngle = facing === 'right' ? 2.8 : facing === 'left' ? -2.8 : 1.4;
+  const breatheDuration = (3.1 + slotIndex * 0.35) * tempo;
 
-  // 2-Segment Skeletal Kinematics: Hip -> Knee -> Ankle, Shoulder -> Elbow -> Hand
-  const leftLegAnim = isEntering
-    ? { rotate: [-20, 22, -20] }
-    : gesture === 'dance'
-    ? { rotate: [-12, 8, -12] }
-    : gesture === 'sport'
-    ? { rotate: [-22, 18, -22] }
-    : gesture === 'cheer'
-    ? { rotate: [-6, 6, -6] }
-    : gesture === 'reactSurprise'
-    ? { rotate: [0, -7, 0] }
-    : { rotate: [0, 1.2, 0] };
-
-  const leftKneeAnim = isEntering
-    ? { rotate: [26, 4, 26] }
-    : gesture === 'sport'
-    ? { rotate: [34, 6, 34] }
-    : gesture === 'dance'
-    ? { rotate: [20, 4, 20] }
-    : gesture === 'cheer'
-    ? { rotate: [12, 0, 12] }
-    : gesture === 'reactSurprise'
-    ? { rotate: [0, 12, 0] }
-    : { rotate: 0 };
-
-  const rightLegAnim = isEntering
-    ? { rotate: [22, -20, 22] }
-    : gesture === 'dance'
-    ? { rotate: [8, -12, 8] }
-    : gesture === 'sport'
-    ? { rotate: [18, -22, 18] }
-    : gesture === 'cheer'
-    ? { rotate: [6, -6, 6] }
-    : gesture === 'reactSurprise'
-    ? { rotate: [0, 7, 0] }
-    : { rotate: [0, -1.2, 0] };
-
-  const rightKneeAnim = isEntering
-    ? { rotate: [4, 26, 4] }
-    : gesture === 'sport'
-    ? { rotate: [6, 34, 6] }
-    : gesture === 'dance'
-    ? { rotate: [4, 20, 4] }
-    : gesture === 'cheer'
-    ? { rotate: [0, 12, 0] }
-    : gesture === 'reactSurprise'
-    ? { rotate: [0, 12, 0] }
-    : { rotate: 0 };
-
-  const leftArmAnim = isEntering
-    ? { rotate: [24, -22, 24] }
-    : gesture === 'doubleWave'
-    ? { rotate: [118, 128, 118] }
-    : gesture === 'cheer'
-    ? { rotate: [116, 134, 112, 130, 116] }
-    : gesture === 'clap'
-    ? { rotate: [-18, -26, -18] }
-    : gesture === 'dance'
-    ? { rotate: [38, 102, 38] }
-    : gesture === 'sport'
-    ? { rotate: [44, -28, 44] }
-    : gesture === 'write'
-    ? { rotate: [14, 18, 14] }
-    : gesture === 'shrug'
-    ? { rotate: [0, 32, 22, 32, 0] }
-    : gesture === 'reactSurprise'
-    ? { rotate: [50, 62, 50] }
-    : gesture === 'turnBody'
-    ? { rotate: [-12, 22, -12] }
-    : gesture === 'point' && facing === 'left'
-    ? { rotate: [74, 82, 74] }
-    : gesture === 'explain'
-    ? { rotate: scaleSwing([10, 38, 16, 44, 10]) }
-    : gesture === 'wave'
-    ? { rotate: scaleSwing([0, 10, 4, 10, 0]) }
-    : gesture === 'nod'
-    ? { rotate: scaleSwing([-4, 5, -4]) }
-    : isTalking
-    ? { rotate: scaleSwing([0, 16, -4, 12, 0]) }
-    : { rotate: scaleSwing(facing === 'right' ? [-4, 3, -4] : [3, -2, 3]) };
-
-  const leftElbowAnim = isEntering
-    ? { rotate: [-22, -8, -22] }
-    : gesture === 'doubleWave'
-    ? { rotate: [-30, 26, -30] }
-    : gesture === 'cheer'
-    ? { rotate: [-18, 14, -18] }
-    : gesture === 'clap'
-    ? { rotate: [-62, -44, -62] }
-    : gesture === 'dance'
-    ? { rotate: [-54, -10, -54] }
-    : gesture === 'sport'
-    ? { rotate: [-68, -42, -68] }
-    : gesture === 'write'
-    ? { rotate: [-48, -42, -48] }
-    : gesture === 'shrug'
-    ? { rotate: [0, -34, -22, -34, 0] }
-    : gesture === 'reactSurprise'
-    ? { rotate: [-26, -12, -26] }
-    : gesture === 'turnBody'
-    ? { rotate: [-18, -6, -18] }
-    : gesture === 'point' && facing === 'left'
-    ? { rotate: [-8, 0, -8] }
-    : gesture === 'explain'
-    ? { rotate: scaleSwing([-24, -46, -18, -40, -24]) }
-    : isTalking
-    ? { rotate: scaleSwing([-8, -26, -6, -22, -8]) }
-    : { rotate: -6 };
-
-  const rightArmAnim = isEntering
-    ? { rotate: [-24, 22, -24] }
-    : gesture === 'wave' || gesture === 'doubleWave'
-    ? { rotate: [-118, -128, -118] }
-    : gesture === 'cheer'
-    ? { rotate: [-116, -134, -112, -130, -116] }
-    : gesture === 'clap'
-    ? { rotate: [18, 26, 18] }
-    : gesture === 'dance'
-    ? { rotate: [-102, -38, -102] }
-    : gesture === 'sport'
-    ? { rotate: [-28, 44, -28] }
-    : gesture === 'write'
-    ? { rotate: [36, 46, 38, 48, 36] }
-    : gesture === 'shrug'
-    ? { rotate: [0, -32, -22, -32, 0] }
-    : gesture === 'reactSurprise'
-    ? { rotate: [-50, -62, -50] }
-    : gesture === 'turnBody'
-    ? { rotate: [-22, 12, -22] }
-    : gesture === 'point' && facing !== 'left'
-    ? { rotate: [-72, -80, -72] }
-    : gesture === 'think'
-    ? { rotate: [94, 102, 94] }
-    : gesture === 'explain'
-    ? { rotate: scaleSwing([-44, -16, -38, -10, -44]) }
-    : isTalking
-    ? { rotate: scaleSwing([0, -26, -8, -32, 0]) }
-    : { rotate: scaleSwing(facing === 'left' ? [4, -2, 4] : [-2, 3, -2]) };
-
-  const rightElbowAnim = isEntering
-    ? { rotate: [8, 22, 8] }
-    : gesture === 'wave' || gesture === 'doubleWave'
-    ? { rotate: [32, -28, 32] }
-    : gesture === 'cheer'
-    ? { rotate: [18, -14, 18] }
-    : gesture === 'clap'
-    ? { rotate: [62, 44, 62] }
-    : gesture === 'dance'
-    ? { rotate: [54, 10, 54] }
-    : gesture === 'sport'
-    ? { rotate: [68, 42, 68] }
-    : gesture === 'write'
-    ? { rotate: [42, 54, 44, 52, 42] }
-    : gesture === 'shrug'
-    ? { rotate: [0, 34, 22, 34, 0] }
-    : gesture === 'reactSurprise'
-    ? { rotate: [26, 12, 26] }
-    : gesture === 'turnBody'
-    ? { rotate: [18, 6, 18] }
-    : gesture === 'point' && facing !== 'left'
-    ? { rotate: [8, 0, 8] }
-    : gesture === 'think'
-    ? { rotate: [48, 56, 48] }
-    : gesture === 'explain'
-    ? { rotate: scaleSwing([24, 46, 18, 40, 24]) }
-    : isTalking
-    ? { rotate: scaleSwing([8, 28, 6, 24, 8]) }
-    : { rotate: 6 };
-
-  const isFastArmAction =
-    gesture === 'wave' ||
-    gesture === 'doubleWave' ||
-    gesture === 'clap' ||
-    gesture === 'dance' ||
-    gesture === 'sport' ||
-    gesture === 'write';
-  const isRightArmRaised =
-    gesture === 'wave' ||
-    gesture === 'doubleWave' ||
+  // ONLY allow the whole body / feet to leave the ground on real jump/step actions!
+  // During talking/explaining/listening, shoes stay firmly planted on the floor plane!
+  const isAirborneAction =
+    isEntering ||
     gesture === 'cheer' ||
-    gesture === 'clap' ||
     gesture === 'dance' ||
     gesture === 'sport' ||
-    gesture === 'write' ||
-    gesture === 'reactSurprise' ||
-    (gesture === 'point' && facing !== 'left') ||
-    gesture === 'think';
+    gesture === 'reactSurprise';
 
-  // Shift inward gently toward speaker; step slightly back on surprise
+  const bodyJumpY = isEntering
+    ? [0, -9 * bounce, 0]
+    : gesture === 'cheer'
+    ? [0, -11 * bounce, 0, -8 * bounce, 0]
+    : gesture === 'dance' || gesture === 'sport'
+    ? [0, -7 * bounce, 0, -5.5 * bounce, 0]
+    : gesture === 'reactSurprise'
+    ? [0, -6 * bounce, 0]
+    : 0;
+
+  const jumpDuration = isEntering
+    ? 0.36 * tempo
+    : gesture === 'cheer'
+    ? 0.62 * tempo
+    : gesture === 'dance' || gesture === 'sport'
+    ? 0.52 * tempo
+    : 0.5 * tempo;
+
+  // Upper body breathing / expressive bounce while feet stay grounded!
+  const torsoBobY = isAirborneAction
+    ? 0
+    : gesture === 'clap'
+    ? [0, -2.2, 0]
+    : mood === 'laugh'
+    ? [0, -2.6 * bounce, 0, -2.0 * bounce, 0]
+    : isTalking
+    ? [0, -2.1 * bounce, -0.4, -1.6 * bounce, 0]
+    : [0, -1.1, 0];
+
+  const torsoBobDuration = isTalking
+    ? 0.9 * tempo
+    : mood === 'laugh'
+    ? 0.44 * tempo
+    : gesture === 'clap'
+    ? 0.42 * tempo
+    : breatheDuration;
+
+  const leftHandPose: HandPose =
+    gesture === 'point' && facing === 'left'
+      ? 'point'
+      : gesture === 'doubleWave' ||
+        gesture === 'cheer' ||
+        gesture === 'clap' ||
+        gesture === 'explain' ||
+        gesture === 'shrug' ||
+        gesture === 'reactSurprise' ||
+        gesture === 'dance'
+      ? 'open'
+      : 'relaxed';
+
+  const rightHandPose: HandPose =
+    gesture === 'point' && facing !== 'left'
+      ? 'point'
+      : gesture === 'wave' ||
+        gesture === 'doubleWave' ||
+        gesture === 'cheer' ||
+        gesture === 'clap' ||
+        gesture === 'explain' ||
+        gesture === 'shrug' ||
+        gesture === 'reactSurprise' ||
+        gesture === 'dance'
+      ? 'open'
+      : 'relaxed';
+
   const leanShiftX = isActive
     ? 0
     : gesture === 'reactSurprise'
     ? facing === 'right'
-      ? -6
-      : 6
+      ? -5
+      : 5
     : facing === 'right'
-    ? 6
+    ? 5
     : facing === 'left'
-    ? -6
+    ? -5
     : 0;
 
-  const yAnim = isEntering
-    ? [depthOffsetY, depthOffsetY - 10 * bounce, depthOffsetY]
-    : gesture === 'cheer'
-    ? [depthOffsetY, depthOffsetY - 16 * bounce, depthOffsetY - 2 * bounce, depthOffsetY - 12 * bounce, depthOffsetY]
-    : gesture === 'dance' || gesture === 'sport'
-    ? [depthOffsetY, depthOffsetY - 10 * bounce, depthOffsetY, depthOffsetY - 8 * bounce, depthOffsetY]
-    : gesture === 'reactSurprise'
-    ? [depthOffsetY, depthOffsetY - 9 * bounce, depthOffsetY]
-    : gesture === 'clap'
-    ? [depthOffsetY, depthOffsetY - 5 * bounce, depthOffsetY]
-    : mood === 'laugh'
-    ? [depthOffsetY, depthOffsetY - 6 * bounce, depthOffsetY - 1 * bounce, depthOffsetY - 5 * bounce, depthOffsetY]
-    : isTalking
-    ? [depthOffsetY, depthOffsetY - 4 * bounce, depthOffsetY - 1 * bounce, depthOffsetY - 3 * bounce, depthOffsetY]
-    : [depthOffsetY, depthOffsetY - 2.2 * bounce, depthOffsetY];
-
-  const yDuration = isEntering
-    ? 0.34 * tempo
-    : gesture === 'cheer' || gesture === 'clap'
-    ? 0.56 * tempo
-    : gesture === 'dance' || gesture === 'sport'
-    ? 0.48 * tempo
-    : mood === 'laugh'
-    ? 0.42 * tempo
-    : isTalking
-    ? 0.85 * tempo
-    : breatheDuration;
+  // Directional cast shadow offset opposite the window/sun light
+  const shadowShiftX = lightFrom === 'left' ? 14 : lightFrom === 'right' ? -14 : 0;
 
   const emoteGlyph =
     gesture === 'wave' || gesture === 'doubleWave'
@@ -474,61 +2093,60 @@ export function FullBodyCartoonCharacter({
 
   const emoteBgClass =
     mood === 'worried'
-      ? 'bg-sky-200 text-sky-900 border-sky-700'
+      ? 'bg-sky-100 text-sky-900 border-[#36241B]'
       : mood === 'surprised'
-      ? 'bg-rose-400 text-white border-[#1A3A5C]'
+      ? 'bg-rose-400 text-white border-[#36241B]'
       : mood === 'thinking'
-      ? 'bg-white text-[#1A3A5C] border-[#1A3A5C]'
-      : 'bg-amber-300 text-[#1A3A5C] border-[#1A3A5C]';
+      ? 'bg-[#FFFDF8] text-[#36241B] border-[#36241B]'
+      : 'bg-amber-300 text-[#36241B] border-[#36241B]';
 
   const shouldShowEmote = Boolean(emoteGlyph && (isActive || gesture !== 'idle'));
 
   return (
     <motion.div
-      initial={isEntering ? { x: 180, opacity: 0 } : false}
+      initial={isEntering ? { x: 110, opacity: 0 } : false}
       animate={{
-        x: leanShiftX,
-        scale: scaleBase,
+        x: positioned ? 0 : leanShiftX,
+        y: positioned ? 0 : depthOffsetY,
+        scale: positioned ? 1 : scaleBase,
         opacity: 1,
-        y: yAnim,
       }}
       transition={{
         x: isEntering
-          ? { duration: 1.05, ease: 'easeOut' }
-          : { type: 'spring', stiffness: 165, damping: 19 },
+          ? { duration: 1.0, ease: 'easeOut' }
+          : { type: 'spring', stiffness: 160, damping: 20 },
+        y: { type: 'spring', stiffness: 160, damping: 20 },
         opacity: { duration: 0.35 },
-        scale: { type: 'spring', stiffness: 210, damping: 20 },
-        y: isEntering
-          ? { repeat: 2, duration: yDuration, ease: 'easeInOut' }
-          : { repeat: Infinity, duration: yDuration, ease: 'easeInOut' },
+        scale: { type: 'spring', stiffness: 200, damping: 22 },
       }}
+      style={{ transformOrigin: 'bottom center' }}
       className={`relative flex flex-col items-center select-none will-change-transform ${
-        isActive ? 'z-20' : 'z-10'
-      }`}
+        positioned ? 'w-full h-full' : ''
+      } ${isActive ? 'z-20' : 'z-10'}`}
     >
-      {/* Floating anime emote reaction for BOTH active speaker & reacting friends */}
+      {/* Floating storybook emote chip */}
       <AnimatePresence mode="wait">
         {shouldShowEmote && emoteGlyph && (
           <motion.div
             key={`${turnKey}-${look.name}-${gesture}-${mood}`}
             initial={{ opacity: 0, y: 8, scale: 0.55 }}
             animate={{
-              opacity: isActive ? [0, 1, 1, 0.9] : [0, 0.92, 0.8],
-              y: [0, -8, -14, -18],
-              scale: isActive ? [0.75, 1.15, 1] : [0.65, 0.92, 0.86],
+              opacity: isActive ? [0, 1, 1, 0.92] : [0, 0.92, 0.8],
+              y: [0, -7, -12, -16],
+              scale: isActive ? [0.75, 1.12, 1] : [0.65, 0.9, 0.85],
             }}
-            exit={{ opacity: 0, y: -22, scale: 0.5 }}
+            exit={{ opacity: 0, y: -20, scale: 0.5 }}
             transition={{ duration: isActive ? 1.35 : 1.15, ease: 'easeOut' }}
             aria-hidden="true"
-            className={`absolute -top-2 z-30 pointer-events-none ${
-              facing === 'right' ? 'right-0 sm:right-2' : 'left-0 sm:left-2'
+            className={`absolute -top-3 z-30 pointer-events-none ${
+              facing === 'right' ? 'right-1 sm:right-2' : 'left-1 sm:left-2'
             }`}
           >
             <span
-              className={`inline-flex items-center justify-center rounded-full border-2 shadow-md font-black ${emoteBgClass} ${
+              className={`inline-flex items-center justify-center rounded-full border-2 shadow-sm font-black ${emoteBgClass} ${
                 isActive
-                  ? 'min-w-[24px] h-6 sm:min-w-[28px] sm:h-7 px-1 text-xs'
-                  : 'min-w-[20px] h-5 sm:min-w-[22px] sm:h-[22px] px-1 text-[10px]'
+                  ? 'min-w-[22px] h-[22px] sm:min-w-[26px] sm:h-[26px] px-1 text-[11px] sm:text-xs'
+                  : 'min-w-[18px] h-[18px] sm:min-w-[21px] sm:h-[21px] px-1 text-[9px] sm:text-[10px]'
               }`}
             >
               {emoteGlyph}
@@ -537,307 +2155,271 @@ export function FullBodyCartoonCharacter({
         )}
       </AnimatePresence>
 
-      {/* Soft ambient glow behind active speaker */}
+      {/* Soft warm spotlight halo behind active speaker */}
       {isActive && (
         <motion.div
           aria-hidden="true"
           animate={
             isTalking
-              ? { opacity: [0.28, 0.56, 0.28], scale: [0.95, 1.06, 0.95] }
-              : { opacity: 0.28, scale: 1 }
+              ? { opacity: [0.18, 0.36, 0.18], scale: [0.96, 1.04, 0.96] }
+              : { opacity: 0.18, scale: 1 }
           }
-          transition={isTalking ? { repeat: Infinity, duration: 1.25, ease: 'easeInOut' } : undefined}
-          className="absolute bottom-2 w-24 h-44 sm:w-32 sm:h-56 rounded-full bg-amber-200/45 blur-2xl pointer-events-none"
+          transition={isTalking ? { repeat: Infinity, duration: 1.4, ease: 'easeInOut' } : undefined}
+          className="absolute bottom-4 w-20 h-36 sm:w-28 sm:h-48 rounded-full bg-amber-100/55 blur-2xl pointer-events-none"
         />
       )}
 
+      {/* viewBox cropped tightly to 0 0 180 266 so the rubber outsole (y=265.5) sits flush on y=bottom! */}
       <svg
-        viewBox="0 0 180 282"
-        className={`relative w-[108px] h-[170px] sm:w-[152px] sm:h-[238px] md:w-[168px] md:h-[262px] overflow-visible transition-[filter] duration-200 ${
+        viewBox="0 0 180 266"
+        className={`relative overflow-visible transition-[filter] duration-300 ${
+          positioned
+            ? 'w-full h-full'
+            : 'w-[116px] h-[171px] sm:w-[162px] sm:h-[240px] md:w-[178px] md:h-[263px]'
+        } ${
           isActive
-            ? 'drop-shadow-[0_10px_14px_rgba(15,23,42,0.38)]'
-            : 'drop-shadow-[0_8px_10px_rgba(15,23,42,0.30)] brightness-[0.94] saturate-[0.92]'
+            ? 'brightness-[1.01] saturate-[1.03]'
+            : 'brightness-[0.94] saturate-[0.90]'
         }`}
       >
         <defs>
-          <linearGradient id={`${gradId}-skin`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={look.skinBase} />
+          {/* Warm skin shading matching directional light */}
+          <radialGradient
+            id={`${gradId}-skin`}
+            cx={lightFrom === 'right' ? '64%' : '36%'}
+            cy="34%"
+            r="68%"
+          >
+            <stop offset="0%" stopColor="#FFF0E3" stopOpacity="0.35" />
+            <stop offset="45%" stopColor={look.skinBase} />
             <stop offset="100%" stopColor={look.skinShadow} />
+          </radialGradient>
+
+          <linearGradient id={`${gradId}-skin-lin`} x1="0" y1="0" x2="1" y2="0.4">
+            <stop offset="0%" stopColor={lightFrom === 'right' ? look.skinShadow : look.skinBase} />
+            <stop offset="55%" stopColor={look.skinBase} />
+            <stop offset="100%" stopColor={lightFrom === 'right' ? look.skinBase : look.skinShadow} />
           </linearGradient>
-          <linearGradient id={`${gradId}-outfit`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={look.outfitPrimary} />
-            <stop offset="100%" stopColor={look.outfitShade} />
+
+          {/* Soft cylindrical garment shading */}
+          <linearGradient id={`${gradId}-outfit`} x1="0" y1="0" x2="1" y2="0.15">
+            <stop offset="0%" stopColor={lightFrom === 'right' ? look.outfitShade : look.outfitPrimary} />
+            <stop offset="50%" stopColor={look.outfitPrimary} />
+            <stop offset="100%" stopColor={lightFrom === 'right' ? look.outfitPrimary : look.outfitShade} />
           </linearGradient>
+
+          <linearGradient id={`${gradId}-pants`} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor={lightFrom === 'right' ? look.pantsShade : look.pantsColor} />
+            <stop offset="55%" stopColor={look.pantsColor} />
+            <stop offset="100%" stopColor={lightFrom === 'right' ? look.pantsColor : look.pantsShade} />
+          </linearGradient>
+
+          {/* Multi-stop glossy hair gradient */}
+          <linearGradient id={`${gradId}-hair`} x1="0" y1="0" x2="0.2" y2="1">
+            <stop offset="0%" stopColor={look.hairHighlight} />
+            <stop offset="42%" stopColor={look.hairBase} />
+            <stop offset="100%" stopColor={INK} stopOpacity="0.95" />
+          </linearGradient>
+
+          {/* Layered iris depth */}
+          <radialGradient id={`${gradId}-iris`} cx="45%" cy="35%" r="65%">
+            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.22" />
+            <stop offset="38%" stopColor={look.eyeColor} />
+            <stop offset="100%" stopColor={INK} stopOpacity="0.92" />
+          </radialGradient>
+
+          {/* Soft radial cheek blush */}
+          <radialGradient id={`${gradId}-blush`} cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#F0717E" stopOpacity="0.85" />
+            <stop offset="65%" stopColor="#F4949D" stopOpacity="0.4" />
+            <stop offset="100%" stopColor="#F4949D" stopOpacity="0" />
+          </radialGradient>
+
+          {/* Soft ground contact & cast shadow gradients */}
+          <radialGradient id={`${gradId}-shadow`} cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor={floorShadowColor} stopOpacity="0.52" />
+            <stop offset="62%" stopColor={floorShadowColor} stopOpacity="0.24" />
+            <stop offset="100%" stopColor={floorShadowColor} stopOpacity="0" />
+          </radialGradient>
+
           <clipPath id={`${gradId}-eye-l`}>
-            <ellipse cx="64" cy="64" rx={eyeRx - 0.6} ry={eyeRy - 0.6} />
+            <ellipse cx="64" cy="64" rx={eyeRx - 0.5} ry={eyeRy - 0.5} />
           </clipPath>
           <clipPath id={`${gradId}-eye-r`}>
-            <ellipse cx="96" cy="64" rx={eyeRx - 0.6} ry={eyeRy - 0.6} />
+            <ellipse cx="96" cy="64" rx={eyeRx - 0.5} ry={eyeRy - 0.5} />
           </clipPath>
         </defs>
 
-        {/* Ground contact shadow under shoes */}
-        <motion.ellipse
-          cx="90"
-          cy="269"
-          rx="42"
-          ry="8.5"
-          fill="#0F172A"
-          animate={{
-            opacity: isActive ? 0.42 : 0.3,
-            scaleX: isTalking ? [1, 0.9, 1] : 1,
-          }}
-          transition={isTalking ? { repeat: Infinity, duration: 0.9, ease: 'easeInOut' } : undefined}
-          style={{ originX: '50%', originY: '50%' }}
-        />
+        {/* === FIXED FLOOR SHADOW LAYER (sits flush at y=265.5 outsole contact!) === */}
+        <g pointerEvents="none">
+          {/* Directional soft cast shadow opposite window/sun light */}
+          <motion.ellipse
+            cx={90 + shadowShiftX}
+            cy="266"
+            rx="50"
+            ry="9.5"
+            fill={`url(#${gradId}-shadow)`}
+            animate={
+              isAirborneAction
+                ? { scaleX: [1, 0.82, 1], opacity: [0.62, 0.34, 0.62] }
+                : { scaleX: 1, opacity: isActive ? 0.78 : 0.64 }
+            }
+            transition={
+              isAirborneAction
+                ? { repeat: isEntering ? 2 : Infinity, duration: jumpDuration, ease: 'easeInOut' }
+                : { duration: 0.35 }
+            }
+            style={{ transformBox: 'view-box', originX: `${90 + shadowShiftX}px`, originY: '266px' }}
+          />
+          {/* Tight ambient occlusion shadow hugging directly under Left & Right soles */}
+          <motion.ellipse
+            cx="68.5"
+            cy="265.6"
+            rx="20.5"
+            ry="4.0"
+            fill={floorShadowColor}
+            animate={
+              isAirborneAction
+                ? { scaleX: [1, 0.72, 1], opacity: [0.58, 0.18, 0.58] }
+                : { scaleX: 1, opacity: 0.58 }
+            }
+            transition={
+              isAirborneAction
+                ? { repeat: isEntering ? 2 : Infinity, duration: jumpDuration, ease: 'easeInOut' }
+                : undefined
+            }
+            style={{ transformBox: 'view-box', originX: '68.5px', originY: '265.6px' }}
+          />
+          <motion.ellipse
+            cx="111.5"
+            cy="265.6"
+            rx="20.5"
+            ry="4.0"
+            fill={floorShadowColor}
+            animate={
+              isAirborneAction
+                ? { scaleX: [1, 0.72, 1], opacity: [0.58, 0.18, 0.58] }
+                : { scaleX: 1, opacity: 0.58 }
+            }
+            transition={
+              isAirborneAction
+                ? { repeat: isEntering ? 2 : Infinity, duration: jumpDuration, ease: 'easeInOut' }
+                : undefined
+            }
+            style={{ transformBox: 'view-box', originX: '111.5px', originY: '265.6px' }}
+          />
+        </g>
 
-        {/* Entire Full-Body Root anchored at feet (90, 266) for natural weight shift & 2.5D body turn */}
+        {/* === CHARACTER RIG (anchored cleanly at shoe sole line y = 265.5) === */}
         <motion.g
           animate={{
+            y: bodyJumpY,
             rotate: isEntering
-              ? [-1.5, 1.5, -1.5]
+              ? [-1.2, 1.2, -1.2]
               : isTurningAction
-              ? [-4.2, 4.2, -4.2]
+              ? [-3.5, 3.5, -3.5]
               : bodyLeanDeg,
-            scaleX: isTurningAction ? [0.92, 1, 0.92, 1, 0.92] : turnScaleTarget,
+            scaleX: isTurningAction ? [0.94, 1, 0.94, 1, 0.94] : turnScaleTarget,
           }}
-          transition={
-            isEntering
+          transition={{
+            y: isAirborneAction
+              ? { repeat: isEntering ? 2 : Infinity, duration: jumpDuration, ease: 'easeInOut' }
+              : { type: 'spring', stiffness: 180, damping: 22 },
+            rotate: isEntering
               ? { repeat: 2, duration: 0.36, ease: 'easeInOut' }
               : isTurningAction
-              ? { repeat: Infinity, duration: 2.1 * tempo, ease: 'easeInOut' }
-              : { type: 'spring', stiffness: 150, damping: 20 }
-          }
-          style={{ originX: '50%', originY: '94%' }}
+              ? { repeat: Infinity, duration: 2.2 * tempo, ease: 'easeInOut' }
+              : { type: 'spring', stiffness: 145, damping: 20 },
+            scaleX: isTurningAction
+              ? { repeat: Infinity, duration: 2.2 * tempo, ease: 'easeInOut' }
+              : { type: 'spring', stiffness: 145, damping: 20 },
+          }}
+          style={{ transformBox: 'view-box', originX: '90px', originY: '265.5px' }}
         >
-          {/* Shift inner rig by +10px so existing head/face coords stay pixel-accurate */}
+          {/* Shift inner rig by +10 so center aligns at x=90 */}
           <g transform="translate(10, 0)">
-            {/* === FULL 2-SEGMENT ARTICULATED LEGS (Hip -> Knee -> Ankle) === */}
-            {/* Left Leg */}
-            <svg x="66" y="170" width="1" height="1" overflow="visible">
-              <motion.g
-                animate={leftLegAnim}
-                transition={
-                  isEntering
-                    ? { repeat: 2, duration: 0.36, ease: 'easeInOut' }
-                    : gesture === 'sport' || gesture === 'dance'
-                    ? { repeat: Infinity, duration: 0.52 * tempo, ease: 'easeInOut' }
-                    : { repeat: Infinity, duration: breatheDuration + 0.5, ease: 'easeInOut' }
-                }
-                style={{ transformBox: 'view-box', transformOrigin: '0px 0px' }}
-              >
-                {/* Thigh */}
-                <line
-                  x1="0"
-                  y1="0"
-                  x2="-3"
-                  y2="40"
-                  stroke="#1E293B"
-                  strokeWidth={look.isSkirt ? 17.5 : 22.5}
-                  strokeLinecap="round"
-                />
-                <line
-                  x1="0"
-                  y1="0"
-                  x2="-3"
-                  y2="40"
-                  stroke={look.isSkirt ? look.skinShadow : look.pantsShade}
-                  strokeWidth={look.isSkirt ? 13 : 18}
-                  strokeLinecap="round"
-                />
-                {/* Knee Joint -> Shin & Sneaker */}
-                <svg x="-3" y="40" width="1" height="1" overflow="visible">
-                  <motion.g
-                    animate={leftKneeAnim}
-                    transition={
-                      isEntering
-                        ? { repeat: 2, duration: 0.36, ease: 'easeInOut' }
-                        : gesture === 'sport' || gesture === 'dance'
-                        ? { repeat: Infinity, duration: 0.52 * tempo, ease: 'easeInOut' }
-                        : { repeat: Infinity, duration: 0.9 * tempo, ease: 'easeInOut' }
-                    }
-                    style={{ transformBox: 'view-box', transformOrigin: '0px 0px' }}
-                  >
-                    <line
-                      x1="0"
-                      y1="0"
-                      x2="-1"
-                      y2="39"
-                      stroke="#1E293B"
-                      strokeWidth={look.isSkirt ? 16.5 : 21.5}
-                      strokeLinecap="round"
-                    />
-                    <line
-                      x1="0"
-                      y1="0"
-                      x2="-1"
-                      y2="39"
-                      stroke={look.isSkirt ? look.skinShadow : look.pantsShade}
-                      strokeWidth={look.isSkirt ? 12 : 17}
-                      strokeLinecap="round"
-                    />
-                    {/* Left sock cuff & sneaker */}
-                    <rect x={look.isSkirt ? -8 : -11} y="32" width={look.isSkirt ? 17 : 21} height="9" rx="3" fill="#FFFFFF" stroke="#1E293B" strokeWidth="1.9" />
-                    <path
-                      d={
-                        look.isSkirt
-                          ? 'M-18 52 C-18 41, -7 39, 10 41 L12 54 L-17 54 Z'
-                          : 'M-21 52 C-21 40, -7 38, 11 41 L13 54 L-19 54 Z'
-                      }
-                      fill={look.shoePrimary}
-                      stroke="#1E293B"
-                      strokeWidth="2.3"
-                      strokeLinejoin="round"
-                    />
-                    <path
-                      d={look.isSkirt ? 'M-16 49 L11 49' : 'M-19 49 L12 49'}
-                      stroke={outfitTheme === 'sporty' ? '#F59E0B' : look.shoeAccent}
-                      strokeWidth="3.2"
-                      strokeLinecap="round"
-                    />
-                    {showSkeleton && (
-                      <g pointerEvents="none">
-                        <line x1="0" y1="0" x2="-1" y2="39" stroke="#38BDF8" strokeWidth="3.2" strokeLinecap="round" />
-                        <circle cx="0" cy="0" r="3.8" fill="#38BDF8" stroke="#0F172A" strokeWidth="1.4" />
-                        <circle cx="-1" cy="39" r="3.4" fill="#F8FAFC" stroke="#0F172A" strokeWidth="1.4" />
-                      </g>
-                    )}
-                  </motion.g>
-                </svg>
-                {showSkeleton && (
-                  <g pointerEvents="none">
-                    <line x1="0" y1="0" x2="-3" y2="40" stroke="#38BDF8" strokeWidth="3.4" strokeLinecap="round" />
-                    <circle cx="0" cy="0" r="4.2" fill="#FDE047" stroke="#0F172A" strokeWidth="1.6" />
-                  </g>
-                )}
-              </motion.g>
-            </svg>
+            {/* === REAL-TIME 60FPS 2-BONE IK LEGS (soles locked flush at y = 265.5!) === */}
+            <LiveIKLeg
+              side="left"
+              hipX={66}
+              hipY={170}
+              pantsFill={`url(#${gradId}-pants)`}
+              pantsShade={look.pantsShade}
+              skinFill={look.skinShadow}
+              shoePrimary={look.shoePrimary}
+              shoeAccent={outfitTheme === 'sporty' ? '#EAB308' : look.shoeAccent}
+              isSkirt={look.isSkirt}
+              gesture={gesture}
+              isTalking={isTalking}
+              isEntering={isEntering}
+              isActive={isActive}
+              facing={facing}
+              tempo={tempo}
+              slotIndex={slotIndex}
+              showSkeleton={showSkeleton}
+            />
+            <LiveIKLeg
+              side="right"
+              hipX={94}
+              hipY={170}
+              pantsFill={`url(#${gradId}-pants)`}
+              pantsShade={look.pantsShade}
+              skinFill={look.skinBase}
+              shoePrimary={look.shoePrimary}
+              shoeAccent={outfitTheme === 'sporty' ? '#EAB308' : look.shoeAccent}
+              isSkirt={look.isSkirt}
+              gesture={gesture}
+              isTalking={isTalking}
+              isEntering={isEntering}
+              isActive={isActive}
+              facing={facing}
+              tempo={tempo}
+              slotIndex={slotIndex}
+              showSkeleton={showSkeleton}
+            />
 
-            {/* Right Leg */}
-            <svg x="94" y="170" width="1" height="1" overflow="visible">
-              <motion.g
-                animate={rightLegAnim}
-                transition={
-                  isEntering
-                    ? { repeat: 2, duration: 0.36, ease: 'easeInOut' }
-                    : gesture === 'sport' || gesture === 'dance'
-                    ? { repeat: Infinity, duration: 0.52 * tempo, ease: 'easeInOut' }
-                    : { repeat: Infinity, duration: breatheDuration + 0.5, ease: 'easeInOut' }
-                }
-                style={{ transformBox: 'view-box', transformOrigin: '0px 0px' }}
-              >
-                {/* Thigh */}
-                <line
-                  x1="0"
-                  y1="0"
-                  x2="3"
-                  y2="40"
-                  stroke="#1E293B"
-                  strokeWidth={look.isSkirt ? 17.5 : 22.5}
-                  strokeLinecap="round"
-                />
-                <line
-                  x1="0"
-                  y1="0"
-                  x2="3"
-                  y2="40"
-                  stroke={look.isSkirt ? look.skinBase : look.pantsColor}
-                  strokeWidth={look.isSkirt ? 13 : 18}
-                  strokeLinecap="round"
-                />
-                {/* Knee Joint -> Shin & Sneaker */}
-                <svg x="3" y="40" width="1" height="1" overflow="visible">
-                  <motion.g
-                    animate={rightKneeAnim}
-                    transition={
-                      isEntering
-                        ? { repeat: 2, duration: 0.36, ease: 'easeInOut' }
-                        : gesture === 'sport' || gesture === 'dance'
-                        ? { repeat: Infinity, duration: 0.52 * tempo, ease: 'easeInOut' }
-                        : { repeat: Infinity, duration: 0.9 * tempo, ease: 'easeInOut' }
-                    }
-                    style={{ transformBox: 'view-box', transformOrigin: '0px 0px' }}
-                  >
-                    <line
-                      x1="0"
-                      y1="0"
-                      x2="1"
-                      y2="39"
-                      stroke="#1E293B"
-                      strokeWidth={look.isSkirt ? 16.5 : 21.5}
-                      strokeLinecap="round"
-                    />
-                    <line
-                      x1="0"
-                      y1="0"
-                      x2="1"
-                      y2="39"
-                      stroke={look.isSkirt ? look.skinBase : look.pantsColor}
-                      strokeWidth={look.isSkirt ? 12 : 17}
-                      strokeLinecap="round"
-                    />
-                    {/* Right sock cuff & sneaker */}
-                    <rect x={look.isSkirt ? -9 : -10} y="32" width={look.isSkirt ? 17 : 21} height="9" rx="3" fill="#FFFFFF" stroke="#1E293B" strokeWidth="1.9" />
-                    <path
-                      d={
-                        look.isSkirt
-                          ? 'M-11 41 C7 39, 18 41, 18 52 L17 54 L-12 54 Z'
-                          : 'M-12 41 C7 38, 21 40, 21 52 L19 54 L-13 54 Z'
-                      }
-                      fill={look.shoePrimary}
-                      stroke="#1E293B"
-                      strokeWidth="2.3"
-                      strokeLinejoin="round"
-                    />
-                    <path
-                      d={look.isSkirt ? 'M-11 49 L16 49' : 'M-12 49 L19 49'}
-                      stroke={outfitTheme === 'sporty' ? '#F59E0B' : look.shoeAccent}
-                      strokeWidth="3.2"
-                      strokeLinecap="round"
-                    />
-                    {showSkeleton && (
-                      <g pointerEvents="none">
-                        <line x1="0" y1="0" x2="1" y2="39" stroke="#38BDF8" strokeWidth="3.2" strokeLinecap="round" />
-                        <circle cx="0" cy="0" r="3.8" fill="#38BDF8" stroke="#0F172A" strokeWidth="1.4" />
-                        <circle cx="1" cy="39" r="3.4" fill="#F8FAFC" stroke="#0F172A" strokeWidth="1.4" />
-                      </g>
-                    )}
-                  </motion.g>
-                </svg>
-                {showSkeleton && (
-                  <g pointerEvents="none">
-                    <line x1="0" y1="0" x2="3" y2="40" stroke="#38BDF8" strokeWidth="3.4" strokeLinecap="round" />
-                    <circle cx="0" cy="0" r="4.2" fill="#FDE047" stroke="#0F172A" strokeWidth="1.6" />
-                  </g>
-                )}
-              </motion.g>
-            </svg>
-
-            {/* Pleated Skirt for Grace / Shorts-Hem for others */}
+            {/* Pleated Skirt (Grace) / Tailored Waistband & Shorts Hip */}
             {look.isSkirt ? (
               <g>
                 <path
-                  d="M48 164 L112 164 L121 206 L39 206 Z"
-                  fill={look.pantsColor}
-                  stroke="#1E293B"
-                  strokeWidth="2.5"
+                  d="M46 164 L114 164 L123 206 Q80 212 37 206 Z"
+                  fill={`url(#${gradId}-pants)`}
+                  stroke={INK}
+                  strokeWidth="2.15"
                   strokeLinejoin="round"
                 />
+                {/* Alternating warm/cool pleats for woven skirt depth */}
+                <path d="M56 166 L48 206 L61 208 L67 166 Z" fill="#FFFFFF" opacity="0.06" />
+                <path d="M80 166 L80 209 L93 208 L93 166 Z" fill="#000000" opacity="0.12" />
                 <path
-                  d="M64 166 L58 205 M80 166 L80 206 M96 166 L102 205"
+                  d="M64 166 L58 206 M80 166 L80 209 M96 166 L102 206"
                   stroke={look.pantsShade}
-                  strokeWidth="2.2"
+                  strokeWidth="1.8"
+                />
+                {/* Soft hem highlight */}
+                <path
+                  d="M41 202.5 Q80 208 119 202.5"
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeWidth="1.3"
+                  opacity="0.14"
                 />
               </g>
             ) : (
-              <path
-                d="M49 162 L111 162 L108 182 Q80 186 52 182 Z"
-                fill={look.pantsColor}
-                stroke="#1E293B"
-                strokeWidth="2.3"
-                strokeLinejoin="round"
-              />
+              <g>
+                <path
+                  d="M47 163 L113 163 L111 182 Q80 186.5 49 182 Z"
+                  fill={`url(#${gradId}-pants)`}
+                  stroke={INK}
+                  strokeWidth="2.05"
+                  strokeLinejoin="round"
+                />
+                {/* Subtle trouser zip & seam */}
+                <line x1="80" y1="169" x2="80" y2="181" stroke={INK} strokeWidth="1.2" opacity="0.35" />
+                <path d="M52 170 Q60 174 63 166 M108 170 Q100 174 97 166" fill="none" stroke={INK} strokeWidth="1.15" opacity="0.28" />
+              </g>
             )}
+
             {showSkeleton && (
               <g pointerEvents="none">
                 <line x1="66" y1="170" x2="94" y2="170" stroke="#FDE047" strokeWidth="3.8" strokeLinecap="round" />
@@ -845,296 +2427,526 @@ export function FullBodyCartoonCharacter({
               </g>
             )}
 
-            {/* === UPPER BODY & EXPRESSIVE SWAY === */}
+            {/* === UPPER BODY (weight-shift, ribcage breathing & expressive gestures while feet stay planted!) === */}
             <motion.g
               animate={
                 isTurningAction
                   ? {
                       x: torsoTurnAnim.x,
-                      rotate: [-3, 3, -3],
+                      y: torsoBobY,
+                      rotate: [-2.6, 2.6, -2.6],
+                      scaleX: [1, 1.012, 1],
+                      scaleY: [1, 1.01, 1],
                     }
                   : isTalking
-                  ? { x: torsoTurnAnim.x, rotate: [-1.6, 2.0, -1.2, 1.5, -1.6] }
+                  ? {
+                      x: [baseTorsoTurnX - 1.2, baseTorsoTurnX + 1.3, baseTorsoTurnX - 0.8, baseTorsoTurnX + 1.0, baseTorsoTurnX - 1.2],
+                      y: torsoBobY,
+                      rotate: [-1.3, 1.5, -1.0, 1.2, -1.3],
+                      scaleX: [1, 1.016, 1.004, 1.012, 1],
+                      scaleY: [1, 1.013, 1.002, 1.01, 1],
+                    }
                   : !isActive
-                  ? { x: torsoTurnAnim.x, rotate: [0, listenerNodAngle * 0.55, 0] }
-                  : { x: torsoTurnAnim.x, rotate: 0 }
+                  ? {
+                      x: [baseTorsoTurnX, baseTorsoTurnX + (facing === 'right' ? 0.9 : -0.9), baseTorsoTurnX],
+                      y: torsoBobY,
+                      rotate: [0, listenerNodAngle * 0.48, 0],
+                      scaleX: [1, 1.013, 1],
+                      scaleY: [1, 1.011, 1],
+                    }
+                  : {
+                      x: torsoTurnAnim.x,
+                      y: torsoBobY,
+                      rotate: 0,
+                      scaleX: [1, 1.013, 1],
+                      scaleY: [1, 1.011, 1],
+                    }
               }
               transition={
                 isTurningAction
-                  ? { repeat: Infinity, duration: 2.1 * tempo, ease: 'easeInOut' }
-                  : isTalking
-                  ? {
-                      x: bodyTurnTransition,
-                      rotate: { repeat: Infinity, duration: 1.75, ease: 'easeInOut' },
+                  ? { repeat: Infinity, duration: 2.2 * tempo, ease: 'easeInOut' }
+                  : {
+                      x: isTalking
+                        ? { repeat: Infinity, duration: 2.8 * tempo, ease: 'easeInOut' }
+                        : !isActive
+                        ? { repeat: Infinity, duration: (3.8 + slotIndex * 0.4) * tempo, ease: 'easeInOut' }
+                        : bodyTurnTransition,
+                      y: Array.isArray(torsoBobY)
+                        ? { repeat: Infinity, duration: torsoBobDuration, ease: 'easeInOut' }
+                        : { duration: 0.25 },
+                      rotate: isTalking
+                        ? { repeat: Infinity, duration: 1.85 * tempo, ease: 'easeInOut' }
+                        : !isActive
+                        ? { repeat: Infinity, duration: 3.8 + slotIndex * 0.4, ease: 'easeInOut' }
+                        : { duration: 0.3 },
+                      scaleX: { repeat: Infinity, duration: breatheDuration, ease: 'easeInOut' },
+                      scaleY: { repeat: Infinity, duration: breatheDuration, ease: 'easeInOut' },
                     }
-                  : !isActive
-                  ? {
-                      x: bodyTurnTransition,
-                      rotate: { repeat: Infinity, duration: 3.6 + slotIndex * 0.4, ease: 'easeInOut' },
-                    }
-                  : { x: bodyTurnTransition, rotate: { duration: 0.3 } }
               }
-              style={{ originX: '50%', originY: '98%' }}
+              style={{ transformBox: 'view-box', originX: '80px', originY: '169px' }}
             >
-              {/* Grace's back flowing hair layer */}
+              {/* Back hair silhouettes matching each character's painted portrait */}
               {look.hairStyle === 'grace' && (
-                <path
-                  d="M36 62 C26 96, 26 132, 42 142 L118 142 C134 132, 134 96, 124 62 Z"
-                  fill={look.hairBase}
-                  stroke="#1E293B"
-                  strokeWidth="2.4"
-                  strokeLinejoin="round"
-                />
-              )}
-
-              {/* Finn's backpack silhouette behind shoulders */}
-              {look.hasBackpack && (
-                <rect
-                  x="33"
-                  y="108"
-                  width="94"
-                  height="56"
-                  rx="16"
-                  fill="#8B6F4E"
-                  stroke="#1E293B"
-                  strokeWidth="2.4"
-                />
-              )}
-
-              {/* Left 2-Segment Articulated Arm (Shoulder -> Elbow -> Hand) */}
-              <svg x="46" y="120" width="1" height="1" overflow="visible">
                 <motion.g
-                  animate={leftArmAnim}
-                  transition={
-                    isEntering
-                      ? { repeat: 2, duration: 0.34, ease: 'easeInOut' }
-                      : isFastArmAction
-                      ? { repeat: Infinity, duration: (gesture === 'clap' ? 0.38 : gesture === 'dance' || gesture === 'sport' ? 0.48 : 0.62) * tempo, ease: 'easeInOut' }
-                      : isTalking || gesture !== 'idle'
-                      ? { repeat: Infinity, duration: (gesture === 'cheer' ? 0.72 : 1.05) * tempo, ease: 'easeInOut' }
-                      : { repeat: Infinity, duration: (3.6 + slotIndex * 0.3) * tempo, ease: 'easeInOut' }
-                  }
-                  style={{ transformBox: 'view-box', transformOrigin: '0px 0px' }}
+                  animate={isTalking || gesture === 'dance' ? { rotate: [-1.4, 1.4, -1.4] } : { rotate: [-0.6, 0.6, -0.6] }}
+                  transition={{ repeat: Infinity, duration: breatheDuration * 0.9, ease: 'easeInOut' }}
+                  style={{ transformBox: 'view-box', originX: '80px', originY: '58px' }}
                 >
-                  {/* Upper arm */}
-                  <line x1="0" y1="0" x2="-12" y2="32" stroke="#1E293B" strokeWidth="18" strokeLinecap="round" opacity="0.25" />
-                  <line x1="0" y1="0" x2="-12" y2="32" stroke={look.outfitShade} strokeWidth="14" strokeLinecap="round" />
-                  {/* Elbow Joint -> Forearm & Hand */}
-                  <svg x="-12" y="32" width="1" height="1" overflow="visible">
-                    <motion.g
-                      animate={leftElbowAnim}
-                      transition={
-                        isEntering
-                          ? { repeat: 2, duration: 0.34, ease: 'easeInOut' }
-                          : isFastArmAction
-                          ? { repeat: Infinity, duration: (gesture === 'clap' ? 0.38 : gesture === 'doubleWave' ? 0.42 : 0.48) * tempo, ease: 'easeInOut' }
-                          : isTalking || gesture !== 'idle'
-                          ? { repeat: Infinity, duration: 0.9 * tempo, ease: 'easeInOut' }
-                          : { duration: 0.3 }
-                      }
-                      style={{ transformBox: 'view-box', transformOrigin: '0px 0px' }}
-                    >
-                      <line x1="0" y1="0" x2="2" y2="29" stroke="#1E293B" strokeWidth="17" strokeLinecap="round" opacity="0.25" />
-                      <line x1="0" y1="0" x2="2" y2="29" stroke={look.outfitShade} strokeWidth="13.5" strokeLinecap="round" />
-                      {outfitTheme === 'sporty' && (
-                        <line x1="1" y1="19" x2="1.6" y2="23" stroke="#F59E0B" strokeWidth="14" strokeLinecap="butt" />
-                      )}
-                      <circle cx="2" cy="29" r="8.2" fill={look.skinShadow} stroke="#1E293B" strokeWidth="2.1" />
-                      {showSkeleton && (
-                        <g pointerEvents="none">
-                          <line x1="0" y1="0" x2="2" y2="29" stroke="#38BDF8" strokeWidth="3" strokeLinecap="round" />
-                          <circle cx="0" cy="0" r="3.6" fill="#38BDF8" stroke="#0F172A" strokeWidth="1.4" />
-                          <circle cx="2" cy="29" r="3.2" fill="#F8FAFC" stroke="#0F172A" strokeWidth="1.4" />
-                        </g>
-                      )}
-                    </motion.g>
-                  </svg>
-                  {showSkeleton && (
-                    <g pointerEvents="none">
-                      <line x1="0" y1="0" x2="-12" y2="32" stroke="#38BDF8" strokeWidth="3.2" strokeLinecap="round" />
-                      <circle cx="0" cy="0" r="4.1" fill="#FDE047" stroke="#0F172A" strokeWidth="1.6" />
-                    </g>
-                  )}
-                </motion.g>
-              </svg>
-
-              {/* Torso / Layered Sweater or Hoodie */}
-              <path
-                d="M42 169 C41 128, 49 112, 80 112 C111 112, 119 128, 118 169 Z"
-                fill={`url(#${gradId}-outfit)`}
-                stroke="#1E293B"
-                strokeWidth="2.5"
-                strokeLinejoin="round"
-              />
-
-              {/* Outfit details */}
-              {look.hairStyle === 'daniel' && (
-                <>
-                  <path d="M64 114 L80 144 L96 114 Z" fill="#FFFFFF" stroke="#1E293B" strokeWidth="2" />
-                  <path d="M67 115 Q80 126 93 115" fill="none" stroke={look.outfitAccent} strokeWidth="4" strokeLinecap="round" />
-                  <line x1="80" y1="144" x2="80" y2="169" stroke="#CBD5E1" strokeWidth="2.2" />
+                  {/* Layered wavy chestnut curls cascading past shoulders */}
                   <path
-                    d="M52 114 Q80 128 108 114"
+                    d="M39 54 C28 68, 22 86, 28 100 C22 114, 24 132, 36 142 C46 150, 114 150, 124 142 C136 132, 138 114, 132 100 C138 86, 132 68, 121 54 Z"
+                    fill={`url(#${gradId}-hair)`}
+                    stroke={INK}
+                    strokeWidth="2.0"
+                    strokeLinejoin="round"
+                  />
+                  {/* Soft wavy hair locks & inner curl depth */}
+                  <path
+                    d="M34 86 C29 98, 33 114, 30 128 M40 100 C37 114, 41 128, 38 139 M126 86 C131 98, 127 114, 130 128 M120 100 C123 114, 119 128, 122 139"
                     fill="none"
-                    stroke="#0F2C59"
-                    strokeWidth="4.5"
+                    stroke={INK}
+                    strokeWidth="1.25"
+                    strokeLinecap="round"
+                    opacity="0.34"
+                  />
+                  <path
+                    d="M34 78 C29 92, 35 104, 31 118 M126 78 C131 92, 125 104, 129 118"
+                    fill="none"
+                    stroke={look.hairHighlight}
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    opacity="0.45"
+                  />
+                </motion.g>
+              )}
+
+              {/* Daniel's tousled nape curls & hoodie hood peeking behind shoulders */}
+              {look.hairStyle === 'daniel' && (
+                <g>
+                  {/* Soft draped navy hoodie hood */}
+                  <path
+                    d="M46 112 C42 102, 54 96, 68 100 L92 100 C106 96, 118 102, 114 112 C110 121, 50 121, 46 112 Z"
+                    fill={look.outfitShade}
+                    stroke={INK}
+                    strokeWidth="2.0"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M52 104 Q62 110 68 106 M108 104 Q98 110 92 106"
+                    fill="none"
+                    stroke={INK}
+                    strokeWidth="1.2"
+                    opacity="0.38"
                     strokeLinecap="round"
                   />
-                </>
+                </g>
               )}
 
-              {look.hasCollar && (
-                <>
-                  <polygon points="64,113 80,129 73,111" fill="#FFFFFF" stroke="#1E293B" strokeWidth="2" />
-                  <polygon points="96,113 80,129 87,111" fill="#FFFFFF" stroke="#1E293B" strokeWidth="2" />
-                </>
+              {/* Finn's vintage olive-tan canvas backpack behind shoulders */}
+              {look.hasBackpack && (
+                <g>
+                  {/* Top leather grab loop peeking cleanly behind left shoulder */}
+                  <path
+                    d="M44 111 C40 100, 52 97, 56 108"
+                    fill="none"
+                    stroke="#6B4D31"
+                    strokeWidth="3.4"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M44 111 C40 100, 52 97, 56 108"
+                    fill="none"
+                    stroke={INK}
+                    strokeWidth="1.25"
+                    strokeLinecap="round"
+                  />
+                  <rect
+                    x="30"
+                    y="108"
+                    width="100"
+                    height="58"
+                    rx="17"
+                    fill="#9D815A"
+                    stroke={INK}
+                    strokeWidth="2.05"
+                  />
+                  <rect x="34" y="112" width="92" height="14" rx="7" fill="#BCA077" opacity="0.48" />
+                  <path d="M36 128 Q80 132 124 128" fill="none" stroke={INK} strokeWidth="1.2" opacity="0.28" />
+                </g>
+              )}
+
+              {/* Left Continuous Tapered Bezier Arm (zero elbow seam or snap!) */}
+              <SeamlessBezArm
+                side="left"
+                shoulderX={49}
+                shoulderY={121}
+                sleeveColor={lightFrom === 'right' ? look.outfitShade : look.outfitPrimary}
+                cuffColor={outfitTheme === 'sporty' ? '#EAB308' : look.outfitShade}
+                skinFill={lightFrom === 'right' ? look.skinShadow : look.skinBase}
+                skinShade={look.skinShadow}
+                rimColor={rimColor}
+                showRim={lightFrom === 'left'}
+                gesture={gesture}
+                isTalking={isTalking}
+                isEntering={isEntering}
+                facing={facing}
+                swing={swing}
+                tempo={tempo}
+                handPose={leftHandPose}
+                showSkeleton={showSkeleton}
+              />
+
+              {/* Sculpted Torso with Soft Cylindrical Shading & Ribbed Hem */}
+              <path
+                d="M42 169 C41 129, 48 112, 80 112 C112 112, 119 129, 118 169 Z"
+                fill={`url(#${gradId}-outfit)`}
+                stroke={INK}
+                strokeWidth="2.2"
+                strokeLinejoin="round"
+              />
+              {/* Soft sweater ribbed waist hem */}
+              <path
+                d="M42.5 162.5 Q80 165.5 117.5 162.5 L117.8 169 Q80 171.5 42.2 169 Z"
+                fill={look.outfitShade}
+                stroke={INK}
+                strokeWidth="1.5"
+                opacity="0.78"
+              />
+              {/* Subtle directional rim edge on lit shoulder */}
+              <path
+                d={
+                  lightFrom === 'right'
+                    ? 'M102 116 C113 122, 115 135, 115.5 152'
+                    : 'M58 116 C47 122, 45 135, 44.5 152'
+                }
+                fill="none"
+                stroke={rimColor}
+                strokeWidth="2.1"
+                strokeLinecap="round"
+                opacity="0.34"
+              />
+
+              {/* Anchored Neck — rises cleanly from INSIDE the collar/sweater opening (no bottom seam, never detaches on head tilt!) */}
+              <g>
+                {/* Inner shirt/sweater neckline opening shadow behind neck base */}
+                <path d="M64 113 Q80 123 96 113 Q80 108 64 113 Z" fill={look.outfitShade} opacity="0.55" />
+                {/* Neck cylinder extending from deep behind chin (y=88) deep into garment collar (y=124) */}
+                <path d="M71.5 88 L88.5 88 L90 124 L70 124 Z" fill={`url(#${gradId}-skin-lin)`} />
+                {/* Side ink edges only — zero top/bottom horizontal line! */}
+                <path
+                  d="M71.5 92 L70.6 114.5 M88.5 92 L89.4 114.5"
+                  fill="none"
+                  stroke={INK}
+                  strokeWidth="1.95"
+                  strokeLinecap="round"
+                />
+                {/* Soft curved under-chin cast shadow onto upper neck */}
+                <path d="M71.3 97.5 Q80 107.5 88.7 97.5 L89 104 Q80 113 71 104 Z" fill={look.skinShadow} opacity="0.72" />
+              </g>
+
+              {/* Character-specific portrait-matched outfits layered cleanly IN FRONT of neck base */}
+              {look.hairStyle === 'daniel' && (
+                <g>
+                  {/* Crisp white crew undershirt with yellow neck rib inside hoodie */}
+                  <path
+                    d="M64 112 Q80 121 96 112 L80 143 Z"
+                    fill="#FFFDF8"
+                    stroke={INK}
+                    strokeWidth="1.7"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M65.5 113 Q80 122 94.5 113"
+                    fill="none"
+                    stroke={look.outfitAccent}
+                    strokeWidth="3.6"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M65.5 113 Q80 122 94.5 113"
+                    fill="none"
+                    stroke={INK}
+                    strokeWidth="1.2"
+                    strokeLinecap="round"
+                    opacity="0.5"
+                  />
+                  {/* Draped zip-up hoodie lapel folds */}
+                  <path
+                    d="M62 112 L79.5 144 M98 112 L80.5 144"
+                    fill="none"
+                    stroke={INK}
+                    strokeWidth="2.1"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M63 113.5 L67 120.5 M97 113.5 L93 120.5"
+                    fill="none"
+                    stroke={look.outfitAccent}
+                    strokeWidth="2.3"
+                    strokeLinecap="round"
+                  />
+                  {/* Silver metal zipper track + pull */}
+                  <line x1="80" y1="144" x2="80" y2="168.5" stroke="#CBD5E1" strokeWidth="2.5" />
+                  <line x1="80" y1="144" x2="80" y2="168.5" stroke={INK} strokeWidth="0.9" opacity="0.55" />
+                  <rect x="78" y="142.5" width="4" height="5.2" rx="1" fill="#E2E8F0" stroke={INK} strokeWidth="1.05" />
+                  <line x1="80" y1="147.7" x2="80" y2="151.5" stroke="#94A3B8" strokeWidth="1.6" strokeLinecap="round" />
+                  {/* Twin hoodie drawstrings with gold aglets */}
+                  <path d="M70 120 C68 129, 68 136, 69 141" fill="none" stroke={look.outfitShade} strokeWidth="2.1" strokeLinecap="round" />
+                  <path d="M70 120 C68 129, 68 136, 69 141" fill="none" stroke={INK} strokeWidth="0.8" opacity="0.55" strokeLinecap="round" />
+                  <rect x="67.8" y="140.5" width="2.4" height="3.8" rx="0.8" fill={look.outfitAccent} stroke={INK} strokeWidth="0.8" />
+                  <path d="M90 120 C92 129, 92 136, 91 141" fill="none" stroke={look.outfitShade} strokeWidth="2.1" strokeLinecap="round" />
+                  <path d="M90 120 C92 129, 92 136, 91 141" fill="none" stroke={INK} strokeWidth="0.8" opacity="0.55" strokeLinecap="round" />
+                  <rect x="89.8" y="140.5" width="2.4" height="3.8" rx="0.8" fill={look.outfitAccent} stroke={INK} strokeWidth="0.8" />
+                  {/* Kangaroo front pocket seams */}
+                  <path d="M51 162 L57 150 L73 150 M109 162 L103 150 L87 150" fill="none" stroke={INK} strokeWidth="1.35" opacity="0.34" strokeLinecap="round" strokeLinejoin="round" />
+                  {/* Subtle torso cloth creases */}
+                  <path d="M50 132 Q54 139 51 144 M110 132 Q106 139 109 144" fill="none" stroke={INK} strokeWidth="1.1" opacity="0.22" strokeLinecap="round" />
+                </g>
               )}
 
               {look.hairStyle === 'grace' && (
-                <>
-                  <line x1="80" y1="129" x2="80" y2="169" stroke="#9D174D" strokeWidth="2" />
-                  <circle cx="80" cy="144" r="3" fill="#FDE68A" stroke="#1E293B" strokeWidth="1.5" />
-                  <circle cx="80" cy="158" r="3" fill="#FDE68A" stroke="#1E293B" strokeWidth="1.5" />
-                </>
+                <g>
+                  {/* Crisp white collared button-up shirt peeking inside cardigan V-neck */}
+                  <path d="M64 112.5 L80 144.5 L96 112.5 Q80 119 64 112.5 Z" fill="#FFFDF8" stroke={INK} strokeWidth="1.65" strokeLinejoin="round" />
+                  {/* Delicate gold chain + tiny heart pendant resting on collarbone */}
+                  <path d="M72.5 113.5 Q80 124 87.5 113.5" fill="none" stroke="#B78A52" strokeWidth="1.05" opacity="0.85" />
+                  <path
+                    d="M80 121.6 C79.2 120.4, 77.6 121, 78.2 122.4 L80 124.2 L81.8 122.4 C82.4 121, 80.8 120.4, 80 121.6 Z"
+                    fill="#E5B97C"
+                    stroke={INK}
+                    strokeWidth="0.7"
+                  />
+                  {/* Tiny shirt pearl button */}
+                  <circle cx="80" cy="133" r="1.4" fill="#FFFDF8" stroke={INK} strokeWidth="0.8" />
+                  {/* Pointed white shirt collar wings overlapping neck cleanly */}
+                  <path
+                    d="M61 112.5 C64 122.5, 72 125.5, 79 119.5 C76 112, 70 109.5, 65 111 Z"
+                    fill="#FFFDF8"
+                    stroke={INK}
+                    strokeWidth="1.7"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M99 112.5 C96 122.5, 88 125.5, 81 119.5 C84 112, 90 109.5, 95 111 Z"
+                    fill="#FFFDF8"
+                    stroke={INK}
+                    strokeWidth="1.7"
+                    strokeLinejoin="round"
+                  />
+                  {/* Ribbed cardigan V-neck placket */}
+                  <path
+                    d="M61.5 113 L80 146 L98.5 113"
+                    fill="none"
+                    stroke={look.outfitShade}
+                    strokeWidth="4.4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M61.5 113 L80 146 L98.5 113"
+                    fill="none"
+                    stroke={INK}
+                    strokeWidth="1.4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  {/* Center button placket + wooden round buttons */}
+                  <line x1="80" y1="146" x2="80" y2="168" stroke={look.outfitShade} strokeWidth="4.2" />
+                  <line x1="77.9" y1="146" x2="77.9" y2="168" stroke={INK} strokeWidth="1.05" opacity="0.5" />
+                  <line x1="82.1" y1="146" x2="82.1" y2="168" stroke={INK} strokeWidth="1.05" opacity="0.5" />
+                  <circle cx="80" cy="150.5" r="2.9" fill="#C99252" stroke={INK} strokeWidth="1.15" />
+                  <circle cx="79.2" cy="150.5" r="0.45" fill={INK} />
+                  <circle cx="80.8" cy="150.5" r="0.45" fill={INK} />
+                  <circle cx="80" cy="160.5" r="2.9" fill="#C99252" stroke={INK} strokeWidth="1.15" />
+                  <circle cx="79.2" cy="160.5" r="0.45" fill={INK} />
+                  <circle cx="80.8" cy="160.5" r="0.45" fill={INK} />
+                  {/* Subtle cable-knit texture strokes */}
+                  <path
+                    d="M55 128 C53 132, 57 135, 55 139 M63 134 C61 138, 65 141, 63 145 M105 128 C107 132, 103 135, 105 139 M97 134 C99 138, 95 141, 97 145"
+                    fill="none"
+                    stroke={look.outfitShade}
+                    strokeWidth="1.35"
+                    strokeLinecap="round"
+                    opacity="0.62"
+                  />
+                  {/* Cozy front pocket flaps */}
+                  <path d="M51 151 Q58 149 65 151 L65 159 Q58 161 51 159 Z" fill={look.outfitShade} opacity="0.34" />
+                  <path d="M95 151 Q102 149 109 151 L109 159 Q102 161 95 159 Z" fill={look.outfitShade} opacity="0.34" />
+                </g>
+              )}
+
+              {look.hairStyle !== 'daniel' && look.hairStyle !== 'grace' && look.hasCollar && (
+                <g>
+                  {/* Slate-blue button-up shirt peeking inside teal ribbed crewneck (Finn) */}
+                  <path
+                    d="M64 112 Q80 124 96 112 Q80 107 64 112 Z"
+                    fill={look.outfitAccent}
+                    stroke={INK}
+                    strokeWidth="1.5"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M61 112.5 L79.5 123.5 L72 108.5 Z"
+                    fill={look.outfitAccent}
+                    stroke={INK}
+                    strokeWidth="1.65"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M99 112.5 L80.5 123.5 L88 108.5 Z"
+                    fill={look.outfitAccent}
+                    stroke={INK}
+                    strokeWidth="1.65"
+                    strokeLinejoin="round"
+                  />
+                  {/* Thick ribbed teal sweater crewneck band wrapping IN FRONT of shirt collar */}
+                  <path
+                    d="M59 114 Q80 128 101 114"
+                    fill="none"
+                    stroke={look.outfitShade}
+                    strokeWidth="6.2"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M59 114 Q80 128 101 114"
+                    fill="none"
+                    stroke={INK}
+                    strokeWidth="1.45"
+                    strokeLinecap="round"
+                  />
+                  {/* Subtle knit rib lines on collar & chest */}
+                  <path
+                    d="M66 116 L65 120.5 M73 118.5 L72.5 123 M80 119.5 L80 124 M87 118.5 L87.5 123 M94 116 L95 120.5"
+                    fill="none"
+                    stroke={INK}
+                    strokeWidth="1.0"
+                    opacity="0.34"
+                    strokeLinecap="round"
+                  />
+                  <path d="M56 136 Q59 144 55 152 M104 136 Q101 144 105 152" fill="none" stroke={INK} strokeWidth="1.15" opacity="0.2" strokeLinecap="round" />
+                </g>
+              )}
+
+              {look.hairStyle !== 'daniel' && look.hairStyle !== 'grace' && !look.hasCollar && (
+                <path
+                  d="M66 112.5 Q80 120 94 112.5"
+                  fill="none"
+                  stroke={INK}
+                  strokeWidth="2.0"
+                  strokeLinecap="round"
+                />
               )}
 
               {look.hasBackpack && (
-                <>
-                  <path d="M51 114 C49 138, 49 154, 52 169" fill="none" stroke="#A68967" strokeWidth="9" strokeLinecap="round" />
-                  <path d="M51 114 C49 138, 49 154, 52 169" fill="none" stroke="#1E293B" strokeWidth="2" strokeLinecap="round" />
-                  <path d="M109 114 C111 138, 111 154, 108 169" fill="none" stroke="#A68967" strokeWidth="9" strokeLinecap="round" />
-                  <path d="M109 114 C111 138, 111 154, 108 169" fill="none" stroke="#1E293B" strokeWidth="2" strokeLinecap="round" />
-                </>
+                <g>
+                  {/* Stitched vintage canvas-leather backpack straps with cross-box & brass buckles */}
+                  <path d="M51 112 C48.5 133, 48.5 150, 52 167.5" fill="none" stroke="#B6956C" strokeWidth="9.0" strokeLinecap="round" />
+                  <path d="M51 112 C48.5 133, 48.5 150, 52 167.5" fill="none" stroke={INK} strokeWidth="1.8" strokeLinecap="round" />
+                  <rect x="46" y="131" width="9.5" height="8" rx="1" fill="#A07F56" stroke={INK} strokeWidth="0.9" opacity="0.7" />
+                  <path d="M46.8 131.8 L54.7 138.2 M54.7 131.8 L46.8 138.2" stroke={INK} strokeWidth="0.7" opacity="0.45" />
+                  <rect x="46.2" y="143" width="9.0" height="5.0" rx="1.2" fill="#8C735B" stroke={INK} strokeWidth="1.15" />
+                  <rect x="48.2" y="144.4" width="5.0" height="2.2" rx="0.5" fill="#D4C2A5" />
+
+                  <path d="M109 112 C111.5 133, 111.5 150, 108 167.5" fill="none" stroke="#B6956C" strokeWidth="9.0" strokeLinecap="round" />
+                  <path d="M109 112 C111.5 133, 111.5 150, 108 167.5" fill="none" stroke={INK} strokeWidth="1.8" strokeLinecap="round" />
+                  <rect x="104.5" y="131" width="9.5" height="8" rx="1" fill="#A07F56" stroke={INK} strokeWidth="0.9" opacity="0.7" />
+                  <path d="M105.3 131.8 L113.2 138.2 M113.2 131.8 L105.3 138.2" stroke={INK} strokeWidth="0.7" opacity="0.45" />
+                  <rect x="104.8" y="143" width="9.0" height="5.0" rx="1.2" fill="#8C735B" stroke={INK} strokeWidth="1.15" />
+                  <rect x="106.8" y="144.4" width="5.0" height="2.2" rx="0.5" fill="#D4C2A5" />
+                </g>
               )}
-              {/* Contextual Lesson Outfit Accents (same actor, adapted to lesson setting!) */}
+
+              {/* Contextual Lesson Outfit Accents */}
               {outfitTheme === 'sporty' && (
                 <g pointerEvents="none">
-                  <path d="M46 132 L114 148" stroke="#FDE047" strokeWidth="6" opacity="0.88" />
-                  <circle cx="98" cy="134" r="5" fill="#FFFFFF" stroke="#1E293B" strokeWidth="1.5" />
+                  <path d="M46 132 L114 148" stroke="#FDE047" strokeWidth="5.5" opacity="0.88" />
+                  <circle cx="98" cy="134" r="4.8" fill="#FFFDF8" stroke={INK} strokeWidth="1.4" />
                 </g>
               )}
               {outfitTheme === 'artistic' && (
                 <g pointerEvents="none">
-                  <rect x="64" y="138" width="32" height="22" rx="4" fill="#FEF3C7" stroke="#1E293B" strokeWidth="1.6" opacity="0.92" />
-                  <circle cx="72" cy="149" r="3" fill="#EC4899" />
-                  <circle cx="80" cy="149" r="3" fill="#38BDF8" />
-                  <circle cx="88" cy="149" r="3" fill="#10B981" />
+                  <rect x="64" y="138" width="32" height="20" rx="4" fill="#FEF3D2" stroke={INK} strokeWidth="1.5" opacity="0.92" />
+                  <circle cx="72" cy="148" r="2.7" fill="#E0524D" />
+                  <circle cx="80" cy="148" r="2.7" fill="#3B82C4" />
+                  <circle cx="88" cy="148" r="2.7" fill="#2CA17A" />
                 </g>
               )}
               {outfitTheme === 'cozy' && (
                 <g pointerEvents="none">
-                  <path d="M56 114 Q80 128 104 114" fill="none" stroke="#FBBF24" strokeWidth="8" strokeLinecap="round" />
-                  <path d="M90 119 L95 142" stroke="#F59E0B" strokeWidth="6" strokeLinecap="round" />
+                  {/* Scarf wraps smoothly IN FRONT of neck base */}
+                  <path d="M56 112.5 Q80 124 104 112.5" fill="none" stroke="#E5A235" strokeWidth="9.0" strokeLinecap="round" />
+                  <path d="M56 112.5 Q80 124 104 112.5" fill="none" stroke={INK} strokeWidth="1.5" strokeLinecap="round" opacity="0.4" />
+                  <path d="M90 116.5 L95 142" stroke="#D98B26" strokeWidth="6.5" strokeLinecap="round" />
+                  <line x1="92" y1="142" x2="92" y2="146" stroke={INK} strokeWidth="1.4" strokeLinecap="round" />
+                  <line x1="95" y1="142" x2="95" y2="146" stroke={INK} strokeWidth="1.4" strokeLinecap="round" />
+                  <line x1="98" y1="142" x2="98" y2="146" stroke={INK} strokeWidth="1.4" strokeLinecap="round" />
                 </g>
               )}
+
               {showSkeleton && (
                 <g pointerEvents="none">
-                  <line x1="80" y1="170" x2="80" y2="120" stroke="#38BDF8" strokeWidth="3.8" strokeLinecap="round" />
-                  <line x1="46" y1="120" x2="114" y2="120" stroke="#FDE047" strokeWidth="3.4" strokeLinecap="round" />
-                  <circle cx="80" cy="145" r="3.5" fill="#38BDF8" stroke="#0F172A" strokeWidth="1.4" />
-                  <circle cx="80" cy="120" r="4.2" fill="#FDE047" stroke="#0F172A" strokeWidth="1.6" />
+                  {/* Articulated Spine: Pelvis -> Lumbar L3 -> Thorax T6 -> Sternum Manubrium */}
+                  <line x1="80" y1="170" x2="80" y2="152" stroke="#FDE047" strokeWidth="3.4" strokeLinecap="round" />
+                  <line x1="80" y1="152" x2="80" y2="134" stroke="#38BDF8" strokeWidth="3.4" strokeLinecap="round" />
+                  <line x1="80" y1="134" x2="80" y2="120" stroke="#38BDF8" strokeWidth="3.4" strokeLinecap="round" />
+                  {/* Subtle ribcage breathing contour guide */}
+                  <ellipse cx="80" cy="136" rx="18" ry="12" fill="none" stroke="#FDE047" strokeWidth="1.2" strokeDasharray="3 2" opacity="0.55" />
+                  <circle cx="80" cy="152" r="3.2" fill="#38BDF8" stroke="#0F172A" strokeWidth="1.35" />
+                  <circle cx="80" cy="134" r="3.4" fill="#34D399" stroke="#0F172A" strokeWidth="1.35" />
+                  <circle cx="80" cy="120" r="4.0" fill="#FDE047" stroke="#0F172A" strokeWidth="1.5" />
                 </g>
               )}
 
-              {/* Right 2-Segment Articulated Arm (Shoulder -> Elbow -> Hand + Prop) */}
-              <svg x="114" y="120" width="1" height="1" overflow="visible">
-                <motion.g
-                  animate={rightArmAnim}
-                  transition={
-                    isEntering
-                      ? { repeat: 2, duration: 0.34, ease: 'easeInOut' }
-                      : isFastArmAction
-                      ? { repeat: Infinity, duration: (gesture === 'clap' ? 0.38 : gesture === 'dance' || gesture === 'sport' ? 0.48 : 0.58) * tempo, ease: 'easeInOut' }
-                      : isRightArmRaised
-                      ? { repeat: Infinity, duration: (gesture === 'cheer' ? 0.72 : 0.9) * tempo, ease: 'easeInOut' }
-                      : isTalking
-                      ? { repeat: Infinity, duration: 0.95 * tempo, ease: 'easeInOut' }
-                      : { repeat: Infinity, duration: (3.7 + slotIndex * 0.3) * tempo, ease: 'easeInOut' }
-                  }
-                  style={{ transformBox: 'view-box', transformOrigin: '0px 0px' }}
-                >
-                  {/* Upper arm */}
-                  <line x1="0" y1="0" x2="12" y2="32" stroke="#1E293B" strokeWidth="18" strokeLinecap="round" opacity="0.22" />
-                  <line x1="0" y1="0" x2="12" y2="32" stroke={look.outfitPrimary} strokeWidth="14" strokeLinecap="round" />
-                  {/* Elbow Joint -> Forearm & Hand */}
-                  <svg x="12" y="32" width="1" height="1" overflow="visible">
-                    <motion.g
-                      animate={rightElbowAnim}
-                      transition={
-                        isEntering
-                          ? { repeat: 2, duration: 0.34, ease: 'easeInOut' }
-                          : isFastArmAction
-                          ? { repeat: Infinity, duration: (gesture === 'clap' ? 0.38 : gesture === 'wave' || gesture === 'doubleWave' ? 0.42 : 0.48) * tempo, ease: 'easeInOut' }
-                          : isTalking || gesture !== 'idle'
-                          ? { repeat: Infinity, duration: 0.9 * tempo, ease: 'easeInOut' }
-                          : { duration: 0.3 }
-                      }
-                      style={{ transformBox: 'view-box', transformOrigin: '0px 0px' }}
-                    >
-                      <line x1="0" y1="0" x2="-2" y2="29" stroke="#1E293B" strokeWidth="17" strokeLinecap="round" opacity="0.22" />
-                      <line x1="0" y1="0" x2="-2" y2="29" stroke={look.outfitPrimary} strokeWidth="13.5" strokeLinecap="round" />
-                      {outfitTheme === 'sporty' && (
-                        <line x1="-1" y1="19" x2="-1.6" y2="23" stroke="#F59E0B" strokeWidth="14" strokeLinecap="butt" />
-                      )}
-                      <circle cx="-2" cy="29" r="8.8" fill={look.skinBase} stroke="#1E293B" strokeWidth="2.2" />
-                      {isActive && handProp !== 'none' && (
-                        <g transform="translate(-10, 26)">
-                          <HandPropGraphic prop={handProp} />
-                        </g>
-                      )}
-                      {showSkeleton && (
-                        <g pointerEvents="none">
-                          <line x1="0" y1="0" x2="-2" y2="29" stroke="#38BDF8" strokeWidth="3" strokeLinecap="round" />
-                          <circle cx="0" cy="0" r="3.6" fill="#38BDF8" stroke="#0F172A" strokeWidth="1.4" />
-                          <circle cx="-2" cy="29" r="3.2" fill="#F8FAFC" stroke="#0F172A" strokeWidth="1.4" />
-                        </g>
-                      )}
-                    </motion.g>
-                  </svg>
-                  {showSkeleton && (
-                    <g pointerEvents="none">
-                      <line x1="0" y1="0" x2="12" y2="32" stroke="#38BDF8" strokeWidth="3.2" strokeLinecap="round" />
-                      <circle cx="0" cy="0" r="4.1" fill="#FDE047" stroke="#0F172A" strokeWidth="1.6" />
-                    </g>
-                  )}
-                </motion.g>
-              </svg>
+              {/* Right Continuous Tapered Bezier Arm + Held Prop */}
+              <SeamlessBezArm
+                side="right"
+                shoulderX={111}
+                shoulderY={121}
+                sleeveColor={lightFrom === 'right' ? look.outfitPrimary : look.outfitShade}
+                cuffColor={outfitTheme === 'sporty' ? '#EAB308' : look.outfitShade}
+                skinFill={lightFrom === 'right' ? look.skinBase : look.skinShadow}
+                skinShade={look.skinShadow}
+                rimColor={rimColor}
+                showRim={lightFrom === 'right'}
+                gesture={gesture}
+                isTalking={isTalking}
+                isEntering={isEntering}
+                facing={facing}
+                swing={swing}
+                tempo={tempo}
+                handPose={rightHandPose}
+                hasWristband={look.hairStyle === 'daniel'}
+                handProp={isActive ? handProp : 'none'}
+                showSkeleton={showSkeleton}
+              />
 
-              {/* In-front action overlays: Clap burst & Note-taking pad */}
+              {/* In-front action accents */}
               {gesture === 'clap' && (
-                <motion.g
-                  transform="translate(80, 156)"
-                  animate={{ scale: [0.85, 1.2, 0.85], opacity: [0.35, 1, 0.35] }}
-                  transition={{ repeat: Infinity, duration: 0.38, ease: 'easeInOut' }}
-                  style={{ originX: '50%', originY: '50%' }}
-                >
-                  <line x1="-22" y1="-10" x2="-13" y2="-4" stroke="#FBBF24" strokeWidth="3" strokeLinecap="round" />
-                  <line x1="22" y1="-10" x2="13" y2="-4" stroke="#FBBF24" strokeWidth="3" strokeLinecap="round" />
-                  <line x1="0" y1="-18" x2="0" y2="-10" stroke="#FDE047" strokeWidth="3" strokeLinecap="round" />
-                </motion.g>
+                <svg x="80" y="154" width="1" height="1" overflow="visible">
+                  <motion.g
+                    animate={{ scale: [0.85, 1.18, 0.85], opacity: [0.35, 1, 0.35] }}
+                    transition={{ repeat: Infinity, duration: 0.38, ease: 'easeInOut' }}
+                    style={{ originX: '0px', originY: '0px', transformBox: 'view-box' }}
+                  >
+                    <line x1="-22" y1="-10" x2="-13" y2="-4" stroke="#F59E0B" strokeWidth="2.8" strokeLinecap="round" />
+                    <line x1="22" y1="-10" x2="13" y2="-4" stroke="#F59E0B" strokeWidth="2.8" strokeLinecap="round" />
+                    <line x1="0" y1="-18" x2="0" y2="-10" stroke="#FDE047" strokeWidth="2.8" strokeLinecap="round" />
+                  </motion.g>
+                </svg>
               )}
 
               {gesture === 'write' && (
-                <g transform="translate(60, 146)">
-                  <rect
-                    x="0"
-                    y="0"
-                    width="24"
-                    height="30"
-                    rx="3"
-                    fill="#FFFDF7"
-                    stroke="#1E293B"
-                    strokeWidth="2.1"
-                  />
-                  <line x1="4" y1="8" x2="19" y2="8" stroke="#94A3B8" strokeWidth="1.6" strokeLinecap="round" />
-                  <line x1="4" y1="14" x2="17" y2="14" stroke="#94A3B8" strokeWidth="1.6" strokeLinecap="round" />
-                  <line x1="4" y1="20" x2="14" y2="20" stroke="#94A3B8" strokeWidth="1.6" strokeLinecap="round" />
+                <g transform="translate(60, 145)">
+                  <rect x="0" y="0" width="24" height="30" rx="3" fill="#FFFDF7" stroke={INK} strokeWidth="1.9" />
+                  <line x1="4" y1="8" x2="19" y2="8" stroke="#BCA994" strokeWidth="1.5" strokeLinecap="round" />
+                  <line x1="4" y1="14" x2="17" y2="14" stroke="#BCA994" strokeWidth="1.5" strokeLinecap="round" />
+                  <line x1="4" y1="20" x2="14" y2="20" stroke="#BCA994" strokeWidth="1.5" strokeLinecap="round" />
                   <motion.line
                     x1="12"
                     y1="18"
                     x2="25"
                     y2="6"
-                    stroke="#F59E0B"
+                    stroke="#E59824"
                     strokeWidth="3.2"
                     strokeLinecap="round"
                     animate={{ x: [-2, 3, -1, 2, -2], y: [1, -1, 0, -2, 1] }}
@@ -1143,434 +2955,553 @@ export function FullBodyCartoonCharacter({
                 </g>
               )}
 
-              {/* === ANIMATED HEAD & FACIAL RIG (exact mouth alignment preserved!) === */}
+              {/* === EXPRESSIVE STORYBOOK HEAD & FACE === */}
               <motion.g
                 animate={{
                   rotate:
                     gesture === 'nod'
-                      ? [headTilt, headTilt + listenerNodAngle * 1.4, headTilt - 1.5, headTilt + listenerNodAngle * 1.2, headTilt]
+                      ? [headTilt, headTilt + listenerNodAngle * 1.35, headTilt - 1.2, headTilt + listenerNodAngle * 1.15, headTilt]
                       : gesture === 'dance'
-                      ? [headTilt - 6, headTilt + 6, headTilt - 6]
+                      ? [headTilt - 5, headTilt + 5, headTilt - 5]
                       : isTalking
-                      ? [headTilt - 1.8, headTilt + 2.4, headTilt - 1.4, headTilt + 1.6, headTilt - 1.8]
+                      ? [headTilt - 1.4, headTilt + 2.0, headTilt - 1.1, headTilt + 1.4, headTilt - 1.4]
                       : !isActive
                       ? [headTilt, headTilt + listenerNodAngle, headTilt]
                       : headTilt,
                 }}
                 transition={
                   gesture === 'nod'
-                    ? { repeat: Infinity, duration: 0.95 * tempo, ease: 'easeInOut' }
+                    ? { repeat: Infinity, duration: 0.98 * tempo, ease: 'easeInOut' }
                     : gesture === 'dance'
                     ? { repeat: Infinity, duration: 0.68 * tempo, ease: 'easeInOut' }
                     : isTalking
-                    ? { repeat: Infinity, duration: 1.25 * tempo, ease: 'easeInOut' }
+                    ? { repeat: Infinity, duration: 1.35 * tempo, ease: 'easeInOut' }
                     : !isActive
-                    ? { repeat: Infinity, duration: (3.2 + slotIndex * 0.35) * tempo, ease: 'easeInOut' }
+                    ? { repeat: Infinity, duration: (3.4 + slotIndex * 0.35) * tempo, ease: 'easeInOut' }
                     : { duration: 0.3 }
                 }
-                style={{ originX: '50%', originY: '88%' }}
+                style={{ transformBox: 'view-box', originX: '80px', originY: '99px' }}
               >
-                {/* Neck + chin shadow */}
-                <rect x="70" y="94" width="20" height="22" rx="8" fill={look.skinShadow} />
-
-                {/* Ears counter-shift slightly during 3/4 head turn */}
+                {/* Detailed Ears with inner helix curve + Grace's tiny silver stud earrings */}
                 <motion.g animate={earTurnAnim} transition={bodyTurnTransition}>
-                  <ellipse cx="42" cy="68" rx="7" ry="10" fill={look.skinShadow} stroke="#1E293B" strokeWidth="2.2" />
-                  <ellipse cx="118" cy="68" rx="7" ry="10" fill={look.skinShadow} stroke="#1E293B" strokeWidth="2.2" />
+                  <ellipse cx="42.5" cy="68" rx="6.6" ry="9.5" fill={look.skinShadow} stroke={INK} strokeWidth="1.9" />
+                  <path d="M41.5 64 Q44.2 67 42.5 72" fill="none" stroke="#C58863" strokeWidth="1.35" strokeLinecap="round" />
+                  <ellipse cx="117.5" cy="68" rx="6.6" ry="9.5" fill={look.skinBase} stroke={INK} strokeWidth="1.9" />
+                  <path d="M118.5 64 Q115.8 67 117.5 72" fill="none" stroke="#C58863" strokeWidth="1.35" strokeLinecap="round" />
+                  {look.hairStyle === 'grace' && (
+                    <g>
+                      <circle cx="42.8" cy="74.5" r="1.45" fill="#E2E8F0" stroke={INK} strokeWidth="0.7" />
+                      <circle cx="117.2" cy="74.5" r="1.45" fill="#E2E8F0" stroke={INK} strokeWidth="0.7" />
+                    </g>
+                  )}
                 </motion.g>
 
-                {/* Head contour */}
+                {/* Softer tapered storybook head & jawline contour */}
                 <path
-                  d="M44 58 C44 29, 116 29, 116 58 C116 86, 102 103, 80 103 C58 103, 44 86, 44 58 Z"
+                  d="M44.5 57 C44.5 29.5, 115.5 29.5, 115.5 57 C115.5 82, 102.5 101.5, 80 102.5 C57.5 101.5, 44.5 82, 44.5 57 Z"
                   fill={`url(#${gradId}-skin)`}
-                  stroke="#1E293B"
-                  strokeWidth="2.4"
+                  stroke={INK}
+                  strokeWidth="2.05"
+                />
+                <path
+                  d={
+                    lightFrom === 'right'
+                      ? 'M112.5 58 C112.5 76, 105 90, 93 97'
+                      : 'M47.5 58 C47.5 76, 55 90, 67 97'
+                  }
+                  fill="none"
+                  stroke={rimColor}
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  opacity="0.45"
                 />
 
-                {/* Anime Sweat Drop when worried */}
+                {/* Sweat drop when worried */}
                 {mood === 'worried' && (
                   <motion.path
                     d="M111 42 C115 48, 115 53, 111 54 C107 53, 107 48, 111 42 Z"
-                    fill="#38BDF8"
-                    stroke="#0369A1"
-                    strokeWidth="1.5"
-                    animate={{ y: [0, 5, 0], opacity: [0.6, 1, 0.6] }}
+                    fill="#7DD3FC"
+                    stroke="#075985"
+                    strokeWidth="1.4"
+                    animate={{ y: [0, 5, 0], opacity: [0.65, 1, 0.65] }}
                     transition={{ repeat: Infinity, duration: 1.15, ease: 'easeInOut' }}
                   />
                 )}
 
-                {/* Unified Facial Plane — moves together for true 3/4 head turn keeping mouth & features aligned */}
+                {/* Unified Facial Plane */}
                 <motion.g animate={faceTurnAnim} transition={bodyTurnTransition}>
-                {/* Warm cheek blush (intensified for happy/excited/laugh!) & freckles */}
-                <ellipse
-                  cx="56"
-                  cy="76"
-                  rx={mood === 'excited' || mood === 'laugh' ? 8.5 : 7}
-                  ry={mood === 'excited' || mood === 'laugh' ? 4.4 : 3.8}
-                  fill="#FB7185"
-                  opacity={Math.min(
-                    0.72,
-                    (mood === 'excited' || mood === 'laugh' || mood === 'happy' ? 0.56 : 0.3) * p.blushBoost
-                  )}
-                />
-                <ellipse
-                  cx="104"
-                  cy="76"
-                  rx={mood === 'excited' || mood === 'laugh' ? 8.5 : 7}
-                  ry={mood === 'excited' || mood === 'laugh' ? 4.4 : 3.8}
-                  fill="#FB7185"
-                  opacity={Math.min(
-                    0.72,
-                    (mood === 'excited' || mood === 'laugh' || mood === 'happy' ? 0.56 : 0.3) * p.blushBoost
-                  )}
-                />
-                {look.freckles && (
-                  <g fill="#B45309" opacity="0.45">
-                    <circle cx="55" cy="73" r="1" />
-                    <circle cx="59" cy="75" r="1" />
-                    <circle cx="62" cy="72" r="1" />
-                    <circle cx="98" cy="72" r="1" />
-                    <circle cx="102" cy="75" r="1" />
-                    <circle cx="105" cy="73" r="1" />
-                  </g>
-                )}
-
-                {/* Expressive Eyes: curved laugh arcs, excited sparkles, surprised widen, or GPU blink */}
-                {mood === 'laugh' ? (
-                  <g fill="none" stroke="#1E293B" strokeWidth="3.2" strokeLinecap="round">
-                    <path d="M56 66 Q64 56 72 66" />
-                    <path d="M88 66 Q96 56 104 66" />
-                  </g>
-                ) : (
-                  <motion.g
-                    animate={{ scaleY: [1, 1, 0.08, 1, 1] }}
-                    transition={{
-                      repeat: Infinity,
-                      duration: p.blinkIntervalSec + slotIndex * 0.25,
-                      times: [0, 0.92, 0.95, 0.98, 1],
-                    }}
-                    style={{ originX: '50%', originY: '52%' }}
-                  >
-                    <ellipse
-                      cx="64"
-                      cy="64"
-                      rx={eyeRx}
-                      ry={eyeRy}
-                      fill="#FFFFFF"
-                      stroke="#1E293B"
-                      strokeWidth="2"
-                    />
-                    <g clipPath={`url(#${gradId}-eye-l)`}>
-                      <motion.g
-                        animate={eyeShiftAnim}
-                        transition={eyeShiftTransition}
-                      >
-                        <circle cx="64" cy="64.5" r={mood === 'surprised' ? 3.2 : 4.6} fill={look.eyeColor} />
-                        <circle cx="64" cy="64.5" r={mood === 'surprised' ? 1.6 : 2.2} fill="#0F172A" />
-                        <circle cx="62.5" cy="62.2" r="1.6" fill="#FFFFFF" />
-                        {mood === 'excited' && (
-                          <circle cx="65.8" cy="66.2" r="1.2" fill="#FDE047" />
-                        )}
-                      </motion.g>
-                    </g>
-
-                    <ellipse
-                      cx="96"
-                      cy="64"
-                      rx={eyeRx}
-                      ry={eyeRy}
-                      fill="#FFFFFF"
-                      stroke="#1E293B"
-                      strokeWidth="2"
-                    />
-                    <g clipPath={`url(#${gradId}-eye-r)`}>
-                      <motion.g
-                        animate={eyeShiftAnim}
-                        transition={eyeShiftTransition}
-                      >
-                        <circle cx="96" cy="64.5" r={mood === 'surprised' ? 3.2 : 4.6} fill={look.eyeColor} />
-                        <circle cx="96" cy="64.5" r={mood === 'surprised' ? 1.6 : 2.2} fill="#0F172A" />
-                        <circle cx="94.5" cy="62.2" r="1.6" fill="#FFFFFF" />
-                        {mood === 'excited' && (
-                          <circle cx="97.8" cy="66.2" r="1.2" fill="#FDE047" />
-                        )}
-                      </motion.g>
-                    </g>
-
-                    {look.eyelashes && (
-                      <g stroke="#1E293B" strokeWidth="2.2" strokeLinecap="round">
-                        <line x1="56" y1="59" x2="53" y2="56" />
-                        <line x1="104" y1="59" x2="107" y2="56" />
-                      </g>
+                  {/* Soft radial cheek blush + delicate freckles */}
+                  <ellipse
+                    cx="55.5"
+                    cy="76"
+                    rx={mood === 'excited' || mood === 'laugh' ? 11 : 9.2}
+                    ry={mood === 'excited' || mood === 'laugh' ? 6.2 : 5.2}
+                    fill={`url(#${gradId}-blush)`}
+                    opacity={Math.min(
+                      0.82,
+                      (mood === 'excited' || mood === 'laugh' || mood === 'happy' ? 0.72 : 0.42) * p.blushBoost
                     )}
-                  </motion.g>
-                )}
-
-                {/* Tortoiseshell Glasses (Finn) */}
-                {look.glasses && (
-                  <g fill="none" stroke="#78350F" strokeWidth="2.6">
-                    <circle cx="64" cy="64" r="11.5" />
-                    <circle cx="96" cy="64" r="11.5" />
-                    <path d="M75.5 63 Q80 61 84.5 63" strokeWidth="2.4" />
-                    <line x1="45" y1="62" x2="52.5" y2="63" />
-                    <line x1="107.5" y1="63" x2="115" y2="62" />
-                  </g>
-                )}
-
-                {/* Subtle nose */}
-                <path
-                  d="M78 72 Q81 76 77 77"
-                  fill="none"
-                  stroke="#C27D56"
-                  strokeWidth="2.1"
-                  strokeLinecap="round"
-                />
-
-                {/* Animated Eyebrows */}
-                <motion.g
-                  animate={
-                    mood === 'surprised' || mood === 'excited'
-                      ? { y: -2.4 }
-                      : isTalking
-                      ? { y: [0, -1.4, 0] }
-                      : { y: 0 }
-                  }
-                  transition={isTalking ? { repeat: Infinity, duration: 0.65 } : { duration: 0.22 }}
-                >
-                  <path
-                    d={
-                      mood === 'surprised'
-                        ? 'M55 46 Q64 40 72 46'
-                        : mood === 'question'
-                        ? 'M55 50 Q64 42 72 49'
-                        : mood === 'worried'
-                        ? 'M55 54 Q64 49 72 47'
-                        : mood === 'thinking'
-                        ? 'M55 52 Q64 53 72 50'
-                        : 'M55 51 Q64 48 72 51'
-                    }
-                    fill="none"
-                    stroke="#3B2314"
-                    strokeWidth="2.6"
-                    strokeLinecap="round"
                   />
-                  <path
-                    d={
-                      mood === 'surprised'
-                        ? 'M88 46 Q96 40 105 46'
-                        : mood === 'question'
-                        ? 'M88 50 Q96 47 105 51'
-                        : mood === 'worried'
-                        ? 'M88 47 Q96 49 105 54'
-                        : mood === 'thinking'
-                        ? 'M88 50 Q96 53 105 53'
-                        : 'M88 51 Q96 48 105 51'
-                    }
-                    fill="none"
-                    stroke="#3B2314"
-                    strokeWidth="2.6"
-                    strokeLinecap="round"
+                  <ellipse
+                    cx="104.5"
+                    cy="76"
+                    rx={mood === 'excited' || mood === 'laugh' ? 11 : 9.2}
+                    ry={mood === 'excited' || mood === 'laugh' ? 6.2 : 5.2}
+                    fill={`url(#${gradId}-blush)`}
+                    opacity={Math.min(
+                      0.82,
+                      (mood === 'excited' || mood === 'laugh' || mood === 'happy' ? 0.72 : 0.42) * p.blushBoost
+                    )}
                   />
-                </motion.g>
+                  {look.freckles && (
+                    <g fill="#A86036" opacity="0.48">
+                      <circle cx="55" cy="73.5" r="0.95" />
+                      <circle cx="59" cy="75.5" r="0.9" />
+                      <circle cx="62" cy="72.5" r="0.85" />
+                      <circle cx="98" cy="72.5" r="0.85" />
+                      <circle cx="101.5" cy="75.5" r="0.9" />
+                      <circle cx="105" cy="73.5" r="0.95" />
+                    </g>
+                  )}
 
-                {/* Phonetic Multi-Viseme Lip-Sync Mouth anchored cleanly at (80, 86) */}
-                {isTalking ? (
-                  <g transform="translate(80, 86)">
-                    {viseme === 'closed' ? (
+                  {/* Expressive Layered Storybook Eyes */}
+                  {mood === 'laugh' ? (
+                    <g fill="none" stroke={INK} strokeWidth="3.0" strokeLinecap="round">
+                      <path d="M55.5 66 Q64 56.5 72.5 66" />
+                      <path d="M87.5 66 Q96 56.5 104.5 66" />
+                    </g>
+                  ) : (
+                    <motion.g
+                      animate={{ scaleY: [1, 1, 0.08, 1, 1] }}
+                      transition={{
+                        repeat: Infinity,
+                        duration: p.blinkIntervalSec + slotIndex * 0.28,
+                        times: [0, 0.92, 0.95, 0.98, 1],
+                      }}
+                      style={{ transformBox: 'view-box', originX: '80px', originY: '64px' }}
+                    >
+                      {/* Left Eye */}
+                      <ellipse cx="64" cy="64" rx={eyeRx} ry={eyeRy} fill="#FFFDFC" stroke={INK} strokeWidth="1.8" />
+                      <g clipPath={`url(#${gradId}-eye-l)`}>
+                        {/* Soft upper eyelid shadow on sclera */}
+                        <ellipse cx="64" cy="56" rx={eyeRx + 1} ry="4.5" fill="#94A3B8" opacity="0.22" />
+                        <motion.g animate={eyeShiftAnim} transition={eyeShiftTransition}>
+                          <circle cx="64" cy="64.5" r={mood === 'surprised' ? 3.4 : 4.7} fill={`url(#${gradId}-iris)`} />
+                          <circle cx="64" cy="64.8" r={mood === 'surprised' ? 1.6 : 2.25} fill="#231712" />
+                          <circle cx="62.2" cy="62" r="1.75" fill="#FFFFFF" />
+                          <circle cx="65.7" cy="66.6" r="0.95" fill={mood === 'excited' ? '#FDE047' : '#FFFFFF'} opacity="0.85" />
+                        </motion.g>
+                      </g>
+                      {/* Tapered Upper Lash Line */}
                       <path
-                        d={
-                          mood === 'worried'
-                            ? 'M-9 2 Q0 -3 9 2'
-                            : mood === 'happy' || mood === 'excited' || mood === 'laugh'
-                            ? 'M-11 -1 Q0 6 11 -1'
-                            : 'M-9 0 Q0 3 9 0'
-                        }
+                        d={`M${64 - eyeRx - 0.6} 61.8 Q64 ${64 - eyeRy - 2.2} ${64 + eyeRx + 0.5} 61.8`}
                         fill="none"
-                        stroke="#1E293B"
-                        strokeWidth="2.5"
+                        stroke={INK}
+                        strokeWidth={look.eyelashes ? '2.9' : '2.35'}
                         strokeLinecap="round"
                       />
-                    ) : viseme === 'round' ? (
-                      <g>
-                        <ellipse cx="0" cy="0.5" rx="5.2" ry="6.2" fill="#881337" stroke="#1E293B" strokeWidth="1.9" />
-                        <ellipse cx="0" cy="3.2" rx="2.8" ry="2" fill="#FB7185" />
+
+                      {/* Right Eye */}
+                      <ellipse cx="96" cy="64" rx={eyeRx} ry={eyeRy} fill="#FFFDFC" stroke={INK} strokeWidth="1.8" />
+                      <g clipPath={`url(#${gradId}-eye-r)`}>
+                        <ellipse cx="96" cy="56" rx={eyeRx + 1} ry="4.5" fill="#94A3B8" opacity="0.22" />
+                        <motion.g animate={eyeShiftAnim} transition={eyeShiftTransition}>
+                          <circle cx="96" cy="64.5" r={mood === 'surprised' ? 3.4 : 4.7} fill={`url(#${gradId}-iris)`} />
+                          <circle cx="96" cy="64.8" r={mood === 'surprised' ? 1.6 : 2.25} fill="#231712" />
+                          <circle cx="94.2" cy="62" r="1.75" fill="#FFFFFF" />
+                          <circle cx="97.7" cy="66.6" r="0.95" fill={mood === 'excited' ? '#FDE047' : '#FFFFFF'} opacity="0.85" />
+                        </motion.g>
                       </g>
-                    ) : viseme === 'wide' ? (
-                      <g>
+                      <path
+                        d={`M${96 - eyeRx - 0.5} 61.8 Q96 ${64 - eyeRy - 2.2} ${96 + eyeRx + 0.6} 61.8`}
+                        fill="none"
+                        stroke={INK}
+                        strokeWidth={look.eyelashes ? '2.9' : '2.35'}
+                        strokeLinecap="round"
+                      />
+
+                      {look.eyelashes && (
+                        <g stroke={INK} strokeWidth="2.1" strokeLinecap="round">
+                          <path d="M56.2 60.5 L53 57.5 M57.8 58 L55.4 55.2" />
+                          <path d="M103.8 60.5 L107 57.5 M102.2 58 L104.6 55.2" />
+                        </g>
+                      )}
+                    </motion.g>
+                  )}
+
+                  {/* Tortoiseshell Round Glasses with warm mottled amber spots & crisp reflections (Finn) */}
+                  {look.glasses && (
+                    <g>
+                      <circle cx="64" cy="64" r="11.4" fill="#E0F2FE" opacity="0.16" />
+                      <circle cx="96" cy="64" r="11.4" fill="#E0F2FE" opacity="0.16" />
+                      <path d="M57 58.5 L62.5 64 M89 58.5 L94.5 64" stroke="#FFFFFF" strokeWidth="1.8" opacity="0.62" strokeLinecap="round" />
+                      <path d="M59.5 56.8 L61.5 58.8 M91.5 56.8 L93.5 58.8" stroke="#FFFFFF" strokeWidth="1.1" opacity="0.45" strokeLinecap="round" />
+                      <g fill="none" stroke="#6B3A1D" strokeWidth="2.75">
+                        <circle cx="64" cy="64" r="11.5" />
+                        <circle cx="96" cy="64" r="11.5" />
+                        <path d="M75.5 62.6 Q80 60.2 84.5 62.6" strokeWidth="2.5" />
+                        <line x1="44.8" y1="62" x2="52.5" y2="63" />
+                        <line x1="107.5" y1="63" x2="115.2" y2="62" />
+                      </g>
+                      {/* Subtle tortoiseshell flecks along frame rims */}
+                      <g fill="#B87338" opacity="0.72">
+                        <circle cx="55.5" cy="56" r="1.25" />
+                        <circle cx="72" cy="72.5" r="1.15" />
+                        <circle cx="88" cy="56" r="1.2" />
+                        <circle cx="104.5" cy="72" r="1.15" />
+                      </g>
+                    </g>
+                  )}
+
+                  {/* Soft sculpted nose + tiny nostril shading + warm bridge highlight */}
+                  <ellipse cx="78.8" cy="75.8" rx="3.4" ry="1.8" fill={look.skinShadow} opacity="0.42" />
+                  <path
+                    d="M78.6 71.2 Q82.2 76.2 77.2 77.1"
+                    fill="none"
+                    stroke="#B36E48"
+                    strokeWidth="1.95"
+                    strokeLinecap="round"
+                  />
+                  <ellipse cx="78.5" cy="74.4" rx="1.8" ry="1.0" fill="#FFF2E6" opacity="0.72" />
+
+                  {/* Animated Tapered Feathered Eyebrows */}
+                  <motion.g
+                    animate={
+                      mood === 'surprised' || mood === 'excited'
+                        ? { y: -2.2 }
+                        : isTalking
+                        ? { y: [0, -1.2, 0] }
+                        : { y: 0 }
+                    }
+                    transition={isTalking ? { repeat: Infinity, duration: 0.72 } : { duration: 0.22 }}
+                  >
+                    <path
+                      d={
+                        mood === 'surprised'
+                          ? 'M54.5 46 Q64 39.5 72.5 45.8'
+                          : mood === 'question'
+                          ? 'M54.5 50 Q64 41.5 72.5 49'
+                          : mood === 'worried'
+                          ? 'M54.5 54 Q64 48.8 72.5 46.8'
+                          : mood === 'thinking'
+                          ? 'M54.5 52 Q64 53 72.5 50'
+                          : 'M54.5 50.6 Q64 46.8 72.5 50.2'
+                      }
+                      fill="none"
+                      stroke={look.hairStyle === 'finn' ? '#9B6E38' : look.hairBase}
+                      strokeWidth="3.05"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d={
+                        mood === 'surprised'
+                          ? 'M87.5 45.8 Q96 39.5 105.5 46'
+                          : mood === 'question'
+                          ? 'M87.5 49.8 Q96 47 105.5 51'
+                          : mood === 'worried'
+                          ? 'M87.5 46.8 Q96 48.8 105.5 54'
+                          : mood === 'thinking'
+                          ? 'M87.5 50 Q96 53 105.5 53'
+                          : 'M87.5 50.2 Q96 46.8 105.5 50.6'
+                      }
+                      fill="none"
+                      stroke={look.hairStyle === 'finn' ? '#9B6E38' : look.hairBase}
+                      strokeWidth="3.05"
+                      strokeLinecap="round"
+                    />
+                  </motion.g>
+
+                  {/* Warm Phonetic Multi-Viseme Mouth */}
+                  {isTalking ? (
+                    <g transform="translate(80, 86)">
+                      {viseme === 'closed' ? (
                         <path
-                          d="M-10 -4 Q0 -7 10 -4 Q8.5 7 0 8 Q-8.5 7 -10 -4 Z"
-                          fill="#881337"
-                          stroke="#1E293B"
-                          strokeWidth="1.9"
-                          strokeLinejoin="round"
+                          d={
+                            mood === 'worried'
+                              ? 'M-8.5 2 Q0 -2.8 8.5 2'
+                              : mood === 'happy' || mood === 'excited' || mood === 'laugh'
+                              ? 'M-10.5 -1 Q0 5.8 10.5 -1'
+                              : 'M-8.5 0 Q0 2.8 8.5 0'
+                          }
+                          fill="none"
+                          stroke={INK}
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
                         />
-                        <path d="M-7.5 -3.5 Q0 -5 7.5 -3.5 L6.5 -1 Q0 -0.2 -6.5 -1 Z" fill="#FFFFFF" />
-                        <ellipse cx="0" cy="4.2" rx="5" ry="2.6" fill="#FB7185" />
-                      </g>
-                    ) : viseme === 'teeth' ? (
-                      <g>
-                        <rect x="-8.5" y="-2.5" width="17" height="5" rx="2.2" fill="#FFFFFF" stroke="#1E293B" strokeWidth="1.8" />
-                        <line x1="-7" y1="0.2" x2="7" y2="0.2" stroke="#CBD5E1" strokeWidth="1" />
-                      </g>
-                    ) : viseme === 'mid' ? (
-                      <g>
-                        <path
-                          d="M-9 -2.5 Q0 -4.5 9 -2.5 Q7.2 5.2 0 5.8 Q-7.2 5.2 -9 -2.5 Z"
-                          fill="#881337"
-                          stroke="#1E293B"
-                          strokeWidth="1.8"
-                          strokeLinejoin="round"
-                        />
-                        <path d="M-6.8 -2.2 Q0 -3.2 6.8 -2.2 L5.8 0 Q0 0.6 -5.8 0 Z" fill="#FFFFFF" />
-                        <ellipse cx="0" cy="3.2" rx="4.2" ry="1.8" fill="#FB7185" />
-                      </g>
-                    ) : (
-                      <g>
-                        <ellipse cx="0" cy="0" rx="6.8" ry="3.4" fill="#881337" stroke="#1E293B" strokeWidth="1.8" />
-                        <path d="M-4.6 -1.8 Q0 -1 4.6 -1.8" stroke="#FFFFFF" strokeWidth="1.4" strokeLinecap="round" />
-                      </g>
-                    )}
-                  </g>
-                ) : mood === 'laugh' || mood === 'excited' ? (
-                  <path
-                    d="M66 83 Q80 99 94 83 Z"
-                    fill="#9F1239"
-                    stroke="#1E293B"
-                    strokeWidth="2.2"
-                    strokeLinejoin="round"
-                  />
-                ) : mood === 'happy' ? (
-                  <path
-                    d="M68 84 Q80 96 92 84 Z"
-                    fill="#FFFFFF"
-                    stroke="#1E293B"
-                    strokeWidth="2.2"
-                    strokeLinejoin="round"
-                  />
-                ) : mood === 'surprised' ? (
-                  <ellipse cx="80" cy="87" rx="5.6" ry="6.6" fill="#9F1239" stroke="#1E293B" strokeWidth="2.1" />
-                ) : mood === 'question' ? (
-                  <ellipse cx="80" cy="87" rx="4" ry="4.5" fill="#9F1239" stroke="#1E293B" strokeWidth="2" />
-                ) : mood === 'worried' ? (
-                  <path
-                    d="M71 90 Q80 83 89 90"
-                    fill="none"
-                    stroke="#1E293B"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                  />
-                ) : mood === 'thinking' ? (
-                  <path
-                    d="M72 88 Q80 85 88 88"
-                    fill="none"
-                    stroke="#1E293B"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                  />
-                ) : (
-                  <path
-                    d="M70 85 Q80 92 90 85"
-                    fill="none"
-                    stroke="#1E293B"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                  />
-                )}
+                      ) : viseme === 'round' ? (
+                        <g>
+                          <ellipse cx="0" cy="0.5" rx="5.0" ry="6.0" fill="#6E1F2E" stroke={INK} strokeWidth="1.75" />
+                          <ellipse cx="0" cy="3.1" rx="2.7" ry="1.9" fill="#E87D8A" />
+                        </g>
+                      ) : viseme === 'wide' ? (
+                        <g>
+                          <path
+                            d="M-9.8 -3.8 Q0 -6.6 9.8 -3.8 Q8.2 6.8 0 7.8 Q-8.2 6.8 -9.8 -3.8 Z"
+                            fill="#6E1F2E"
+                            stroke={INK}
+                            strokeWidth="1.75"
+                            strokeLinejoin="round"
+                          />
+                          <path d="M-7.2 -3.3 Q0 -4.8 7.2 -3.3 L6.2 -0.8 Q0 0 -6.2 -0.8 Z" fill="#FFFDFC" />
+                          <ellipse cx="0" cy="4.0" rx="4.8" ry="2.4" fill="#E87D8A" />
+                        </g>
+                      ) : viseme === 'teeth' ? (
+                        <g>
+                          <rect x="-8.2" y="-2.4" width="16.4" height="4.8" rx="2.1" fill="#FFFDFC" stroke={INK} strokeWidth="1.65" />
+                          <line x1="-6.8" y1="0.2" x2="6.8" y2="0.2" stroke="#D5C8BC" strokeWidth="0.9" />
+                        </g>
+                      ) : viseme === 'mid' ? (
+                        <g>
+                          <path
+                            d="M-8.8 -2.3 Q0 -4.2 8.8 -2.3 Q7 5.0 0 5.6 Q-7 5.0 -8.8 -2.3 Z"
+                            fill="#6E1F2E"
+                            stroke={INK}
+                            strokeWidth="1.7"
+                            strokeLinejoin="round"
+                          />
+                          <path d="M-6.6 -2 Q0 -3 6.6 -2 L5.6 0 Q0 0.5 -5.6 0 Z" fill="#FFFDFC" />
+                          <ellipse cx="0" cy="3.1" rx="4.0" ry="1.7" fill="#E87D8A" />
+                        </g>
+                      ) : (
+                        <g>
+                          <ellipse cx="0" cy="0" rx="6.5" ry="3.2" fill="#6E1F2E" stroke={INK} strokeWidth="1.7" />
+                          <path d="M-4.3 -1.6 Q0 -0.9 4.3 -1.6" stroke="#FFFDFC" strokeWidth="1.35" strokeLinecap="round" />
+                        </g>
+                      )}
+                    </g>
+                  ) : mood === 'laugh' || mood === 'excited' ? (
+                    <g>
+                      <path
+                        d="M66.5 83 Q80 98.5 93.5 83 Z"
+                        fill="#6E1F2E"
+                        stroke={INK}
+                        strokeWidth="1.95"
+                        strokeLinejoin="round"
+                      />
+                      <path d="M69 83.6 Q80 87.5 91 83.6" fill="#FFFDFC" />
+                      <ellipse cx="80" cy="91.5" rx="5.2" ry="2.8" fill="#E87D8A" opacity="0.9" />
+                    </g>
+                  ) : mood === 'happy' ? (
+                    <g>
+                      <path
+                        d="M68 83.8 Q80 95.5 92 83.8 Z"
+                        fill="#FFFDFC"
+                        stroke={INK}
+                        strokeWidth="1.95"
+                        strokeLinejoin="round"
+                      />
+                      {/* Gentle warm lower lip tint + tiny smile corner dimples */}
+                      <path d="M66.4 82.8 Q67.6 84.4 69 83.8 M93.6 82.8 Q92.4 84.4 91 83.8" fill="none" stroke={INK} strokeWidth="1.25" strokeLinecap="round" opacity="0.6" />
+                      <path d="M74 91.2 Q80 93.4 86 91.2" fill="none" stroke="#DF8B86" strokeWidth="1.5" strokeLinecap="round" opacity="0.65" />
+                    </g>
+                  ) : mood === 'surprised' ? (
+                    <ellipse cx="80" cy="87" rx="5.4" ry="6.3" fill="#6E1F2E" stroke={INK} strokeWidth="1.9" />
+                  ) : mood === 'question' ? (
+                    <ellipse cx="80" cy="87" rx="3.8" ry="4.3" fill="#6E1F2E" stroke={INK} strokeWidth="1.8" />
+                  ) : mood === 'worried' ? (
+                    <path d="M71 90 Q80 83.5 89 90" fill="none" stroke={INK} strokeWidth="2.2" strokeLinecap="round" />
+                  ) : mood === 'thinking' ? (
+                    <path d="M72 88 Q80 85.2 88 88" fill="none" stroke={INK} strokeWidth="2.2" strokeLinecap="round" />
+                  ) : (
+                    <g>
+                      <path d="M69.5 84.5 Q80 91.8 90.5 84.5" fill="none" stroke={INK} strokeWidth="2.15" strokeLinecap="round" />
+                      <path d="M68 83.6 L70 85 M92 83.6 L90 85" stroke={INK} strokeWidth="1.15" strokeLinecap="round" opacity="0.5" />
+                      <path d="M75 90 Q80 91.6 85 90" fill="none" stroke="#DF8B86" strokeWidth="1.4" strokeLinecap="round" opacity="0.5" />
+                    </g>
+                  )}
                 </motion.g>
 
-                {/* Layered Hairstyles (parallax softer than face for 3/4 depth) */}
+                {/* Portrait-Matched Layered Hairstyles with Organic Curls, Waves & Strand Depth */}
                 <motion.g animate={hairTurnAnim} transition={bodyTurnTransition}>
-                {look.hairStyle === 'daniel' && (
-                  <g>
-                    <path
-                      d="M42 58 C38 34, 54 18, 76 18 C92 16, 110 22, 118 42 C121 50, 119 58, 116 62 C110 46, 98 38, 84 42 C72 45, 62 36, 52 44 C46 49, 45 54, 42 58 Z"
-                      fill={look.hairBase}
-                      stroke="#1E293B"
-                      strokeWidth="2.4"
-                      strokeLinejoin="round"
-                    />
-                    <path
-                      d="M66 20 L74 11 L82 20 L92 14 L96 24"
-                      fill={look.hairBase}
-                      stroke="#1E293B"
-                      strokeWidth="2.2"
-                      strokeLinejoin="round"
-                    />
-                    <path
-                      d="M56 30 Q74 23 94 29"
-                      fill="none"
-                      stroke={look.hairHighlight}
-                      strokeWidth="3.2"
-                      strokeLinecap="round"
-                      opacity="0.7"
-                    />
-                  </g>
-                )}
+                  {look.hairStyle === 'daniel' && (
+                    <g>
+                      {/* Tousled chestnut wavy crown with soft side tufts & curved bangs (matches portrait!) */}
+                      <path
+                        d="M42 63 C35 58, 34 49, 41 44 C33 38, 37 26, 48 25 C46 17, 56 11, 66 15 C71 9, 84 9, 90 15 C101 11, 112 18, 112 28 C122 29, 126 39, 119 46 C126 52, 123 62, 116 66 C113 50, 102 41, 88 38 C87 43, 81 48, 76 47 C73 41, 70 38, 65 37 C55 39, 46 49, 42 63 Z"
+                        fill={`url(#${gradId}-hair)`}
+                        stroke={INK}
+                        strokeWidth="2.05"
+                        strokeLinejoin="round"
+                      />
+                      {/* Sweeping tousled center comma lock */}
+                      <path
+                        d="M73 31 C76 39, 73 47, 79 51 C70 50, 65 42, 68 32"
+                        fill={`url(#${gradId}-hair)`}
+                        stroke={INK}
+                        strokeWidth="1.7"
+                        strokeLinejoin="round"
+                      />
+                      {/* Warm sunlit curl highlights & internal strand lines */}
+                      <path
+                        d="M52 29 Q68 20 88 23 M92 26 Q104 28 112 37"
+                        fill="none"
+                        stroke={look.hairHighlight}
+                        strokeWidth="3.6"
+                        strokeLinecap="round"
+                        opacity="0.72"
+                      />
+                      <path
+                        d="M62 20 Q58 29 53 36 M84 18 Q87 28 84 36 M103 24 Q107 32 106 40"
+                        fill="none"
+                        stroke={INK}
+                        strokeWidth="1.2"
+                        opacity="0.32"
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d={lightFrom === 'right' ? 'M98 18 Q112 25 117 39' : 'M48 23 Q60 15 74 16'}
+                        fill="none"
+                        stroke={rimColor}
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                        opacity="0.48"
+                      />
+                    </g>
+                  )}
 
-                {look.hairStyle === 'grace' && (
-                  <g>
-                    <path
-                      d="M41 62 C38 30, 58 18, 80 18 C102 18, 122 30, 119 62 C110 46, 98 38, 84 36 C72 42, 54 44, 41 62 Z"
-                      fill={look.hairBase}
-                      stroke="#1E293B"
-                      strokeWidth="2.4"
-                      strokeLinejoin="round"
-                    />
-                    <path
-                      d="M46 42 Q80 26 114 42"
-                      fill="none"
-                      stroke="#FB7185"
-                      strokeWidth="7"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d="M46 42 Q80 26 114 42"
-                      fill="none"
-                      stroke="#1E293B"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                    />
-                    <circle cx="82" cy="31" r="4.5" fill="#F43F5E" stroke="#1E293B" strokeWidth="1.8" />
-                  </g>
-                )}
+                  {look.hairStyle === 'grace' && (
+                    <g>
+                      {/* Flowing wavy chestnut side-parted curtain locks framing temples */}
+                      <path
+                        d="M39 67 C33 50, 41 25, 62 19 C70 15, 90 15, 98 19 C119 25, 127 50, 121 67 C116 53, 110 43, 98 37 C90 33, 83 34, 80 39 C76 34, 68 34, 60 39 C49 46, 43 56, 39 67 Z"
+                        fill={`url(#${gradId}-hair)`}
+                        stroke={INK}
+                        strokeWidth="2.05"
+                        strokeLinejoin="round"
+                      />
+                      {/* Soft face-framing wavy curl wisps on left & right temples */}
+                      <path
+                        d="M44 49 C37 54, 34 62, 37 69 C39 62, 43 57, 46 53 M116 49 C123 54, 126 62, 123 69 C121 62, 117 57, 114 53"
+                        fill="none"
+                        stroke={INK}
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        opacity="0.48"
+                      />
+                      {/* Glossy chestnut wave sheen */}
+                      <path
+                        d="M52 34 Q67 23 80 26 Q93 23 108 34"
+                        fill="none"
+                        stroke={look.hairHighlight}
+                        strokeWidth="3.6"
+                        strokeLinecap="round"
+                        opacity="0.68"
+                      />
+                      {/* Signature coral-salmon knotted fabric headband nestled in waves */}
+                      <path
+                        d="M44.5 46 Q80 22 115.5 46"
+                        fill="none"
+                        stroke="#EC7D74"
+                        strokeWidth="7.4"
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d="M44.5 46 Q80 22 115.5 46"
+                        fill="none"
+                        stroke={INK}
+                        strokeWidth="1.65"
+                        strokeLinecap="round"
+                      />
+                      {/* Soft fabric twist knot center */}
+                      <path
+                        d="M73 30.5 C76 26.5, 84 26.5, 87 30.5 C84 35.5, 76 35.5, 73 30.5 Z"
+                        fill="#E56860"
+                        stroke={INK}
+                        strokeWidth="1.5"
+                        strokeLinejoin="round"
+                      />
+                      <path d="M77 29.5 Q80 32 83 29.5" fill="none" stroke={INK} strokeWidth="1.15" opacity="0.55" strokeLinecap="round" />
+                      {/* Headband fold highlights */}
+                      <path d="M52 40 Q62 32 71 30 M89 30 Q98 32 108 40" fill="none" stroke="#FFC4BD" strokeWidth="1.4" opacity="0.55" strokeLinecap="round" />
+                    </g>
+                  )}
 
-                {look.hairStyle === 'finn' && (
-                  <g>
-                    <path
-                      d="M43 56 C41 31, 58 19, 80 19 C102 19, 119 32, 117 56 C108 42, 92 38, 76 42 C60 46, 52 44, 43 56 Z"
-                      fill={look.hairBase}
-                      stroke="#1E293B"
-                      strokeWidth="2.4"
-                      strokeLinejoin="round"
-                    />
-                    <path
-                      d="M58 29 Q78 22 98 30"
-                      fill="none"
-                      stroke={look.hairHighlight}
-                      strokeWidth="3.5"
-                      strokeLinecap="round"
-                      opacity="0.75"
-                    />
-                  </g>
-                )}
+                  {look.hairStyle === 'finn' && (
+                    <g>
+                      {/* Warm honey-blonde feathered side-swept hair (matches portrait!) */}
+                      <path
+                        d="M42.5 61 C38.5 49, 39.5 34, 48 25 C46 21, 51 17, 56 19 C67 12, 86 12, 98 18 C108 17, 117 24, 117 31 C124 31, 126 39, 119.5 45 C120.5 52, 118.5 58, 116 62 C112 46, 104 37, 94 35 C90 42, 82 46, 75 44 C78 39, 77 36, 73 35 C66 43, 56 47, 48 45 C45 50, 44 55, 42.5 61 Z"
+                        fill={`url(#${gradId}-hair)`}
+                        stroke={INK}
+                        strokeWidth="2.05"
+                        strokeLinejoin="round"
+                      />
+                      {/* Glossy blonde feather highlights */}
+                      <path
+                        d="M54 28 Q74 18 99 28"
+                        fill="none"
+                        stroke={look.hairHighlight}
+                        strokeWidth="4.2"
+                        strokeLinecap="round"
+                        opacity="0.82"
+                      />
+                      <path
+                        d="M66 22 Q63 32 58 41 M83 20 Q82 31 76 41 M99 24 Q103 33 102 41"
+                        fill="none"
+                        stroke={INK}
+                        strokeWidth="1.15"
+                        opacity="0.28"
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d={lightFrom === 'right' ? 'M94 21 Q109 27 115 41' : 'M51 24 Q64 17 77 17'}
+                        fill="none"
+                        stroke={rimColor}
+                        strokeWidth="1.7"
+                        strokeLinecap="round"
+                        opacity="0.52"
+                      />
+                    </g>
+                  )}
 
-                {look.hairStyle === 'bob' && (
-                  <path
-                    d="M41 68 C40 30, 58 18, 80 18 C102 18, 120 30, 119 68 C110 46, 96 40, 80 40 C64 40, 50 46, 41 68 Z"
-                    fill={look.hairBase}
-                    stroke="#1E293B"
-                    strokeWidth="2.4"
-                  />
-                )}
+                  {look.hairStyle === 'bob' && (
+                    <g>
+                      <path
+                        d="M40.5 70 C39.5 30, 57.5 17.5, 80 17.5 C102.5 17.5, 120.5 30, 119.5 70 C110 47, 96 40.5, 80 40.5 C64 40.5, 50 47, 40.5 70 Z"
+                        fill={`url(#${gradId}-hair)`}
+                        stroke={INK}
+                        strokeWidth="2.1"
+                      />
+                      <path d="M56 31 Q80 22 104 31" fill="none" stroke={look.hairHighlight} strokeWidth="4.0" strokeLinecap="round" opacity="0.65" />
+                    </g>
+                  )}
                 </motion.g>
+
                 {showSkeleton && (
                   <g pointerEvents="none">
-                    <line x1="80" y1="120" x2="80" y2="96" stroke="#FDE047" strokeWidth="3.2" strokeLinecap="round" />
-                    <line x1="80" y1="96" x2="80" y2="48" stroke="#38BDF8" strokeWidth="3.2" strokeLinecap="round" />
-                    <line x1="56" y1="64" x2="104" y2="64" stroke="#FDE047" strokeWidth="1.8" strokeDasharray="3 2" opacity="0.9" />
-                    <circle cx="80" cy="96" r="3.8" fill="#FDE047" stroke="#0F172A" strokeWidth="1.5" />
-                    <circle cx="80" cy="64" r="3.4" fill="#38BDF8" stroke="#0F172A" strokeWidth="1.4" />
-                    <circle cx="80" cy="48" r="3.2" fill="#F8FAFC" stroke="#0F172A" strokeWidth="1.4" />
+                    {/* Cervical Spine & Cranium: Sternum -> C7 Neck Base -> C1 Atlas -> Jaw Hinge -> Brow/Eye Bridge -> Crown */}
+                    <line x1="80" y1="120" x2="80" y2="111" stroke="#FDE047" strokeWidth="3.0" strokeLinecap="round" />
+                    <line x1="80" y1="111" x2="80" y2="96" stroke="#34D399" strokeWidth="3.0" strokeLinecap="round" />
+                    <line x1="80" y1="96" x2="80" y2="84" stroke="#38BDF8" strokeWidth="2.5" strokeLinecap="round" />
+                    <line x1="80" y1="84" x2="80" y2="64" stroke="#38BDF8" strokeWidth="2.8" strokeLinecap="round" />
+                    <line x1="80" y1="64" x2="80" y2="34" stroke="#38BDF8" strokeWidth="2.6" strokeLinecap="round" />
+                    {/* Lateral ear & eye axis */}
+                    <line x1="44" y1="68" x2="116" y2="68" stroke="#FDE047" strokeWidth="1.5" strokeDasharray="3 2" opacity="0.72" />
+                    <line x1="56" y1="64" x2="104" y2="64" stroke="#34D399" strokeWidth="1.6" strokeDasharray="2 2" opacity="0.88" />
+                    {/* Gaze vector arrow */}
+                    <line
+                      x1="80"
+                      y1="64"
+                      x2={facing === 'right' ? 98 : facing === 'left' ? 62 : 80}
+                      y2={mood === 'thinking' ? 54 : 64}
+                      stroke="#FDE047"
+                      strokeWidth="1.8"
+                      opacity="0.9"
+                    />
+                    <circle
+                      cx={facing === 'right' ? 98 : facing === 'left' ? 62 : 80}
+                      cy={mood === 'thinking' ? 54 : 64}
+                      r="1.9"
+                      fill="#FDE047"
+                    />
+                    {/* Cranial & cervical joint dots */}
+                    <circle cx="80" cy="111" r="3.2" fill="#FDE047" stroke="#0F172A" strokeWidth="1.35" />
+                    <circle cx="80" cy="96" r="3.6" fill="#34D399" stroke="#0F172A" strokeWidth="1.4" />
+                    <circle cx="80" cy="84" r="2.7" fill="#38BDF8" stroke="#0F172A" strokeWidth="1.25" />
+                    <circle cx="44" cy="68" r="2.3" fill="#F8FAFC" stroke="#0F172A" strokeWidth="1.15" />
+                    <circle cx="116" cy="68" r="2.3" fill="#F8FAFC" stroke="#0F172A" strokeWidth="1.15" />
+                    <circle cx="80" cy="64" r="3.2" fill="#38BDF8" stroke="#0F172A" strokeWidth="1.35" />
+                    <circle cx="80" cy="34" r="2.8" fill="#F8FAFC" stroke="#0F172A" strokeWidth="1.3" />
                   </g>
                 )}
               </motion.g>
@@ -1579,12 +3510,14 @@ export function FullBodyCartoonCharacter({
         </motion.g>
       </svg>
 
-      {/* Character Nameplate anchored cleanly beneath feet */}
+      {/* Nameplate sits BELOW soles without lifting the SVG off its floor anchor */}
       <span
-        className={`-mt-2 px-3 py-0.5 rounded-full text-[11px] sm:text-xs font-extrabold tracking-wide shadow-md transition-colors ${
+        className={`px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-extrabold tracking-wide shadow-sm transition-colors whitespace-nowrap ${
+          positioned ? 'absolute top-[calc(100%+2px)] left-1/2 -translate-x-1/2 z-30' : 'mt-1'
+        } ${
           isActive
-            ? 'bg-amber-400 text-[#1A3A5C] border-2 border-[#1A3A5C]'
-            : 'bg-slate-900/78 text-white/95 border border-white/25'
+            ? 'bg-amber-300 text-[#36241B] border-[1.5px] border-[#36241B]'
+            : 'bg-[#2C1F17]/74 text-[#FFF8EE]/92 border border-[#FFF3DC]/25 backdrop-blur-xs'
         }`}
       >
         {look.name}
@@ -1629,7 +3562,6 @@ export function DictationCartoonStage({
     return names.map((name, idx) => getActorLook(name, idx));
   }, [items]);
 
-  // First line index where each speaker actually enters the conversation
   const firstAppearanceIndex = useMemo(() => {
     const map: Record<string, number> = {};
     items.forEach((it, idx) => {
@@ -1649,7 +3581,6 @@ export function DictationCartoonStage({
 
   if (!currentItem) return null;
 
-  // Visible friends gathered together (before Finn introduces himself, show Daniel & Grace chatting!)
   const visibleCast = cast.filter((char, idx) => {
     if (idx < 2) return true;
     const firstIdx = firstAppearanceIndex[char.name.toLowerCase()] ?? 0;
@@ -1668,6 +3599,7 @@ export function DictationCartoonStage({
     firstAppearanceIndex,
   });
   const { sceneCtx, visibleActiveIdx, actors: directedActors } = directed;
+  const lighting = SCENE_LIGHTING[sceneCtx.scene] ?? SCENE_LIGHTING.school;
 
   const clampedProg = Math.min(1, Math.max(0, segmentProgress));
   const activeWordIndex =
@@ -1675,204 +3607,283 @@ export function DictationCartoonStage({
       ? Math.min(words.length - 1, Math.floor(clampedProg * words.length))
       : -1;
 
-  const tailAlignment =
-    visibleCast.length <= 1
-      ? 'left-1/2 -translate-x-1/2'
-      : visibleActiveIdx === 0
-      ? 'left-[22%] sm:left-[26%]'
-      : visibleActiveIdx === visibleCast.length - 1
-      ? 'right-[22%] sm:right-[26%]'
-      : 'left-1/2 -translate-x-1/2';
-
-  // Subtle camera pan toward active speaker so dialogue feels cinematic!
-  const cameraPanX =
-    visibleCast.length <= 1
-      ? 0
-      : visibleActiveIdx === 0
-      ? 8
-      : visibleActiveIdx === visibleCast.length - 1
-      ? -8
-      : 0;
+  const activeSpot = getFloorSpot(sceneCtx.scene, directedActors.length, visibleActiveIdx);
+  const bubbleLeftPct = Math.min(72, Math.max(28, activeSpot.x));
+  const bubbleArrowOffsetPct = Math.min(82, Math.max(18, 50 + (activeSpot.x - bubbleLeftPct) * 1.4));
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="relative w-full h-full min-h-[455px] sm:min-h-[495px] flex flex-col justify-between overflow-hidden select-none pt-[76px] sm:pt-14 pb-3 sm:pb-4 bg-slate-900">
-        {/* Hand-Painted 2D Film Backdrop with gentle camera push & pan */}
-        <AnimatePresence mode="sync">
-          <motion.div
-            key={sceneCtx.scene}
-            initial={{ opacity: 0, scale: 1.07 }}
-            animate={{
-              opacity: 1,
-              scale: isSpeaking ? 1.04 : 1.01,
-              x: cameraPanX,
-            }}
-            exit={{ opacity: 0 }}
-            transition={{
-              opacity: { duration: 0.5 },
-              scale: { duration: 4.5, ease: 'easeOut' },
-              x: { type: 'spring', stiffness: 70, damping: 18 },
-            }}
-            className="absolute inset-0 will-change-transform"
-          >
-            {!bgFailed[sceneCtx.scene] ? (
-              <img
-                src={sceneCtx.meta.backdropSrc}
-                alt={sceneCtx.meta.label}
-                referrerPolicy="no-referrer"
-                onError={() => setBgFailed((prev) => ({ ...prev, [sceneCtx.scene]: true }))}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <div className="w-full h-full bg-gradient-to-br from-[#0F2C59] via-[#1769AA] to-[#38BDF8]" />
-            )}
-          </motion.div>
-        </AnimatePresence>
-
-        {/* Contextual lighting & floor grounding gradient scrim */}
-        <div
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-0 bg-gradient-to-t transition-colors duration-500 ${sceneCtx.meta.tintClass}`}
-        />
-
-        {/* Top scene info bar */}
-        <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 pointer-events-none">
-          <span className="px-2.5 py-0.5 rounded-md bg-slate-900/72 backdrop-blur-xs text-[11px] font-semibold text-sky-100 border border-white/15">
-            {sceneCtx.meta.ambientBadge} · {sceneCtx.topicTag || sceneCtx.meta.label}
-          </span>
-
-          {typeof currentItem.startSec === 'number' &&
-            typeof currentItem.endSec === 'number' &&
-            currentItem.endSec > currentItem.startSec && (
-              <span className="px-2 py-0.5 rounded-md bg-slate-900/72 backdrop-blur-xs text-sky-100 font-mono text-[11px] tabular-nums border border-white/15">
-                {formatSecLabel(currentItem.startSec)} – {formatSecLabel(currentItem.endSec)}
-              </span>
-            )}
-        </div>
-
-        {/* Visual Fact Callout Card (Address / Phone / Spelling / Email) */}
-        <AnimatePresence mode="wait">
-          {sceneCtx.propCard && (
+      <div className="relative w-full flex flex-col bg-[#2D2118] select-none overflow-hidden">
+        {/* === EXACT 1376x768 NATIVE 2D STAGE (guarantees calibrated floor spots never drift!) === */}
+        <div className="relative w-full aspect-[1376/768] overflow-hidden bg-[#2D2118]">
+          {/* Hand-Painted 2D Watercolor Backdrop — exact 1:1 ratio, zero unintended cropping! */}
+          <AnimatePresence mode="sync">
             <motion.div
-              key={sceneCtx.propCard}
-              initial={{ opacity: 0, y: -6, scale: 0.94 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.94 }}
-              transition={{ duration: 0.24 }}
-              className="relative z-20 mx-auto mt-1 px-4 py-1 rounded-xl bg-amber-300 text-[#1A3A5C] border-2 border-[#1A3A5C] shadow-lg font-mono font-extrabold text-xs sm:text-sm tracking-wide"
+              key={sceneCtx.scene}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ opacity: { duration: 0.45 } }}
+              className="absolute inset-0"
             >
-              {sceneCtx.propCard}
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Speech Bubble Floating Above the Friend Group */}
-        <div className="relative z-20 flex-1 flex flex-col justify-end px-3 sm:px-6 pt-2">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={currentItem.id}
-              initial={{ opacity: 0, y: 10, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.97 }}
-              transition={{ type: 'spring', stiffness: 280, damping: 24 }}
-              className="relative mx-auto w-full max-w-xl mb-1.5 sm:mb-2 will-change-transform"
-            >
-              <div className="rounded-2xl bg-[#FFFDF8]/96 backdrop-blur-sm border-2 border-[#1A3A5C] shadow-[0_8px_24px_rgba(11,37,69,0.34)] px-3.5 py-2 sm:px-5 sm:py-2.5 text-center">
-                <div className="flex items-center justify-center gap-2 mb-0.5">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#1769AA]">
-                    {activeSpeakerName}
-                  </span>
-                  {isSpeaking && (
-                    <span className="inline-flex items-end gap-0.5 h-3" aria-hidden="true">
-                      <motion.span
-                        animate={{ scaleY: [0.35, 1, 0.45] }}
-                        transition={{ repeat: Infinity, duration: 0.45 }}
-                        style={{ originY: '100%' }}
-                        className="w-1 h-3 rounded-full bg-[#F59E0B]"
-                      />
-                      <motion.span
-                        animate={{ scaleY: [0.85, 0.35, 1] }}
-                        transition={{ repeat: Infinity, duration: 0.4 }}
-                        style={{ originY: '100%' }}
-                        className="w-1 h-3 rounded-full bg-[#1769AA]"
-                      />
-                      <motion.span
-                        animate={{ scaleY: [0.45, 0.95, 0.35] }}
-                        transition={{ repeat: Infinity, duration: 0.5 }}
-                        style={{ originY: '100%' }}
-                        className="w-1 h-3 rounded-full bg-[#F59E0B]"
-                      />
-                    </span>
-                  )}
-                </div>
-
-                {/* Word-by-word karaoke speech highlight synced with audio progress */}
-                <p className="text-sm sm:text-[17px] font-extrabold leading-snug [text-wrap:balance]">
-                  {words.map((word, wIdx) => {
-                    const isCurrent = isSpeaking && wIdx === activeWordIndex;
-                    const isSpoken = isSpeaking && wIdx < activeWordIndex;
-                    return (
-                      <span
-                        key={`${currentItem.id}-w-${wIdx}`}
-                        className={`inline-block transition-colors duration-150 ${
-                          isCurrent
-                            ? 'text-[#0B558F] bg-amber-200/75 px-1 -mx-0.5 rounded-md'
-                            : isSpoken
-                            ? 'text-[#1A3A5C]'
-                            : isSpeaking
-                            ? 'text-[#1A3A5C]/55'
-                            : 'text-[#1A3A5C]'
-                        }`}
-                      >
-                        {word}
-                        {wIdx < words.length - 1 ? '\u00A0' : ''}
-                      </span>
-                    );
-                  })}
-                </p>
-
-                {showViSub && currentItem.vi && (
-                  <p className="mt-1 text-xs sm:text-sm font-semibold text-[#B45309] leading-snug [text-wrap:balance]">
-                    {currentItem.vi}
-                  </p>
-                )}
-              </div>
-
-              <div
-                aria-hidden="true"
-                className={`absolute -bottom-2 ${tailAlignment} w-3.5 h-3.5 rotate-45 bg-[#FFFDF8] border-r-2 border-b-2 border-[#1A3A5C]`}
-              />
+              {!bgFailed[sceneCtx.scene] ? (
+                <img
+                  src={sceneCtx.meta.backdropSrc}
+                  alt={sceneCtx.meta.label}
+                  referrerPolicy="no-referrer"
+                  onError={() => setBgFailed((prev) => ({ ...prev, [sceneCtx.scene]: true }))}
+                  className="w-full h-full object-fill"
+                />
+              ) : (
+                <div className="w-full h-full bg-gradient-to-br from-[#3D2C1F] via-[#7A593E] to-[#D4B082]" />
+              )}
             </motion.div>
           </AnimatePresence>
 
-          {/* Grounded Group Huddle Stage — Full-Body Friends Standing Together Talking! */}
-          <div className="relative flex items-end justify-center gap-0 sm:gap-2 md:gap-4 pt-1">
-            {/* Soft shared ground shadow pool connecting the group */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 w-[82%] max-w-[540px] h-7 rounded-full bg-slate-950/42 blur-md"
-            />
+          {/* Directional Window/Sunlight Rays connecting characters & backdrop */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{ background: lighting.sunrayGradient }}
+          />
 
-            {directedActors.map((actorState) => (
-              <FullBodyCartoonCharacter
-                key={actorState.look.name}
-                look={actorState.look}
-                slotIndex={actorState.slotIndex}
-                turnKey={currentItem.id}
-                isActive={actorState.isActive}
-                isTalking={actorState.isTalking}
-                isEntering={actorState.isEntering}
-                mood={actorState.mood}
-                gesture={actorState.gesture}
-                facing={actorState.facing}
-                gazeY={actorState.gazeY}
-                depthOffsetY={actorState.depthOffsetY}
-                handProp={actorState.handProp}
-                outfitTheme={actorState.outfitTheme}
-                viseme={actorState.viseme}
+          {/* Subtle warm ambient floor grounding wash */}
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-0 bg-gradient-to-t transition-colors duration-500 ${lighting.ambientWash}`}
+          />
+
+          {/* Gentle floating sunlit dust motes */}
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+            {[
+              { left: '16%', top: '28%', size: 4, dur: 6.2, delay: 0 },
+              { left: '34%', top: '42%', size: 3, dur: 7.4, delay: 1.1 },
+              { left: '66%', top: '32%', size: 4, dur: 6.8, delay: 0.6 },
+              { left: '82%', top: '46%', size: 3, dur: 7.8, delay: 1.8 },
+            ].map((mote, i) => (
+              <motion.span
+                key={i}
+                style={{
+                  left: mote.left,
+                  top: mote.top,
+                  width: mote.size,
+                  height: mote.size,
+                }}
+                animate={{
+                  y: [-8, 12, -8],
+                  x: [0, 6, 0],
+                  opacity: [0.16, 0.55, 0.16],
+                }}
+                transition={{
+                  repeat: Infinity,
+                  duration: mote.dur,
+                  delay: mote.delay,
+                  ease: 'easeInOut',
+                }}
+                className="absolute rounded-full bg-amber-100/80 blur-[0.5px]"
               />
             ))}
           </div>
+
+          {/* Scene badge & timestamp positioned cleanly below overlay header on desktop/tablet */}
+          <div className="hidden sm:flex absolute top-[54px] inset-x-0 z-20 items-center justify-between gap-2 px-5 pointer-events-none">
+            <span className="px-2.5 py-0.5 rounded-md bg-[#2C1F17]/74 backdrop-blur-xs text-[11px] font-semibold text-[#FFF4DC] border border-amber-100/20 shadow-xs">
+              {sceneCtx.meta.ambientBadge} · {sceneCtx.topicTag || sceneCtx.meta.label}
+            </span>
+
+            <div className="flex items-center gap-1.5">
+              {currentItem.clozeWords &&
+                currentItem.clozeWords.slice(0, 2).map((word) => (
+                  <motion.span
+                    key={`${currentItem.id}-${word}`}
+                    initial={{ opacity: 0, y: -4, scale: 0.92 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    className="px-2 py-0.5 rounded-md bg-amber-300/95 text-[#36241B] border border-[#36241B]/30 text-[11px] font-bold shadow-xs"
+                  >
+                    {word}
+                  </motion.span>
+                ))}
+              {typeof currentItem.startSec === 'number' &&
+                typeof currentItem.endSec === 'number' &&
+                currentItem.endSec > currentItem.startSec && (
+                  <span className="px-2 py-0.5 rounded-md bg-[#2C1F17]/74 backdrop-blur-xs text-[#FFF4DC] font-mono text-[11px] tabular-nums border border-amber-100/20">
+                    {formatSecLabel(currentItem.startSec)} – {formatSecLabel(currentItem.endSec)}
+                  </span>
+                )}
+            </div>
+          </div>
+
+          {/* Visual Fact Callout Card (Address / Phone / Spelling / Email) */}
+          <AnimatePresence mode="wait">
+            {sceneCtx.propCard && (
+              <motion.div
+                key={sceneCtx.propCard}
+                initial={{ opacity: 0, y: -6, scale: 0.94 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.94 }}
+                transition={{ duration: 0.24 }}
+                className="hidden sm:block absolute top-[88px] right-5 z-20 px-3.5 py-1 rounded-xl bg-amber-200 text-[#36241B] border-2 border-[#36241B] shadow-md font-mono font-extrabold text-xs sm:text-sm tracking-wide"
+              >
+                {sceneCtx.propCard}
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Desktop/Tablet Speech Bubble floating cleanly in upper sky/ceiling area above the speaker */}
+          <div
+            className="hidden sm:block absolute z-30 w-[52%] max-w-[490px] pointer-events-none"
+            style={{
+              left: `${bubbleLeftPct}%`,
+              bottom: `${Math.min(72, 100 - (activeSpot.footY - activeSpot.heightPct) + 3.5)}%`,
+              transform: 'translateX(-50%)',
+            }}
+          >
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={currentItem.id}
+                initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.97 }}
+                transition={{ type: 'spring', stiffness: 280, damping: 24 }}
+                className="relative"
+              >
+                <div className="rounded-2xl bg-[#FFFDF8]/96 backdrop-blur-sm border-2 border-[#36241B] shadow-[0_10px_26px_rgba(44,31,23,0.34)] px-4 py-2 text-center">
+                  <div className="flex items-center justify-center gap-2 mb-0.5">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#9A4E1C]">
+                      {activeSpeakerName}
+                    </span>
+                    {isSpeaking && (
+                      <span className="inline-flex items-end gap-0.5 h-2.5" aria-hidden="true">
+                        <motion.span
+                          animate={{ scaleY: [0.35, 1, 0.45] }}
+                          transition={{ repeat: Infinity, duration: 0.45 }}
+                          style={{ originY: '100%' }}
+                          className="w-1 h-2.5 rounded-full bg-[#D97706]"
+                        />
+                        <motion.span
+                          animate={{ scaleY: [0.85, 0.35, 1] }}
+                          transition={{ repeat: Infinity, duration: 0.4 }}
+                          style={{ originY: '100%' }}
+                          className="w-1 h-2.5 rounded-full bg-[#36241B]"
+                        />
+                        <motion.span
+                          animate={{ scaleY: [0.45, 0.95, 0.35] }}
+                          transition={{ repeat: Infinity, duration: 0.5 }}
+                          style={{ originY: '100%' }}
+                          className="w-1 h-2.5 rounded-full bg-[#D97706]"
+                        />
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-sm md:text-[15px] font-extrabold leading-snug [text-wrap:balance]">
+                    {words.map((word, wIdx) => {
+                      const isCurrent = isSpeaking && wIdx === activeWordIndex;
+                      const isSpoken = isSpeaking && wIdx < activeWordIndex;
+                      return (
+                        <span
+                          key={`${currentItem.id}-d-w-${wIdx}`}
+                          className={`inline-block transition-colors duration-150 ${
+                            isCurrent
+                              ? 'text-[#78350F] bg-amber-200/85 px-1 -mx-0.5 rounded-md'
+                              : isSpoken
+                              ? 'text-[#36241B]'
+                              : isSpeaking
+                              ? 'text-[#36241B]/52'
+                              : 'text-[#36241B]'
+                          }`}
+                        >
+                          {word}
+                          {wIdx < words.length - 1 ? '\u00A0' : ''}
+                        </span>
+                      );
+                    })}
+                  </p>
+                  {showViSub && currentItem.vi && (
+                    <p className="mt-0.5 text-xs font-semibold text-[#9A4E1C] leading-snug [text-wrap:balance]">
+                      {currentItem.vi}
+                    </p>
+                  )}
+                </div>
+                <div
+                  aria-hidden="true"
+                  style={{ left: `${bubbleArrowOffsetPct}%` }}
+                  className="absolute -bottom-2 -translate-x-1/2 w-3.5 h-3.5 rotate-45 bg-[#FFFDF8] border-r-2 border-b-2 border-[#36241B]"
+                />
+              </motion.div>
+            </AnimatePresence>
+          </div>
+
+          {/* === CALIBRATED FULL-BODY CHARACTERS (each planted on its exact floor coordinate!) === */}
+          {directedActors.map((actorState) => {
+            const spot = getFloorSpot(sceneCtx.scene, directedActors.length, actorState.slotIndex);
+            const depthZ = Math.round(spot.footY);
+            const activeScale = actorState.isActive ? 1.03 : 1.0;
+            const heightPct = spot.heightPct * activeScale;
+            return (
+              <div
+                key={actorState.look.name}
+                style={{
+                  position: 'absolute',
+                  left: `${spot.x}%`,
+                  bottom: `${100 - spot.footY}%`,
+                  height: `${heightPct}%`,
+                  aspectRatio: '180 / 266',
+                  transform: 'translateX(-50%)',
+                  zIndex: depthZ,
+                }}
+              >
+                <FullBodyCartoonCharacter
+                  look={actorState.look}
+                  slotIndex={actorState.slotIndex}
+                  turnKey={currentItem.id}
+                  isActive={actorState.isActive}
+                  isTalking={actorState.isTalking}
+                  isEntering={actorState.isEntering}
+                  mood={actorState.mood}
+                  gesture={actorState.gesture}
+                  facing={actorState.facing}
+                  gazeY={actorState.gazeY}
+                  depthOffsetY={0}
+                  handProp={actorState.handProp}
+                  outfitTheme={actorState.outfitTheme}
+                  viseme={actorState.viseme}
+                  lightFrom={lighting.lightFrom}
+                  rimColor={lighting.rimColor}
+                  floorShadowColor={lighting.floorShadowColor}
+                  positioned
+                />
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Mobile Dialogue Subtitle Bar cleanly BELOW the 16:9 stage so characters & feet are never covered! */}
+        <div className="sm:hidden bg-[#FFFDF8] border-t-2 border-[#36241B] px-3.5 py-2.5 text-[#36241B] space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#9A4E1C]">
+              {activeSpeakerName}
+            </span>
+            <span className="px-2 py-0.5 rounded bg-amber-100 text-[#78350F] text-[10px] font-semibold">
+              {sceneCtx.meta.ambientBadge}
+            </span>
+          </div>
+          <p className="text-sm font-extrabold leading-snug">
+            {words.map((word, wIdx) => {
+              const isCurrent = isSpeaking && wIdx === activeWordIndex;
+              return (
+                <span
+                  key={`${currentItem.id}-m-w-${wIdx}`}
+                  className={isCurrent ? 'bg-amber-200 px-1 rounded text-[#78350F]' : undefined}
+                >
+                  {word}
+                  {wIdx < words.length - 1 ? ' ' : ''}
+                </span>
+              );
+            })}
+          </p>
+          {showViSub && currentItem.vi && (
+            <p className="text-xs font-semibold text-[#9A4E1C] leading-snug">{currentItem.vi}</p>
+          )}
         </div>
       </div>
     </MotionConfig>

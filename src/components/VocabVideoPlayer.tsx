@@ -313,7 +313,7 @@ export function VocabVideoPlayer({
         <div
           className={`relative w-full rounded-2xl overflow-hidden shadow-md flex flex-col justify-between ${
             isCartoonStage
-              ? 'min-h-[455px] sm:min-h-[495px] bg-slate-900 text-white border border-slate-800'
+              ? 'bg-[#2D2118] text-white border border-amber-950/20'
               : 'min-h-[360px] sm:aspect-video bg-gradient-to-br from-[#0B2545] via-[#133C68] to-[#1769AA] text-white'
           }`}
         >
@@ -340,8 +340,8 @@ export function VocabVideoPlayer({
             <span
               className={`px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold truncate ${
                 isCartoonStage
-                  ? 'bg-white/90 text-[#1A3A5C] border border-[#1A3A5C]/25'
-                  : 'bg-white/15 backdrop-blur-xs text-sky-100'
+                  ? 'bg-[#FFFDF8]/92 text-[#36241B] border border-[#36241B]/20 shadow-xs'
+                  : 'bg-[#0B1220]/75 backdrop-blur-xs text-white border border-white/20'
               }`}
             >
               {deckTitle}
@@ -349,8 +349,8 @@ export function VocabVideoPlayer({
             <span
               className={`text-[11px] sm:text-xs font-mono font-bold tabular-nums shrink-0 ${
                 isCartoonStage
-                  ? 'px-2 py-0.5 rounded-md bg-white/85 text-[#1A3A5C]'
-                  : 'text-sky-200'
+                  ? 'px-2 py-0.5 rounded-md bg-[#FFFDF8]/88 text-[#36241B] border border-[#36241B]/15'
+                  : 'px-2 py-0.5 rounded-md bg-[#0B1220]/75 text-white border border-white/20'
               }`}
             >
               {safeIndex + 1}/{items.length}
@@ -364,8 +364,8 @@ export function VocabVideoPlayer({
                 onClick={() => setShowCast(true)}
                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap border ${
                   isCartoonStage
-                    ? 'bg-white/90 text-[#1769AA] border-[#1A3A5C]/25 hover:bg-white'
-                    : 'bg-white/15 text-sky-100 border-white/25 hover:bg-white/25'
+                    ? 'bg-[#FFFDF8]/92 text-[#36241B] border-[#36241B]/20 hover:bg-white shadow-xs'
+                    : 'bg-[#0B1220]/75 text-sky-100 border-white/25 hover:bg-[#0B1220]/90'
                 }`}
               >
                 <Users className="w-3 h-3" />
@@ -379,8 +379,8 @@ export function VocabVideoPlayer({
                 aria-label="Chế độ hiển thị"
                 className={`inline-flex items-center p-0.5 rounded-lg border ${
                   isCartoonStage
-                    ? 'bg-white/90 border-[#1A3A5C]/25'
-                    : 'bg-white/10 border-white/20'
+                    ? 'bg-[#FFFDF8]/92 border-[#36241B]/20 shadow-xs'
+                    : 'bg-[#0B1220]/75 border-white/20 backdrop-blur-xs'
                 }`}
               >
                 <button
@@ -389,10 +389,10 @@ export function VocabVideoPlayer({
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap ${
                     dictationStyle === 'subtitle'
                       ? isCartoonStage
-                        ? 'bg-[#1A3A5C] text-white'
+                        ? 'bg-[#36241B] text-[#FFFDF8]'
                         : 'bg-white text-[#1A3A5C]'
                       : isCartoonStage
-                      ? 'text-[#1A3A5C]/75 hover:text-[#1A3A5C]'
+                      ? 'text-[#36241B]/75 hover:text-[#36241B]'
                       : 'text-sky-100/85 hover:text-white'
                   }`}
                 >
@@ -404,14 +404,14 @@ export function VocabVideoPlayer({
                   onClick={() => setDictationStyle('cartoon')}
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap ${
                     dictationStyle === 'cartoon'
-                      ? 'bg-[#FBBF24] text-[#1A3A5C]'
+                      ? 'bg-[#FBBF24] text-[#36241B]'
                       : isCartoonStage
-                      ? 'text-[#1A3A5C]/75 hover:text-[#1A3A5C]'
+                      ? 'text-[#36241B]/75 hover:text-[#36241B]'
                       : 'text-sky-100/85 hover:text-white'
                   }`}
                 >
                   <Clapperboard className="w-3 h-3" />
-                  Hoạt hình
+                  2D
                 </button>
               </div>
             )}
@@ -423,8 +423,8 @@ export function VocabVideoPlayer({
                 className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap border ${
                   isCartoonStage
                     ? showViSub
-                      ? 'bg-[#DFF6F3] text-[#0B7A6F] border-[#0B7A6F]/30'
-                      : 'bg-white/85 text-[#1A3A5C]/70 border-[#1A3A5C]/20'
+                      ? 'bg-[#FEF3C7]/95 text-[#78350F] border-[#B45309]/30 shadow-xs'
+                      : 'bg-[#FFFDF8]/88 text-[#36241B]/70 border-[#36241B]/20'
                     : showViSub
                     ? 'bg-emerald-400/20 text-emerald-100 border-emerald-300/30'
                     : 'bg-white/10 text-sky-100/80 border-white/15'
@@ -627,11 +627,11 @@ export function VocabVideoPlayer({
         <div
           className={`${
             isCartoonStage
-              ? 'relative z-30 bg-[#1A3A5C]/92 text-white px-4 sm:px-6 py-2.5'
+              ? 'relative z-30 bg-[#2C1F17]/95 text-[#FFF8EE] px-4 sm:px-6 py-2.5 border-t border-amber-100/10'
               : 'relative z-10 px-4 sm:px-6 pb-3.5'
           }`}
         >
-          <div className="flex items-center justify-between gap-2 text-[11px] text-sky-200/90 mb-1.5">
+          <div className="flex items-center justify-between gap-2 text-[11px] text-amber-100/90 mb-1.5">
             <div className="flex items-center gap-2 min-w-0">
               <span>
                 {stagePhase === 'word'
@@ -644,7 +644,7 @@ export function VocabVideoPlayer({
                   ? 'Hoàn thành xuất sắc bài nghe!'
                   : isDictation
                   ? isCartoonStage
-                    ? 'Bấm Phát video để xem phim hoạt hình kèm giọng đọc gốc'
+                    ? 'Bấm Phát video để xem hoạt hình 2D kèm giọng đọc gốc'
                     : 'Bấm Phát video để nghe cả bài kèm phụ đề từng câu'
                   : 'Bấm Phát video để tự động trình chiếu & đọc bài'}
               </span>
