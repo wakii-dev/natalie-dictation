@@ -4,14 +4,20 @@ import { speakEnglish, speakEnglishPromise, stopSpeaking } from './speech';
 let sharedAudioEl: HTMLAudioElement | null = null;
 let sharedAudioSrc = '';
 let activeStopTimer: number | null = null;
+let activePrecisionTimer: number | null = null;
 let activeTimeUpdateHandler: (() => void) | null = null;
 let activeEndedHandler: (() => void) | null = null;
+let activeSeekedHandler: (() => void) | null = null;
 let activePlayCancel: (() => void) | null = null;
 
 function clearAudioSegmentListeners(): void {
   if (activeStopTimer !== null && typeof window !== 'undefined') {
     window.clearTimeout(activeStopTimer);
     activeStopTimer = null;
+  }
+  if (activePrecisionTimer !== null && typeof window !== 'undefined') {
+    window.clearInterval(activePrecisionTimer);
+    activePrecisionTimer = null;
   }
   if (sharedAudioEl && activeTimeUpdateHandler) {
     sharedAudioEl.removeEventListener('timeupdate', activeTimeUpdateHandler);
@@ -20,6 +26,10 @@ function clearAudioSegmentListeners(): void {
   if (sharedAudioEl && activeEndedHandler) {
     sharedAudioEl.removeEventListener('ended', activeEndedHandler);
     activeEndedHandler = null;
+  }
+  if (sharedAudioEl && activeSeekedHandler) {
+    sharedAudioEl.removeEventListener('seeked', activeSeekedHandler);
+    activeSeekedHandler = null;
   }
   if (activePlayCancel) {
     const cancel = activePlayCancel;
@@ -132,16 +142,32 @@ export async function playItemSegmentPromise(params: {
         return;
       }
 
+      let seekReady = Math.abs(audio.currentTime - startSec) <= 0.35;
       try {
         audio.playbackRate = Math.min(2, Math.max(0.5, rate));
-        audio.currentTime = startSec;
+        if (!seekReady || Math.abs(audio.currentTime - startSec) > 0.08) {
+          audio.currentTime = startSec;
+          seekReady = !audio.seeking && Math.abs(audio.currentTime - startSec) <= 0.35;
+        }
       } catch {
         // ignore seek error before metadata ready
       }
 
-      const handleTimeUpdate = () => {
+      const handleSeeked = () => {
+        seekReady = true;
+      };
+
+      const checkBoundary = () => {
         if (settled) return;
-        if (audio.currentTime >= endSec - 0.04) {
+        if (!seekReady) {
+          if (!audio.seeking && Math.abs(audio.currentTime - startSec) <= 0.6) {
+            seekReady = true;
+          } else {
+            return;
+          }
+        }
+        if (audio.seeking) return;
+        if (audio.currentTime >= endSec - 0.015) {
           if (loop && !signal?.aborted) {
             audio.currentTime = startSec;
           } else {
@@ -159,22 +185,29 @@ export async function playItemSegmentPromise(params: {
         }
       };
 
-      activeTimeUpdateHandler = handleTimeUpdate;
+      activeSeekedHandler = handleSeeked;
+      activeTimeUpdateHandler = checkBoundary;
       activeEndedHandler = handleEnded;
-      audio.addEventListener('timeupdate', handleTimeUpdate);
+      audio.addEventListener('seeked', handleSeeked);
+      audio.addEventListener('timeupdate', checkBoundary);
       audio.addEventListener('ended', handleEnded);
+      activePrecisionTimer = window.setInterval(checkBoundary, 25);
 
       const expectedDurationMs = Math.max(
-        1800,
-        Math.round(((endSec - startSec) / Math.max(rate, 0.5)) * 1000) + 1200
+        2000,
+        Math.round(((endSec - startSec) / Math.max(rate, 0.5)) * 1000) + 1500
       );
-      if (!loop) {
-        activeStopTimer = window.setTimeout(() => finish(false), expectedDurationMs);
-      }
 
-      audio.play().catch(() => {
-        finish(true);
-      });
+      audio
+        .play()
+        .then(() => {
+          if (!settled && !loop) {
+            activeStopTimer = window.setTimeout(() => finish(false), expectedDurationMs);
+          }
+        })
+        .catch(() => {
+          finish(true);
+        });
     };
 
     if (audio.readyState >= 1) {

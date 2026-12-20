@@ -10,12 +10,14 @@ export type PracticeMode =
   | 'flashcards'
   | 'wordbank'
   | 'video'
+  | 'lesson-video'
   | 'game'
   | 'leaderboard';
 
 interface HeaderProps {
   mode: PracticeMode;
   deckType?: DeckType;
+  hasVideo?: boolean;
   onModeChange: (mode: PracticeMode) => void;
   onRestart: () => void;
 }
@@ -70,6 +72,20 @@ const VIDEO_ICON = (
   >
     <rect x="2" y="4" width="20" height="16" rx="3" />
     <path d="m10 9 5 3-5 3V9Z" />
+  </svg>
+);
+
+const LESSON_VIDEO_ICON = (
+  <svg
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+    className="w-4 h-4 shrink-0 stroke-current fill-none"
+    strokeWidth={2}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <rect x="2" y="4" width="20" height="16" rx="2.5" />
+    <path d="M7 4v16M17 4v16M2 12h20M2 8h5M2 16h5M17 8h5M17 16h5" />
   </svg>
 );
 
@@ -316,10 +332,32 @@ const DICTATION_NAV_ITEMS: NavItemConfig[] = [
 export function Header({
   mode,
   deckType = 'vocab',
+  hasVideo = false,
   onModeChange,
   onRestart,
 }: HeaderProps) {
-  const navItems = deckType === 'dictation' ? DICTATION_NAV_ITEMS : VOCAB_NAV_ITEMS;
+  const baseNavItems = deckType === 'dictation' ? DICTATION_NAV_ITEMS : VOCAB_NAV_ITEMS;
+  const navItems = hasVideo
+    ? (() => {
+        const videoItem: NavItemConfig = {
+          id: 'lesson-video',
+          label: deckType === 'dictation' ? 'Video' : 'Video bài học',
+          baseClass: 'border-[#7c3aed] bg-[#f5f3ff] text-[#5b21b6]',
+          hoverClass:
+            'hover:shadow-[0_3px_10px_rgba(124,58,237,0.22)] focus-visible:shadow-[0_3px_10px_rgba(124,58,237,0.22)]',
+          activeClass:
+            'shadow-[inset_0_0_0_1px_#7c3aed,0_2px_8px_rgba(124,58,237,0.2)]',
+          icon: LESSON_VIDEO_ICON,
+        };
+        const insertAfterIdx = baseNavItems.findIndex((it) => it.id === 'video');
+        if (insertAfterIdx < 0) return [...baseNavItems, videoItem];
+        return [
+          ...baseNavItems.slice(0, insertAfterIdx + 1),
+          videoItem,
+          ...baseNavItems.slice(insertAfterIdx + 1),
+        ];
+      })()
+    : baseNavItems;
   const homeMode: PracticeMode = deckType === 'dictation' ? 'dictation' : 'typing';
 
   return (

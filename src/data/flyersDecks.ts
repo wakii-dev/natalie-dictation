@@ -31,6 +31,8 @@ export interface VocabDeck {
   audioStorageMode?: AudioStorageMode;
   audioMimeType?: string;
   audioDurationSec?: number;
+  videoUrl?: string;
+  videoPoster?: string;
   isCustom?: boolean;
   items: VocabItem[];
   createdAt?: string;
@@ -769,8 +771,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Daniel',
     en: 'So, Grace. What activities are you going to choose for your Duke of Edinburgh?',
     vi: 'Vậy Grace à, bạn dự định chọn những hoạt động nào cho giải thưởng Duke of Edinburgh của mình?',
-    startSec: 2.25,
-    endSec: 7.45,
+    startSec: 2.26,
+    endSec: 7.35,
     clozeWords: ['activities', 'choose'],
   },
   {
@@ -778,8 +780,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Grace',
     en: "I'm going to do art for my skill, of course! I love it and I really want to improve.",
     vi: 'Tất nhiên là mình sẽ chọn mỹ thuật cho phần kỹ năng rồi! Mình rất thích nó và thực sự muốn tiến bộ hơn.',
-    startSec: 7.65,
-    endSec: 15.05,
+    startSec: 7.62,
+    endSec: 14.92,
     clozeWords: ['skill', 'improve'],
   },
   {
@@ -787,7 +789,7 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Grace',
     en: "And for my fitness, I'd like to do modern dance.",
     vi: 'Còn về phần thể lực, mình muốn tập nhảy hiện đại.',
-    startSec: 15.1,
+    startSec: 15.12,
     endSec: 19.55,
     clozeWords: ['fitness', 'modern'],
   },
@@ -796,8 +798,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Grace',
     en: "I'm not sure about the volunteering yet. What about you, Daniel?",
     vi: 'Mình vẫn chưa chắc chắn về hoạt động tình nguyện lắm. Còn bạn thì sao, Daniel?',
-    startSec: 19.7,
-    endSec: 24.95,
+    startSec: 19.75,
+    endSec: 24.88,
     clozeWords: ['sure', 'volunteering'],
   },
   {
@@ -807,7 +809,7 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     acceptedEn: ["For my fitness, I'm going to do hockey.", "For my fitness I'm going to keep doing hockey."],
     vi: 'Về phần thể lực, mình sẽ tiếp tục chơi khúc côn cầu.',
     startSec: 24.98,
-    endSec: 28.1,
+    endSec: 28.08,
     clozeWords: ['fitness', 'hockey'],
   },
   {
@@ -815,8 +817,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Daniel',
     en: "There's a club near my house, so I'm going to join that.",
     vi: 'Có một câu lạc bộ ở gần nhà mình, nên mình sẽ tham gia câu lạc bộ đó.',
-    startSec: 28.15,
-    endSec: 31.75,
+    startSec: 28.18,
+    endSec: 31.72,
     clozeWords: ['club', 'join'],
   },
   {
@@ -824,8 +826,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Daniel',
     en: "And for my skill, I'm going to learn the drums.",
     vi: 'Còn về phần kỹ năng, mình sẽ học đánh trống.',
-    startSec: 31.85,
-    endSec: 37.0,
+    startSec: 31.9,
+    endSec: 36.94,
     clozeWords: ['learn', 'drums'],
   },
   {
@@ -833,8 +835,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Grace',
     en: "But Daniel, you're already learning the guitar and the keyboard.",
     vi: 'Nhưng Daniel ơi, bạn đang học cả đàn ghi-ta và đàn organ rồi mà.',
-    startSec: 37.05,
-    endSec: 42.25,
+    startSec: 37.04,
+    endSec: 42.16,
     clozeWords: ['guitar', 'keyboard'],
   },
   {
@@ -842,8 +844,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Grace',
     en: "You can't learn three instruments, can you?",
     vi: 'Bạn không thể học cùng lúc ba nhạc cụ đâu, đúng không?',
-    startSec: 42.28,
-    endSec: 45.42,
+    startSec: 42.26,
+    endSec: 45.38,
     clozeWords: ['three', 'instruments'],
   },
   {
@@ -851,8 +853,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Daniel',
     en: 'Why not?',
     vi: 'Sao lại không chứ?',
-    startSec: 45.45,
-    endSec: 47.05,
+    startSec: 45.44,
+    endSec: 47.02,
     clozeWords: ['Why'],
   },
   {
@@ -860,8 +862,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Finn',
     en: "Excuse me! I'm Finn.",
     vi: 'Xin lỗi nhé! Mình là Finn.',
-    startSec: 47.2,
-    endSec: 50.25,
+    startSec: 47.18,
+    endSec: 50.18,
     clozeWords: ['Excuse'],
   },
   {
@@ -869,8 +871,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Finn',
     en: 'I heard you talking about the DofE.',
     vi: 'Mình nghe thấy hai bạn đang nói về giải thưởng DofE.',
-    startSec: 50.25,
-    endSec: 53.3,
+    startSec: 50.28,
+    endSec: 53.24,
     clozeWords: ['heard', 'talking'],
   },
   {
@@ -879,7 +881,7 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     en: "I'm a new student at this school, and I'm going to do the award too.",
     vi: 'Mình là học sinh mới của trường này, và mình cũng dự định tham gia giải thưởng đó.',
     startSec: 53.32,
-    endSec: 59.55,
+    endSec: 59.5,
     clozeWords: ['student', 'award'],
   },
   {
@@ -888,8 +890,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     en: "Hi, Finn. I'm Daniel and this is Grace.",
     acceptedEn: ["Hi, Finn. I'm Daniel and this is Grace.", "Oh, hi Finn. I'm Daniel and this is Grace."],
     vi: 'Chào Finn. Mình là Daniel còn đây là Grace.',
-    startSec: 59.58,
-    endSec: 63.92,
+    startSec: 59.62,
+    endSec: 63.86,
     clozeWords: ['Daniel', 'Grace'],
   },
   {
@@ -897,8 +899,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Grace',
     en: "Hi, Finn. So, do you know what activities you're going to do?",
     vi: 'Chào Finn. Vậy bạn đã biết mình sẽ chọn những hoạt động nào chưa?',
-    startSec: 63.95,
-    endSec: 67.55,
+    startSec: 63.98,
+    endSec: 67.5,
     clozeWords: ['know', 'activities'],
   },
   {
@@ -906,8 +908,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Finn',
     en: 'No, not yet!',
     vi: 'Chưa, mình vẫn chưa biết!',
-    startSec: 67.55,
-    endSec: 69.65,
+    startSec: 67.56,
+    endSec: 69.62,
     clozeWords: ['yet'],
   },
   {
@@ -915,8 +917,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Grace',
     en: 'Well, what do you like doing in your free time?',
     vi: 'Vậy bạn thích làm gì vào thời gian rảnh?',
-    startSec: 69.75,
-    endSec: 74.05,
+    startSec: 69.8,
+    endSec: 74.0,
     clozeWords: ['free', 'time'],
   },
   {
@@ -928,8 +930,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
       "I like computer games. And I'm quite good at chess.",
     ],
     vi: 'Mình thích chơi trò chơi điện tử trên máy tính. Và mình cũng chơi cờ vua khá giỏi.',
-    startSec: 74.08,
-    endSec: 79.1,
+    startSec: 74.1,
+    endSec: 79.06,
     clozeWords: ['computer', 'chess'],
   },
   {
@@ -937,8 +939,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Daniel',
     en: 'So, you could do chess for your skill.',
     vi: 'Vậy bạn có thể chọn cờ vua cho phần kỹ năng của mình đấy.',
-    startSec: 79.15,
-    endSec: 83.2,
+    startSec: 79.18,
+    endSec: 83.14,
     clozeWords: ['chess', 'skill'],
   },
   {
@@ -946,8 +948,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Daniel',
     en: "Look, it's here on the website.",
     vi: 'Nhìn nè, nó có sẵn ngay trên trang web này luôn.',
-    startSec: 83.25,
-    endSec: 87.15,
+    startSec: 83.26,
+    endSec: 87.12,
     clozeWords: ['website'],
   },
   {
@@ -955,8 +957,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Finn',
     en: 'Oh, brilliant!',
     vi: 'Ồ, tuyệt quá!',
-    startSec: 87.2,
-    endSec: 88.3,
+    startSec: 87.22,
+    endSec: 88.26,
     clozeWords: ['brilliant'],
   },
   {
@@ -964,8 +966,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Grace',
     en: 'And what about your fitness? What sports do you like?',
     vi: 'Thế còn phần thể lực thì sao? Bạn thích những môn thể thao nào?',
-    startSec: 88.35,
-    endSec: 93.45,
+    startSec: 88.36,
+    endSec: 93.4,
     clozeWords: ['fitness', 'sports'],
   },
   {
@@ -976,8 +978,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
       "That's the problem. I don't really like sports - well, I don't like team sports anyway.",
     ],
     vi: 'Vấn đề là ở chỗ đó đấy. Mình không thực sự thích thể thao lắm — à, dù sao thì mình không thích các môn thể thao đồng đội.',
-    startSec: 93.48,
-    endSec: 101.15,
+    startSec: 93.46,
+    endSec: 101.1,
     clozeWords: ['problem', 'team'],
   },
   {
@@ -986,7 +988,7 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     en: "You don't have to do a team sport. You can do something like dance.",
     vi: 'Bạn không nhất thiết phải chọn môn thể thao đồng đội đâu. Bạn có thể tập những môn như nhảy múa chẳng hạn.',
     startSec: 101.18,
-    endSec: 107.3,
+    endSec: 105.74,
     clozeWords: ['team', 'dance'],
   },
   {
@@ -994,8 +996,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Grace',
     en: 'Or swimming? Or running?',
     vi: 'Hoặc bơi lội? Hay chạy bộ?',
-    startSec: 107.35,
-    endSec: 111.35,
+    startSec: 105.78,
+    endSec: 111.3,
     clozeWords: ['swimming', 'running'],
   },
   {
@@ -1004,8 +1006,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     en: "Running sounds good! Oh, thanks guys – you're so helpful!",
     acceptedEn: ["Running sounds good! Oh, thanks guys - you're so helpful!"],
     vi: 'Chạy bộ nghe hay đấy! Ồ, cảm ơn các bạn nhé — hai bạn thật tốt bụng!',
-    startSec: 111.45,
-    endSec: 115.65,
+    startSec: 111.48,
+    endSec: 115.6,
     clozeWords: ['Running', 'helpful'],
   },
   {
@@ -1013,8 +1015,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Daniel',
     en: "No problem. But the volunteering's more difficult.",
     vi: 'Không có gì đâu. Nhưng phần hoạt động tình nguyện thì khó chọn hơn.',
-    startSec: 115.75,
-    endSec: 119.05,
+    startSec: 115.78,
+    endSec: 118.96,
     clozeWords: ['problem', 'difficult'],
   },
   {
@@ -1022,8 +1024,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Finn',
     en: "Well, why don't you both come round to my house at the weekend and we can talk about it then?",
     vi: 'Vậy cuối tuần này sao cả hai bạn không qua nhà mình chơi rồi chúng ta cùng bàn về chuyện đó nhé?',
-    startSec: 119.1,
-    endSec: 125.68,
+    startSec: 119.08,
+    endSec: 125.66,
     clozeWords: ['weekend', 'house'],
   },
   {
@@ -1031,8 +1033,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Daniel',
     en: 'OK! Where do you live?',
     vi: 'Được thôi! Bạn sống ở đâu vậy?',
-    startSec: 125.72,
-    endSec: 127.95,
+    startSec: 125.74,
+    endSec: 127.92,
     clozeWords: ['live'],
   },
   {
@@ -1041,7 +1043,7 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     en: 'Just around the corner from school. My address is 33 Alloway Road.',
     vi: 'Ngay góc phố gần trường mình thôi. Địa chỉ của mình là số 33 đường Alloway.',
     startSec: 128.0,
-    endSec: 133.45,
+    endSec: 135.1,
     clozeWords: ['corner', 'address'],
   },
   {
@@ -1050,8 +1052,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     en: "That's A-double L-O-W-A-Y.",
     acceptedEn: ["That's A-DOUBLE L-O-W-A-Y.", 'That is A double L O W A Y.'],
     vi: 'Tên đường đánh vần là A-hai chữ L-O-W-A-Y.',
-    startSec: 133.48,
-    endSec: 138.48,
+    startSec: 135.15,
+    endSec: 141.03,
     clozeWords: ['double'],
   },
   {
@@ -1059,8 +1061,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Grace',
     en: 'Great. Got that. I need to ask my mum first and then I can let you know.',
     vi: 'Tuyệt. Mình ghi lại rồi. Mình cần hỏi ý kiến mẹ trước rồi sẽ báo cho bạn biết nhé.',
-    startSec: 138.55,
-    endSec: 143.78,
+    startSec: 141.15,
+    endSec: 148.1,
     clozeWords: ['ask', 'know'],
   },
   {
@@ -1068,8 +1070,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Grace',
     en: "Can I text or call you tonight? What's your number?",
     vi: 'Tối nay mình nhắn tin hoặc gọi điện cho bạn được không? Số điện thoại của bạn là gì?',
-    startSec: 143.8,
-    endSec: 148.18,
+    startSec: 148.2,
+    endSec: 153.2,
     clozeWords: ['text', 'number'],
   },
   {
@@ -1078,8 +1080,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     en: "It's oh seven three four, double six seven, three seven eight.",
     acceptedEn: ["It's 0734 667 378.", "It's oh seven three four double six seven three seven eight."],
     vi: 'Số của mình là 0734 667 378.',
-    startSec: 148.22,
-    endSec: 156.5,
+    startSec: 153.34,
+    endSec: 160.92,
     clozeWords: ['seven', 'double'],
   },
   {
@@ -1087,8 +1089,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Daniel',
     en: "Thanks. And what's your email address? I can let you know if I find any good websites about volunteering.",
     vi: 'Cảm ơn nhé. Còn địa chỉ email của bạn là gì? Nếu tìm thấy trang web nào hay về hoạt động tình nguyện, mình sẽ gửi cho bạn.',
-    startSec: 156.65,
-    endSec: 164.45,
+    startSec: 160.85,
+    endSec: 168.94,
     clozeWords: ['email', 'websites'],
   },
   {
@@ -1097,8 +1099,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     en: 'Yes, f dot townsend 56 at facemail dot com.',
     acceptedEn: ['Yes, f.townsend56@facemail.com.', 'Yes, f dot townsend fifty-six at facemail dot com.'],
     vi: 'Ừ, là f.townsend56@facemail.com.',
-    startSec: 164.48,
-    endSec: 174.18,
+    startSec: 168.96,
+    endSec: 177.14,
     clozeWords: ['townsend', 'facemail'],
   },
   {
@@ -1106,8 +1108,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Daniel',
     en: 'f dot ... How do you spell Townsend?',
     vi: 'f chấm ... Tên Townsend đánh vần như thế nào vậy?',
-    startSec: 174.25,
-    endSec: 179.1,
+    startSec: 177.22,
+    endSec: 182.0,
     clozeWords: ['spell'],
   },
   {
@@ -1115,8 +1117,8 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
     speaker: 'Finn',
     en: 'T-O-W-N-S-E-N-D.',
     vi: 'T-O-W-N-S-E-N-D.',
-    startSec: 179.15,
-    endSec: 189.4,
+    startSec: 182.1,
+    endSec: 189.36,
     clozeWords: ['T-O-W-N-S-E-N-D'],
   },
   {
@@ -1128,7 +1130,7 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
       'OK ... f dot townsend 56 at facemail dot com. Thanks!',
     ],
     vi: 'Được rồi... f.townsend56@facemail.com. Cảm ơn bạn nhé!',
-    startSec: 189.42,
+    startSec: 189.44,
     endSec: 197.8,
     clozeWords: ['townsend', 'Thanks'],
   },
@@ -1146,6 +1148,8 @@ export const DEFAULT_DECKS: VocabDeck[] = [
     audioStorageMode: 'url',
     audioMimeType: 'audio/mpeg',
     audioDurationSec: 200.6,
+    videoUrl: '/assets/videos/prepare2-l3-dofe.mp4',
+    videoPoster: '/assets/videos/prepare2-l3-dofe-poster.jpg',
     items: PREPARE2_L3_DOFE_ITEMS,
   },
   {

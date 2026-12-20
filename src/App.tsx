@@ -8,6 +8,7 @@ import { MultipleChoiceQuiz } from './components/MultipleChoiceQuiz';
 import { FlashcardDeck } from './components/FlashcardDeck';
 import { WordBankView } from './components/WordBankView';
 import { VocabVideoPlayer } from './components/VocabVideoPlayer';
+import { LessonVideoView } from './components/LessonVideoView';
 import { DictationPassageQuiz } from './components/DictationPassageQuiz';
 import { SentenceScrambleQuiz } from './components/SentenceScrambleQuiz';
 import { GameHub, type GameProgressPayload } from './components/GameHub';
@@ -402,6 +403,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
 
   useEffect(() => {
     if (!activeDeck) return;
+    const deckHasVideo = Boolean(activeDeck.videoUrl);
     if (activeDeck.deckType === 'dictation') {
       setShuffled(false);
       setDirection('vi-to-en');
@@ -410,6 +412,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
         cur === 'cloze' ||
         cur === 'scramble' ||
         cur === 'video' ||
+        (cur === 'lesson-video' && deckHasVideo) ||
         cur === 'wordbank' ||
         cur === 'leaderboard'
           ? cur
@@ -417,10 +420,12 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
       );
     } else {
       setMode((cur) =>
-        cur === 'cloze' || cur === 'scramble' ? 'typing' : cur
+        cur === 'cloze' || cur === 'scramble' || (cur === 'lesson-video' && !deckHasVideo)
+          ? 'typing'
+          : cur
       );
     }
-  }, [activeDeck?.id, activeDeck?.deckType]);
+  }, [activeDeck?.id, activeDeck?.deckType, activeDeck?.videoUrl]);
 
   const orderedItems = useMemo(() => {
     if (!activeDeck) return [];
@@ -548,7 +553,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
   };
 
   const resetSession = (customSubset: VocabItem[] | null = null) => {
-    if (mode !== 'leaderboard') {
+    if (mode !== 'leaderboard' && mode !== 'lesson-video') {
       void flushPendingWrites(mode);
     }
     practicedModesRef.current[mode] = false;
@@ -599,7 +604,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
   };
 
   const handleModeChange = (nextMode: PracticeMode) => {
-    if (nextMode !== mode && mode !== 'leaderboard') {
+    if (nextMode !== mode && mode !== 'leaderboard' && mode !== 'lesson-video') {
       const flushPromise = flushPendingWrites(mode);
       if (nextMode === 'leaderboard') {
         void flushPromise.then(() => {
@@ -713,7 +718,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
 
   // Tracking tiến độ làm bài theo từng chế độ & deck của học sinh lên Firestore (debounce >= 1.5s mỗi chế độ)
   useEffect(() => {
-    if (!studentProfile || !activeDeck || mode === 'leaderboard' || !practicedModesRef.current[mode]) return;
+    if (!studentProfile || !activeDeck || mode === 'leaderboard' || mode === 'lesson-video' || !practicedModesRef.current[mode]) return;
 
     const totalItems = activeDeck.items.length;
     const activeItemIds = new Set(activeDeck.items.map((it) => it.id));
@@ -1166,6 +1171,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
       <Header
         mode={mode}
         deckType={activeDeck.deckType}
+        hasVideo={Boolean(activeDeck.videoUrl)}
         onModeChange={handleModeChange}
         onRestart={() => resetSession(null)}
       />
@@ -1239,6 +1245,44 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
               </div>
             </div>
 
+            {mode === 'lesson-video' && activeDeck.videoUrl ? (
+              <LessonVideoView
+                deckTitle={activeDeck.title}
+                deckSubtitle={activeDeck.subtitle}
+                videoUrl={activeDeck.videoUrl}
+                videoPoster={activeDeck.videoPoster}
+                items={orderedItems}
+                onProgress={handleVideoProgress}
+                belowVideoSlot={
+                  <ControlSidebar
+                    activeDeck={activeDeck}
+                    items={orderedItems}
+                    currentIndex={currentIndex}
+                    direction={direction}
+                    shuffled={shuffled}
+                    autoSpeak={autoSpeak}
+                    score={score}
+                    streak={streak}
+                    bestScore={bestScores[`${activeDeck.id}__${mode}`] || 0}
+                    answeredIds={answeredIds}
+                    masteryMap={masteryMap}
+                    onDirectionChange={(dir) => {
+                      setDirection(dir);
+                      resetSession(sessionItems);
+                    }}
+                    onToggleShuffle={() => {
+                      setShuffled((prev) => !prev);
+                      resetSession(null);
+                    }}
+                    onToggleAutoSpeak={() => setAutoSpeak((prev) => !prev)}
+                    onRestart={() => resetSession(null)}
+                    onJumpToIndex={(idx) => {
+                      setCurrentIndex(idx);
+                    }}
+                  />
+                }
+              />
+            ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
               <div className="lg:col-span-8 min-w-0">
                 {isDictationDeck && (mode === 'dictation' || mode === 'cloze') && (
@@ -1391,6 +1435,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                 />
               </div>
             </div>
+            )}
           </>
         )}
       </main>

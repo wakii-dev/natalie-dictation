@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Sparkles,
   Trophy,
+  Users,
   Volume2,
 } from 'lucide-react';
 import type { AccentCode, DeckType, VocabItem } from '../data/flyersDecks';
@@ -23,6 +24,7 @@ import { splitExampleHighlights } from '../utils/highlightExample';
 import { formatSecLabel } from '../utils/passageParser';
 import { playCelebrationFanfareFx } from '../utils/soundFx';
 import { speakEnglishPromise, stopSpeaking, formatPos } from '../utils/speech';
+import { CastShowcasePanel } from './CastShowcasePanel';
 import { DictationCartoonStage } from './DictationCartoonStage';
 import { FireworksOverlay } from './FireworksOverlay';
 
@@ -77,6 +79,7 @@ export function VocabVideoPlayer({
   const [hasInteracted, setHasInteracted] = useState<boolean>(false);
   const [celebrationKey, setCelebrationKey] = useState<number>(0);
   const [segmentProgress, setSegmentProgress] = useState<number>(0);
+  const [showCast, setShowCast] = useState<boolean>(false);
   const prevPhaseRef = useRef<'idle' | 'word' | 'example' | 'ended'>('idle');
   const singleReplayCtrlRef = useRef<AbortController | null>(null);
 
@@ -308,10 +311,10 @@ export function VocabVideoPlayer({
       <FireworksOverlay active={stagePhase === 'ended'} triggerKey={celebrationKey} />
       <section className="bg-white border border-slate-200 rounded-xl p-3 sm:p-5 space-y-3.5">
         <div
-          className={`relative w-full min-h-[360px] sm:aspect-video rounded-2xl overflow-hidden shadow-md flex flex-col justify-between ${
+          className={`relative w-full rounded-2xl overflow-hidden shadow-md flex flex-col justify-between ${
             isCartoonStage
-              ? 'bg-slate-900 text-white border border-slate-800'
-              : 'bg-gradient-to-br from-[#0B2545] via-[#133C68] to-[#1769AA] text-white'
+              ? 'min-h-[455px] sm:min-h-[495px] bg-slate-900 text-white border border-slate-800'
+              : 'min-h-[360px] sm:aspect-video bg-gradient-to-br from-[#0B2545] via-[#133C68] to-[#1769AA] text-white'
           }`}
         >
         {!isCartoonStage && (
@@ -354,7 +357,22 @@ export function VocabVideoPlayer({
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            {isDictation && (
+              <button
+                type="button"
+                onClick={() => setShowCast(true)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap border ${
+                  isCartoonStage
+                    ? 'bg-white/90 text-[#1769AA] border-[#1A3A5C]/25 hover:bg-white'
+                    : 'bg-white/15 text-sky-100 border-white/25 hover:bg-white/25'
+                }`}
+              >
+                <Users className="w-3 h-3" />
+                <span className="hidden sm:inline">Dàn diễn viên</span>
+                <span className="sm:hidden">Diễn viên</span>
+              </button>
+            )}
             {isDictation && (
               <div
                 role="group"
@@ -783,6 +801,7 @@ export function VocabVideoPlayer({
           </button>
         </div>
       </div>
+      <CastShowcasePanel open={showCast} onClose={() => setShowCast(false)} />
     </section>
     </>
   );

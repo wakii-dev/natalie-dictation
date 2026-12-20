@@ -235,6 +235,14 @@ function docDataToDeck(id: string, data: Record<string, unknown>): VocabDeck | n
       typeof data.audioDurationSec === 'number' && Number.isFinite(data.audioDurationSec)
         ? data.audioDurationSec
         : undefined,
+    videoUrl:
+      typeof data.videoUrl === 'string' && /^(https?:\/\/|\/[^/])/i.test(data.videoUrl.trim())
+        ? data.videoUrl.trim()
+        : undefined,
+    videoPoster:
+      typeof data.videoPoster === 'string' && /^(https?:\/\/|\/[^/])/i.test(data.videoPoster.trim())
+        ? data.videoPoster.trim()
+        : undefined,
     isCustom: true,
     items,
     createdAt: toIsoString(data.createdAt),
