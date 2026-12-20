@@ -1,4 +1,25 @@
-import { getStore } from '@netlify/blobs';
+const __memoryStores = new Map();
+
+function getStore({ name }) {
+  if (!__memoryStores.has(name)) {
+    __memoryStores.set(name, new Map());
+  }
+  const map = __memoryStores.get(name);
+  return {
+    async list() {
+      return { blobs: Array.from(map.keys(), (key) => ({ key })) };
+    },
+    async get(key) {
+      return map.has(key) ? structuredClone(map.get(key)) : null;
+    },
+    async setJSON(key, value) {
+      map.set(key, structuredClone(value));
+    },
+    async delete(key) {
+      map.delete(key);
+    },
+  };
+}
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {

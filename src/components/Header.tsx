@@ -20,6 +20,7 @@ interface HeaderProps {
   hasVideo?: boolean;
   onModeChange: (mode: PracticeMode) => void;
   onRestart: () => void;
+  onGoHome?: () => void;
 }
 
 interface NavItemConfig {
@@ -335,6 +336,7 @@ export function Header({
   hasVideo = false,
   onModeChange,
   onRestart,
+  onGoHome,
 }: HeaderProps) {
   const baseNavItems = deckType === 'dictation' ? DICTATION_NAV_ITEMS : VOCAB_NAV_ITEMS;
   const navItems = hasVideo
@@ -365,10 +367,23 @@ export function Header({
       <div className="max-w-[1200px] mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2 xl:gap-4">
         <button
           type="button"
-          onClick={() => onModeChange(homeMode)}
-          className="text-[15px] lg:text-sm xl:text-lg font-bold tracking-tight text-[#1769AA] whitespace-nowrap shrink-0 text-left"
+          onClick={() => (onGoHome ? onGoHome() : onModeChange(homeMode))}
+          title="Quay về trang chủ Ms. Natalie English School"
+          aria-label="Quay về trang chủ Ms. Natalie English School"
+          className="inline-flex items-center gap-1.5 text-[14px] lg:text-[13px] xl:text-[17px] font-bold tracking-tight text-[#1769AA] hover:text-[#12558B] whitespace-nowrap shrink-0 text-left transition-colors"
         >
-          Cambridge Dictation
+          <svg
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            className="w-4 h-4 shrink-0 stroke-current fill-none"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M3 10.5 12 3l9 7.5" />
+            <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5" />
+          </svg>
+          <span>Ms. Natalie English School</span>
         </button>
 
         <nav

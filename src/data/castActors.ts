@@ -7,6 +7,7 @@ import msNhuPortrait from '../assets/images/cartoon_char_ms_nhu_1797765628982.jp
 import leoPortrait from '../assets/images/cartoon_char_leo_1797765628245.jpg';
 import mayaPortrait from '../assets/images/cartoon_char_maya_1797765629314.jpg';
 import oliverPortrait from '../assets/images/cartoon_char_oliver_1797765629616.jpg';
+import chloePortrait from '../assets/images/cartoon_char_chloe_1797766751936.jpg';
 
 export type ActorId =
   | 'msnhu'
@@ -214,11 +215,17 @@ export const VISEME_OPTIONS: Array<{ id: VisemeKind; label: string; sounds: stri
 export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
   msnhu: {
     id: 'msnhu',
-    name: 'Ms. Như',
+    name: 'Ms. Natalie',
     roleLabel: 'Giáo viên Tiếng Anh · Chủ nhiệm trường',
-    shortTag: 'Ms. Như',
+    shortTag: 'Ms. Natalie',
     group: 'adults',
     aliases: [
+      'ms natalie',
+      'ms. natalie',
+      'miss natalie',
+      'cô natalie',
+      'co natalie',
+      'natalie',
       'ms như',
       'ms. như',
       'ms nhu',
@@ -239,7 +246,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
     },
     look: {
       id: 'msnhu',
-      name: 'Ms. Như',
+      name: 'Ms. Natalie',
       skinBase: '#FCE4D0',
       skinShadow: '#E5BD9E',
       eyeColor: '#563928',
@@ -260,7 +267,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
       personality: {
         archetype: 'Tận tâm & Truyền cảm hứng',
         tagline: 'Luôn mỉm cười, giảng bài dễ hiểu và cổ vũ từng học sinh tự tin nói tiếng Anh.',
-        bio: 'Ms. Như là cô giáo tiếng Anh chủ nhiệm của trường: đeo kính tròn vàng thanh lịch, áo cardigan xanh ngọc gắn ngôi sao nhỏ, luôn biến mỗi tiết nghe chép và từ vựng thành một câu chuyện đáng nhớ.',
+        bio: 'Ms. Natalie là cô giáo tiếng Anh chủ nhiệm của trường: đeo kính tròn vàng thanh lịch, áo cardigan xanh ngọc gắn ngôi sao nhỏ, luôn biến mỗi tiết nghe chép và từ vựng thành một câu chuyện đáng nhớ.',
         traits: ['Tận tâm', 'Dịu dàng', 'Truyền cảm hứng'],
         accentColor: '#0F766E',
         badgeClass: 'bg-teal-50 text-teal-800 border-teal-200',
@@ -271,7 +278,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
         blinkIntervalSec: 3.8,
         headTiltBias: 1.02,
         blushBoost: 1.06,
-        signatureGestures: ['explain', 'wave', 'thumbsUp', 'handOnHeart', 'nod'],
+        signatureGestures: ['explain', 'wave', 'handOnHeart', 'thumbsUp', 'nod'],
         listenerStyle: 'warm',
         sampleLine: 'Welcome to our English school, everyone! Let us enjoy a wonderful story today!',
       },
@@ -319,7 +326,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
         blinkIntervalSec: 3.2,
         headTiltBias: 1.15,
         blushBoost: 1.0,
-        signatureGestures: ['wave', 'thumbsUp', 'handsOnHips', 'point', 'talk'],
+        signatureGestures: ['doubleWave', 'handsOnHips', 'point', 'thumbsUp', 'turnBody'],
         listenerStyle: 'eager',
         sampleLine: 'Hey Grace! What activities are you going to choose for your award?',
       },
@@ -370,7 +377,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
         blinkIntervalSec: 3.6,
         headTiltBias: 1.25,
         blushBoost: 1.18,
-        signatureGestures: ['handOnHeart', 'explain', 'clap', 'countFingers', 'talk'],
+        signatureGestures: ['dance', 'cheer', 'clap', 'explain', 'handOnHeart'],
         listenerStyle: 'warm',
         sampleLine: 'I love painting and music! That sounds absolutely brilliant, thank you!',
       },
@@ -421,7 +428,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
         blinkIntervalSec: 4.3,
         headTiltBias: 0.82,
         blushBoost: 0.88,
-        signatureGestures: ['think', 'crossArms', 'countFingers', 'explain', 'point'],
+        signatureGestures: ['think', 'crossArms', 'countFingers', 'point', 'scratchHead'],
         listenerStyle: 'thoughtful',
         sampleLine: 'No problem! I live at 33 Alloway Road, just around the corner from school.',
       },
@@ -471,7 +478,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
         blinkIntervalSec: 3.4,
         headTiltBias: 1.2,
         blushBoost: 1.14,
-        signatureGestures: ['doubleWave', 'thumbsUp', 'cheer', 'point', 'talk'],
+        signatureGestures: ['doubleWave', 'cheer', 'talk', 'thumbsUp', 'clap'],
         listenerStyle: 'eager',
         sampleLine: 'Let us visit the market and buy fresh fruit before going to the beach!',
       },
@@ -521,7 +528,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
         blinkIntervalSec: 4.5,
         headTiltBias: 0.78,
         blushBoost: 0.75,
-        signatureGestures: ['explain', 'countFingers', 'nod', 'thumbsUp', 'write'],
+        signatureGestures: ['explain', 'countFingers', 'write', 'lookAtWatch', 'nod'],
         listenerStyle: 'thoughtful',
         sampleLine: 'Welcome back everyone! Today we are opening our notebooks to chapter four.',
       },
@@ -568,7 +575,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
         blinkIntervalSec: 3.1,
         headTiltBias: 1.05,
         blushBoost: 0.92,
-        signatureGestures: ['sport', 'cheer', 'handsOnHips', 'thumbsUp', 'wave'],
+        signatureGestures: ['sport', 'cheer', 'handsOnHips', 'thumbsUp', 'doubleWave'],
         listenerStyle: 'eager',
         sampleLine: 'Pass the ball over here! Our football match starts in ten minutes!',
       },
@@ -618,7 +625,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
         blinkIntervalSec: 3.5,
         headTiltBias: 1.24,
         blushBoost: 1.08,
-        signatureGestures: ['point', 'handOnHeart', 'think', 'wave', 'clap'],
+        signatureGestures: ['point', 'turnBody', 'leanIn', 'reactSurprise', 'wave'],
         listenerStyle: 'warm',
         sampleLine: 'Look at that red lighthouse by the sea! Can we walk down the boardwalk?',
       },
@@ -667,7 +674,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
         blinkIntervalSec: 3.3,
         headTiltBias: 1.18,
         blushBoost: 0.96,
-        signatureGestures: ['shrug', 'scratchHead', 'thumbsUp', 'dance', 'talk'],
+        signatureGestures: ['shrug', 'scratchHead', 'reactSurprise', 'lookAtWatch', 'dance'],
         listenerStyle: 'eager',
         sampleLine: 'Oops, I forgot my pencil case in my bedroom again! Wait a second!',
       },
@@ -681,7 +688,9 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
     group: 'adults',
     aliases: ['claire', 'lucy', 'molly', 'lily', 'mrs', 'grandma', 'librarian'],
     bestFor: ['Thư viện', 'Phòng khách', 'Lớp học'],
-    sprites: {},
+    sprites: {
+      portraitUrl: chloePortrait,
+    },
     look: {
       id: 'chloe',
       name: 'Chloe',
@@ -716,7 +725,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
         blinkIntervalSec: 4.0,
         headTiltBias: 0.96,
         blushBoost: 1.04,
-        signatureGestures: ['write', 'explain', 'nod', 'leanIn', 'handOnHeart'],
+        signatureGestures: ['write', 'lookAtWatch', 'leanIn', 'countFingers', 'nod'],
         listenerStyle: 'thoughtful',
         sampleLine: 'This quiet library corner is perfect for reviewing our vocabulary notes.',
       },

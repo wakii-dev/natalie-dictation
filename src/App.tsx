@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { Shuffle, Star, TriangleAlert, UserRound, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Shuffle, TriangleAlert, UserRound, Volume2, VolumeX } from 'lucide-react';
+import bgCampus from './assets/images/cartoon_bg_campus_1797765631332.jpg';
 import { DEFAULT_DECKS, VocabDeck, VocabItem } from './data/flyersDecks';
 import { Header, PracticeMode } from './components/Header';
 import { Direction, TypingQuiz } from './components/TypingQuiz';
@@ -1092,87 +1093,59 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
 
   if (needsAdminAuth || needsStudentPass) {
     return (
-      <div className="min-h-screen relative bg-[#FFF9EC] text-[#1A3A5C] overflow-hidden">
+      <div className="min-h-screen relative bg-[#081524] text-[#FFF9EC] overflow-hidden">
         <div aria-hidden="true" className="fixed inset-0 z-0 pointer-events-none">
+          <img
+            src={bgCampus}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover opacity-35 blur-[6px] scale-105"
+          />
           <div
-            className="absolute inset-0 opacity-50"
+            className="absolute inset-0"
             style={{
-              backgroundImage: 'radial-gradient(#D9CBA8 1px, transparent 1px)',
-              backgroundSize: '26px 26px',
+              background:
+                'linear-gradient(160deg, rgba(8,21,36,0.92) 0%, rgba(10,25,44,0.88) 55%, rgba(6,15,28,0.96) 100%)',
             }}
           />
-          <div className="anim-blob absolute -top-20 -right-20 w-[300px] h-[300px] rounded-full bg-[#FFC93C] blur-[30px] opacity-55" />
-          <div className="anim-blob-rev absolute -bottom-16 -left-16 w-[240px] h-[240px] rounded-full bg-[#FF6B9D] blur-[30px] opacity-55" />
-          <div className="anim-blob-mid absolute top-[40%] right-[15%] w-[180px] h-[180px] rounded-full bg-[#2EC4B6] blur-[30px] opacity-35" />
-          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[14%] left-[3%] -rotate-6 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#1769AA]">
-            apple · <span className="font-semibold text-[#5C7A99]">danh từ (noun)</span>
-          </span>
-          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[30%] left-[2%] rotate-4 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#FF6B9D]" style={{ animationDelay: '-3s' }}>
-            run · <span className="font-semibold text-[#5C7A99]">động từ (verb)</span>
-          </span>
-          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[47%] left-[4%] -rotate-7 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#2EC4B6]" style={{ animationDelay: '-1.5s' }}>
-            quickly · <span className="font-semibold text-[#5C7A99]">trạng từ (adverb)</span>
-          </span>
-          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[64%] left-[2%] rotate-5 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#FF6B6B]" style={{ animationDelay: '-2.2s' }}>
-            we · <span className="font-semibold text-[#5C7A99]">đại từ (pronoun)</span>
-          </span>
-          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[81%] left-[6%] -rotate-3 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#1769AA]" style={{ animationDelay: '-0.8s' }}>
-            because · <span className="font-semibold text-[#5C7A99]">liên từ (conjunction)</span>
-          </span>
-
-          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[10%] right-[5%] rotate-5 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#FF6B9D]" style={{ animationDelay: '-1s' }}>
-            happy · <span className="font-semibold text-[#5C7A99]">tính từ (adjective)</span>
-          </span>
-          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[42%] right-[3%] -rotate-5 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#2EC4B6]" style={{ animationDelay: '-2.5s' }}>
-            under · <span className="font-semibold text-[#5C7A99]">giới từ (preposition)</span>
-          </span>
-          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[57%] right-[5%] rotate-3 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#1769AA]" style={{ animationDelay: '-1.8s' }}>
-            the · <span className="font-semibold text-[#5C7A99]">mạo từ (determiner)</span>
-          </span>
-          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[72%] right-[3%] -rotate-6 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#FF6B6B]" style={{ animationDelay: '-0.5s' }}>
-            seven · <span className="font-semibold text-[#5C7A99]">số từ (numeral)</span>
-          </span>
-          <span className="anim-bob hidden min-[480px]:inline-block absolute top-[86%] right-[7%] rotate-4 px-3.5 py-1.5 rounded-full bg-white border-[2.5px] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] text-[13px] font-extrabold text-[#2EC4B6]" style={{ animationDelay: '-3.4s' }}>
-            wow · <span className="font-semibold text-[#5C7A99]">thán từ (interjection)</span>
-          </span>
-          <div className="anim-plane absolute top-[34%] right-[8%] md:top-[22%] md:right-[12%] opacity-50 md:opacity-100">
-            <svg viewBox="0 0 120 80" fill="none" className="w-[100px] md:w-[130px] h-auto">
-              <path d="M4 60 C 30 55, 50 65, 75 48 S 100 22, 112 12" stroke="#1A3A5C" strokeWidth="2.5" strokeDasharray="4 8" strokeLinecap="round" opacity="0.5" fill="none" />
-              <g transform="translate(88,4)">
-                <path d="M0 24 L36 4 L26 22 Z" fill="#FFC93C" stroke="#1A3A5C" strokeWidth="2.5" strokeLinejoin="round" />
-                <path d="M0 24 L26 22 L30 34 L18 28 Z" fill="#1769AA" stroke="#1A3A5C" strokeWidth="2.5" strokeLinejoin="round" />
-                <path d="M0 24 L36 4 L18 28 Z" fill="#fff" opacity="0.65" />
-              </g>
-            </svg>
-          </div>
         </div>
 
-        <div className="relative z-10 min-h-screen flex flex-col px-5 pt-7 pb-15 md:px-6 md:pt-11 md:pb-20">
-          <header className="flex items-center gap-2.5">
-            <span className="w-[42px] h-[42px] shrink-0 grid place-items-center bg-[#FFC93C] border-[3px] border-[#1A3A5C] rounded-[14px] shadow-[3px_3px_0_#1A3A5C] -rotate-6">
-              <svg viewBox="0 0 24 24" className="w-[22px] h-[22px] fill-[#1A3A5C]">
-                <path d="M4 12 L20 4 L14 20 L10 14 Z" />
-                <path d="M4 12 L20 4 L14 14 Z" opacity="0.55" />
-              </svg>
-            </span>
-            <p className="text-[19px] font-extrabold tracking-tight leading-[1.15]">
-              Cambridge <span className="text-[#1769AA]">Vocabulary</span>
-            </p>
+        <div className="relative z-10 min-h-screen flex flex-col max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
+          <header className="h-16 flex items-center justify-between gap-6">
+            <button
+              type="button"
+              onClick={() => navigateTo(getBasePath())}
+              className="text-lg sm:text-xl font-extrabold tracking-tight text-[#FFF9EC] whitespace-nowrap shrink-0"
+            >
+              Ms. Natalie <span className="text-[#FFC93C]">English School</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigateTo(getBasePath())}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-200 hover:text-[#FFF9EC] bg-white/8 hover:bg-white/14 border border-white/12 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              Về trang chủ
+            </button>
           </header>
 
-          <main className="flex-1 flex items-center justify-center w-full max-w-[440px] mx-auto py-8">
+          <main className="flex-1 flex items-center justify-center w-full max-w-[440px] mx-auto py-10">
             {needsAdminAuth ? (
-              <div className="w-full bg-white border-[3.5px] border-[#1A3A5C] rounded-[22px] md:rounded-[26px] px-[26px] pt-9 pb-8 md:px-10 md:pt-12 md:pb-10 shadow-[8px_8px_0_#FFC93C]">
-                <h1 className="text-[28px] md:text-[34px] font-extrabold leading-[1.2] tracking-[-0.5px] mb-2">
+              <div className="w-full bg-[#0F223A]/95 border border-white/12 rounded-2xl px-6 py-8 sm:px-9 sm:py-10 shadow-[0_24px_64px_rgba(0,0,0,0.5)]">
+                <p className="text-xs font-bold text-[#2EC4B6] mb-2">
+                  Khu vực giáo viên
+                </p>
+                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#FFF9EC] leading-tight mb-2">
                   Đăng nhập Admin
                 </h1>
-                <p className="text-[15px] md:text-base text-[#5C7A99] leading-[1.55] font-medium mb-7">
-                  Đăng nhập bằng tài khoản Google để quản lý lớp học, học sinh và bộ từ vựng trên Firebase.
+                <p className="text-sm sm:text-[15px] text-slate-300 leading-relaxed mb-7">
+                  Đăng nhập bằng tài khoản Google để quản lý lớp học, học sinh và các tập bài học trên Firebase.
                 </p>
 
                 {googleError && (
-                  <p role="alert" className="flex items-center gap-2 px-4 py-[11px] mb-[22px] bg-[#FFF0EB] border-[2.5px] border-[#E4572E] rounded-xl text-[#C4451F] text-[13.5px] leading-snug font-bold">
-                    <TriangleAlert className="w-[17px] h-[17px] shrink-0" strokeWidth={2.5} />
+                  <p role="alert" className="flex items-center gap-2 px-4 py-3 mb-5 bg-[#FB7185]/15 border border-[#FB7185]/45 rounded-xl text-[#FDA4AF] text-xs sm:text-sm font-semibold">
+                    <TriangleAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
                     {googleError}
                   </p>
                 )}
@@ -1181,7 +1154,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                   type="button"
                   disabled={googleBusy}
                   onClick={() => void handleGoogleSignIn()}
-                  className="w-full flex items-center justify-center gap-2.5 bg-white hover:bg-[#FFF9EC] border-[3px] border-[#1A3A5C] rounded-2xl py-3.5 text-[#1A3A5C] font-extrabold text-[16px] shadow-[5px_5px_0_#1A3A5C] transition-[box-shadow,transform,background-color] duration-100 active:translate-x-[3px] active:translate-y-[3px] active:shadow-[2px_2px_0_#1A3A5C] disabled:opacity-60"
+                  className="w-full flex items-center justify-center gap-2.5 bg-white hover:bg-[#FFF9EC] rounded-xl py-3.5 text-[#0B1B2E] font-bold text-sm sm:text-base transition-colors disabled:opacity-60"
                 >
                   <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" aria-hidden="true">
                     <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
@@ -1191,16 +1164,6 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                   </svg>
                   {googleBusy ? 'Đang kết nối Google…' : 'Đăng nhập bằng Google'}
                 </button>
-
-                <p className="mt-6 text-[13px] text-[#5C7A99] text-center font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => navigateTo(getBasePath())}
-                    className="font-extrabold text-[#1769AA] underline"
-                  >
-                    Về trang chủ
-                  </button>
-                </p>
               </div>
             ) : (
               <form
@@ -1243,33 +1206,29 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                     setCheckingUsername(false);
                   }
                 }}
-                className="w-full bg-white border-[3.5px] border-[#1A3A5C] rounded-[22px] md:rounded-[26px] px-[26px] pt-9 pb-8 md:px-10 md:pt-12 md:pb-10 shadow-[8px_8px_0_#FFC93C]"
+                className="w-full bg-[#0F223A]/95 border border-white/12 rounded-2xl px-6 py-8 sm:px-9 sm:py-10 shadow-[0_24px_64px_rgba(0,0,0,0.5)]"
               >
-                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-white bg-[#FF6B9D] border-[2.5px] border-[#1A3A5C] rounded-full px-3.5 py-[5px] shadow-[2.5px_2.5px_0_#1A3A5C] -rotate-2 mb-[18px]">
-                  <Star className="w-[13px] h-[13px]" fill="currentColor" strokeWidth={0} />
-                  Cambridge Vocabulary
-                </span>
-                <h1 className="text-[28px] md:text-[34px] font-extrabold leading-[1.2] tracking-[-0.5px] mb-2">
-                  Chào mừng trở lại
-                  <br />
-                  <span className="relative inline-block isolate text-[#1769AA]">
-                    phi hành gia
-                    <span aria-hidden="true" className="absolute left-0 right-0 bottom-[2px] h-[7px] bg-[#FFC93C] rounded -z-10" />
-                  </span>
-                  !
+                <p className="text-xs font-bold text-[#FFC93C] mb-2">
+                  Thẻ vào lớp · Ms. Natalie English School
+                </p>
+                <h1
+                  className="text-2xl sm:text-3xl font-extrabold leading-tight tracking-tight text-[#FFF9EC] mb-2"
+                  style={{ textWrap: 'balance' }}
+                >
+                  Chào mừng em đến lớp học Ms. Natalie!
                 </h1>
-                <p className="text-[15px] md:text-base text-[#5C7A99] leading-[1.55] font-medium mb-7">
-                  Nhập đúng username cô giáo đã cấp để vào lớp luyện từ hôm nay nhé.
+                <p className="text-sm sm:text-[15px] text-slate-300 leading-relaxed mb-7">
+                  Nhập đúng username cô giáo đã cấp để bắt đầu tập phim bài học hôm nay nhé.
                 </p>
 
-                <div className="mb-[22px]">
-                  <label className="block text-[13px] font-extrabold mb-2" htmlFor="student-username">
+                <div className="mb-5">
+                  <label className="block text-xs sm:text-sm font-bold text-slate-200 mb-2" htmlFor="student-username">
                     Tên đăng nhập (Username)
                   </label>
                   <div className="relative">
                     <UserRound
-                      className="w-[19px] h-[19px] text-[#5C7A99] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                      strokeWidth={2.25}
+                      className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                      aria-hidden="true"
                     />
                     <input
                       id="student-username"
@@ -1284,14 +1243,14 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                       autoCorrect="off"
                       spellCheck={false}
                       placeholder="Ví dụ: minh_anh"
-                      className="w-full bg-[#FFF9EC] border-[3px] border-[#1A3A5C] rounded-[14px] pl-11 pr-4 py-3.5 text-base font-semibold text-[#1A3A5C] placeholder:text-[#A9BBCC] placeholder:font-normal outline-none transition-[box-shadow,transform] duration-150 focus:shadow-[4px_4px_0_#2EC4B6] focus:-translate-x-0.5 focus:-translate-y-0.5"
+                      className="w-full h-12 bg-[#081524] border border-white/15 rounded-xl pl-10 pr-4 text-sm sm:text-base font-medium text-[#FFF9EC] placeholder:text-slate-500 outline-none transition-colors focus:border-[#FFC93C] focus:ring-2 focus:ring-[#FFC93C]/25"
                     />
                   </div>
                 </div>
 
                 {authError && (
-                  <p role="alert" className="flex items-center gap-2 px-4 py-[11px] mb-[22px] bg-[#FFF0EB] border-[2.5px] border-[#E4572E] rounded-xl text-[#C4451F] text-[13.5px] leading-snug font-bold">
-                    <TriangleAlert className="w-[17px] h-[17px] shrink-0" strokeWidth={2.5} />
+                  <p role="alert" className="flex items-center gap-2 px-4 py-3 mb-5 bg-[#FB7185]/15 border border-[#FB7185]/45 rounded-xl text-[#FDA4AF] text-xs sm:text-sm font-semibold">
+                    <TriangleAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
                     {authError}
                   </p>
                 )}
@@ -1299,29 +1258,17 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                 <button
                   type="submit"
                   disabled={checkingUsername}
-                  className="group w-full flex items-center justify-center gap-2 bg-[#1769AA] hover:bg-[#1B7BC5] border-[3px] border-[#1A3A5C] rounded-2xl py-3.5 text-white font-extrabold text-[16.5px] shadow-[5px_5px_0_#1A3A5C] transition-[box-shadow,transform,background-color] duration-100 active:translate-x-[3px] active:translate-y-[3px] active:shadow-[2px_2px_0_#1A3A5C] disabled:opacity-60"
+                  className="w-full h-12 flex items-center justify-center gap-2 bg-[#FFC93C] hover:bg-[#FFD76B] rounded-xl text-[#0B1B2E] font-bold text-sm sm:text-base transition-colors disabled:opacity-60"
                 >
-                  {checkingUsername ? 'Đang kiểm tra…' : 'Cất cánh nào'}
-                  <svg viewBox="0 0 24 24" className="w-[18px] h-[18px] fill-current transition-transform duration-200 group-hover:translate-x-1">
-                    <path d="M4 12 L20 4 L14 20 L10 14 Z" />
-                  </svg>
+                  {checkingUsername ? 'Đang kiểm tra…' : 'Vào lớp học'}
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </button>
 
-                <p className="mt-6 text-[13px] text-[#5C7A99] text-center font-semibold">
-                  Dùng thử ngay với username{' '}
-                  <span className="font-mono font-bold text-[#1769AA] bg-[#EEF6FC] px-1.5 py-0.5 rounded">
-                    demo
-                  </span>{' '}
-                  · Chưa có tài khoản lớp?{' '}
-                  <span className="inline-flex items-center gap-1 font-extrabold text-[#1769AA] align-middle">
-                    Hỏi cô Như nhé!
-                    <svg viewBox="0 0 24 24" className="w-[17px] h-[17px] shrink-0" aria-hidden="true">
-                      <circle cx="12" cy="12" r="10" fill="#FFC93C" stroke="#1A3A5C" strokeWidth="2.2" />
-                      <circle cx="9" cy="10" r="1.4" fill="#1A3A5C" />
-                      <path d="M13.5 10.2 C14.3 9.2, 15.7 9.2, 16.5 10.2" stroke="#1A3A5C" strokeWidth="2.1" strokeLinecap="round" fill="none" />
-                      <path d="M8.5 14.2 C9.8 16.4, 14.2 16.4, 15.5 14.2" stroke="#1A3A5C" strokeWidth="2.1" strokeLinecap="round" fill="none" />
-                    </svg>
-                  </span>
+                <p className="mt-6 text-xs sm:text-[13px] text-slate-300 text-center leading-relaxed">
+                  Dùng thử với username{' '}
+                  <span className="font-mono font-bold text-[#2EC4B6]">demo</span>
+                  <span aria-hidden="true" className="mx-2 text-white/25">·</span>
+                  Chưa có tài khoản? Hỏi Ms. Natalie nhé!
                 </p>
               </form>
             )}
@@ -1371,7 +1318,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
               onClick={() => navigateTo(getBasePath())}
               className="text-lg font-extrabold tracking-tight text-[#1A3A5C] whitespace-nowrap shrink-0"
             >
-              Cambridge <span className="text-[#1769AA]">Vocabulary</span>
+              Ms. Natalie <span className="text-[#1769AA]">English School</span>
             </button>
             <button
               type="button"
@@ -1420,6 +1367,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
         hasVideo={Boolean(activeDeck.videoUrl)}
         onModeChange={handleModeChange}
         onRestart={() => resetSession(null)}
+        onGoHome={() => navigateTo(getBasePath())}
       />
 
       <main className="flex-1 max-w-[1200px] w-full mx-auto px-3 sm:px-6 py-3.5 sm:py-8">
@@ -1713,7 +1661,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
       <footer className="border-t border-slate-200 bg-white">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
           <div className="flex flex-wrap items-center gap-2">
-            <span>Luyện từ vựng Cambridge A2 Flyers</span>
+            <span>Ms. Natalie English School</span>
             {studentProfile && (
               <>
                 <span>·</span>

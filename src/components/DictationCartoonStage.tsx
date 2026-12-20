@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence, MotionConfig, useAnimationFrame } from 'motion/react';
 import { ArrowRight, CheckCircle2, EyeOff, Headphones, Volume2 } from 'lucide-react';
 import { type AccentCode, type VocabItem } from '../data/flyersDecks';
@@ -461,8 +461,9 @@ function IllustratedHand({
   scale?: number;
   hasWristband?: boolean;
 }) {
-  // Mirror so thumb faces naturally inward toward torso on relaxed hands
-  const mirror = side === 'left' ? -1 : 1;
+  // For a front-facing character showing palms: viewer's screen-right is the character's left hand,
+  // so thumb sits at local +x on screen-right (rotates UP when raised to -90°, INWARD when waving overhead).
+  const mirror = side === 'right' ? -1 : 1;
   return (
     <g transform={`translate(${x}, ${y}) scale(${mirror * scale}, ${scale})`}>
       {/* Slender skin wrist extending seamlessly from ribbed cuff */}
@@ -617,9 +618,9 @@ interface ArmCtrl {
 
 const ARM_L1 = 27.0; // Constant upper arm (humerus) length in SVG px
 const ARM_L2 = 25.0; // Constant forearm (radius/ulna) length in SVG px
-const SHOULDER_R = 6.35;
-const ELBOW_R = 5.15;
-const WRIST_R = 4.05;
+const SHOULDER_R = 5.85;
+const ELBOW_R = 4.85;
+const WRIST_R = 3.95;
 const ARM_INK_W = 1.75;
 
 interface ArmGeom {
@@ -848,7 +849,7 @@ function getArmPoseCycle(
     };
   }
 
-  if (gesture === 'wave' && side === 'right') {
+  if (gesture === 'wave' && isDominant) {
     return {
       poses: [
         { wx: 27, wy: -15, pole: 'down', twist: -13, lift: -2.0, handLag: -6 },
@@ -995,14 +996,14 @@ function getArmPoseCycle(
     };
   }
   if (gesture === 'explain') {
-    // Natural presenter: elbows near ribs, dominant hand higher & wider than calmer off-hand
+    // Natural presenter: elbows open slightly outward away from torso, dominant hand gracefully raised
     if (isDominant) {
       return {
         poses: [
-          { wx: s(13, 4.2), wy: 32, pole: 'down', twist: 8, lift: -1.0, handLag: -3 },
-          { wx: s(22, 4.2), wy: 22, pole: 'down', twist: 12, lift: -1.6, handLag: 4 },
-          { wx: s(16, 4.2), wy: 28, pole: 'down', twist: 6, lift: -0.6, handLag: -2 },
-          { wx: s(13, 4.2), wy: 32, pole: 'down', twist: 8, lift: -1.0, handLag: -3 },
+          { wx: s(24, 4.2), wy: 30, pole: 'downOut', twist: 10, lift: -0.8, handLag: -3 },
+          { wx: s(33, 4.2), wy: 20, pole: 'downOut', twist: 14, lift: -1.4, handLag: 4 },
+          { wx: s(27, 4.2), wy: 26, pole: 'downOut', twist: 8, lift: -0.6, handLag: -2 },
+          { wx: s(24, 4.2), wy: 30, pole: 'downOut', twist: 10, lift: -0.8, handLag: -3 },
         ],
         duration: 2.1,
         loop: true,
@@ -1010,33 +1011,31 @@ function getArmPoseCycle(
     }
     return {
       poses: [
-        { wx: s(8, 4.2), wy: 41, pole: 'down', twist: 4, lift: -0.3 },
-        { wx: s(13, 4.2), wy: 34, pole: 'down', twist: 7, lift: -0.8 },
-        { wx: s(8, 4.2), wy: 41, pole: 'down', twist: 4, lift: -0.3 },
+        { wx: s(15, 4.2), wy: 39, pole: 'downOut', twist: 5, lift: -0.3 },
+        { wx: s(19, 4.2), wy: 33, pole: 'downOut', twist: 8, lift: -0.8 },
+        { wx: s(15, 4.2), wy: 39, pole: 'downOut', twist: 5, lift: -0.3 },
       ],
       duration: 2.6,
       loop: true,
     };
   }
   if (gesture === 'turnBody') {
+    const swingA: ArmCtrl = { wx: 12, wy: 43, pole: 'downOut', lift: -0.6, handLag: -3 };
+    const swingB: ArmCtrl = { wx: 3, wy: 47, pole: 'downOut', lift: -0.2, handLag: 3 };
     return {
-      poses: [
-        { wx: 9, wy: 46, pole: 'downOut' },
-        { wx: 4, wy: 48, pole: 'downOut', lift: -0.5 },
-        { wx: 9, wy: 46, pole: 'downOut' },
-      ],
-      duration: 2.4,
+      poses: side === 'right' ? [swingA, swingB, swingA] : [swingB, swingA, swingB],
+      duration: 2.2,
       loop: true,
     };
   }
   if (gesture === 'crossArms') {
-    // Classic confident/thoughtful folded arms stacked naturally across chest
+    // Classic confident/thoughtful folded arms stacked naturally across chest without overlapping hands
     if (side === 'left') {
       return {
         poses: [
-          { wx: -26, wy: 20, pole: 'down', lift: -0.3 },
-          { wx: -26, wy: 19, pole: 'down', lift: -0.9 },
-          { wx: -26, wy: 20, pole: 'down', lift: -0.3 },
+          { wx: -21, wy: 24, pole: 'down', lift: -0.3 },
+          { wx: -20, wy: 22.5, pole: 'down', lift: -0.9 },
+          { wx: -21, wy: 24, pole: 'down', lift: -0.3 },
         ],
         duration: 3.1,
         loop: true,
@@ -1044,9 +1043,9 @@ function getArmPoseCycle(
     }
     return {
       poses: [
-        { wx: -26, wy: 16, pole: 'down', lift: -0.2 },
-        { wx: -26, wy: 15, pole: 'down', lift: -0.8 },
-        { wx: -26, wy: 16, pole: 'down', lift: -0.2 },
+        { wx: -18, wy: 15, pole: 'down', lift: -0.2 },
+        { wx: -17, wy: 13.5, pole: 'down', lift: -0.8 },
+        { wx: -18, wy: 15, pole: 'down', lift: -0.2 },
       ],
       duration: 3.1,
       loop: true,
@@ -1110,22 +1109,23 @@ function getArmPoseCycle(
   }
   if (gesture === 'lookAtWatch') {
     if (side === 'left') {
-      // Left wrist held cleanly in front of chest so wristwatch faces up
+      // Left wrist raised clearly in front of chest so wristwatch faces up
       return {
         poses: [
-          { wx: -26, wy: 14, pole: 'down', lift: -0.8 },
-          { wx: -25, wy: 12.5, pole: 'down', lift: -1.2 },
-          { wx: -26, wy: 14, pole: 'down', lift: -0.8 },
+          { wx: -19, wy: 15, pole: 'down', lift: -0.8 },
+          { wx: -18, wy: 13.5, pole: 'down', lift: -1.2 },
+          { wx: -19, wy: 15, pole: 'down', lift: -0.8 },
         ],
         duration: 2.2,
         loop: true,
       };
     }
+    // Right arm gently bent aside near waist, avoiding hand overlap
     return {
       poses: [
-        { wx: -27, wy: 16, pole: 'down', lift: -0.6 },
-        { wx: -25, wy: 14, pole: 'down', lift: -0.9 },
-        { wx: -27, wy: 16, pole: 'down', lift: -0.6 },
+        { wx: -10, wy: 25, pole: 'down', lift: -0.4 },
+        { wx: -9, wy: 23.5, pole: 'down', lift: -0.8 },
+        { wx: -10, wy: 25, pole: 'down', lift: -0.4 },
       ],
       duration: 2.2,
       loop: true,
@@ -1135,23 +1135,23 @@ function getArmPoseCycle(
     if (isDominant) {
       return {
         poses: [
-          { wx: 15, wy: 24, pole: 'down', twist: 6, lift: -0.6, handLag: -2 },
-          { wx: 20, wy: 17, pole: 'down', twist: 10, lift: -1.2, handLag: 3 },
-          { wx: 16, wy: 22, pole: 'down', twist: 5, lift: -0.5, handLag: -2 },
-          { wx: 19, wy: 19, pole: 'down', twist: 9, lift: -1.0, handLag: 2 },
-          { wx: 15, wy: 24, pole: 'down', twist: 6, lift: -0.6, handLag: -2 },
+          { wx: 18, wy: 23, pole: 'down', twist: 6, lift: -0.8, handLag: -2 },
+          { wx: 24, wy: 14, pole: 'down', twist: 12, lift: -1.5, handLag: 4 },
+          { wx: 19, wy: 20, pole: 'down', twist: 5, lift: -0.6, handLag: -2 },
+          { wx: 23, wy: 16, pole: 'down', twist: 10, lift: -1.2, handLag: 3 },
+          { wx: 18, wy: 23, pole: 'down', twist: 6, lift: -0.8, handLag: -2 },
         ],
-        duration: 2.2,
+        duration: 2.0,
         loop: true,
       };
     }
     return {
       poses: [
-        { wx: -8, wy: 29, pole: 'down', lift: -0.4 },
-        { wx: -10, wy: 26, pole: 'down', lift: -0.8 },
-        { wx: -8, wy: 29, pole: 'down', lift: -0.4 },
+        { wx: -5, wy: 27, pole: 'down', lift: -0.4 },
+        { wx: -9, wy: 22, pole: 'down', lift: -0.9 },
+        { wx: -5, wy: 27, pole: 'down', lift: -0.4 },
       ],
-      duration: 2.2,
+      duration: 2.0,
       loop: true,
     };
   }
@@ -1167,7 +1167,21 @@ function getArmPoseCycle(
       loop: true,
     };
   }
-  if (isTalking) {
+  if (gesture === 'nod') {
+    if (isDominant) {
+      return {
+        poses: [
+          restA,
+          { wx: s(11, 4.2), wy: 37, pole: 'down', twist: 5, lift: -0.8 },
+          restA,
+        ],
+        duration: 1.5,
+        loop: true,
+      };
+    }
+    return { poses: [restA, restB, restA], duration: 2.4, loop: true };
+  }
+  if (isTalking || gesture === 'talk') {
     // Realistic ASYMMETRIC conversation: dominant hand gestures near waist/chest, off-hand stays calm near hip
     if (isDominant) {
       return {
@@ -1486,7 +1500,7 @@ function SeamlessBezArm({
         <path ref={forearmInkRef} d={initGeom.forearmInkD} fill={INK} />
 
         {/* Pass 2: Seamless sleeve fill on top — melts elbow & shoulder cleanly with zero self-intersection! */}
-        <circle cx="0" cy="0" r={SHOULDER_R + (side === 'right' ? 1.85 : 0)} fill={sleeveColor} />
+        <circle cx="0" cy="0" r={SHOULDER_R} fill={sleeveColor} />
         <path ref={upperFillRef} d={initGeom.upperFillD} fill={sleeveColor} />
         <circle ref={elbowFillRef} cx={initGeom.ex} cy={initGeom.ey} r={ELBOW_R} fill={sleeveColor} />
         <path ref={forearmFillRef} d={initGeom.forearmFillD} fill={sleeveColor} />
@@ -2359,8 +2373,9 @@ export function FullBodyCartoonCharacter({
       : isTalking
       ? -1.2
       : 0;
+  const reactGradUid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const headTilt = Number((baseHeadTilt * p.headTiltBias).toFixed(2));
-  const gradId = `fb2-${look.name.toLowerCase().replace(/[^a-z0-9]/g, '')}-${slotIndex}`;
+  const gradId = `fb2-${reactGradUid}-${slotIndex}`;
   const listenerNodAngle = facing === 'right' ? 2.8 : facing === 'left' ? -2.8 : 1.4;
   const breatheDuration = (3.1 + slotIndex * 0.35) * tempo;
 
@@ -2425,11 +2440,13 @@ export function FullBodyCartoonCharacter({
       ? 'point'
       : gesture === 'countFingers' && dominantSide !== 'left'
       ? 'point'
-      : gesture === 'doubleWave' ||
+      : (gesture === 'wave' && dominantSide === 'left') ||
+        gesture === 'doubleWave' ||
         gesture === 'cheer' ||
         gesture === 'clap' ||
-        gesture === 'countFingers' ||
+        (gesture === 'countFingers' && dominantSide === 'left') ||
         (gesture === 'explain' && dominantSide === 'left') ||
+        (gesture === 'talk' && dominantSide === 'left') ||
         gesture === 'shrug' ||
         gesture === 'reactSurprise' ||
         gesture === 'dance' ||
@@ -2453,12 +2470,13 @@ export function FullBodyCartoonCharacter({
       ? 'point'
       : gesture === 'countFingers' && dominantSide !== 'right'
       ? 'point'
-      : gesture === 'wave' ||
+      : (gesture === 'wave' && dominantSide === 'right') ||
         gesture === 'doubleWave' ||
         gesture === 'cheer' ||
         gesture === 'clap' ||
-        gesture === 'countFingers' ||
+        (gesture === 'countFingers' && dominantSide === 'right') ||
         (gesture === 'explain' && dominantSide === 'right') ||
+        (gesture === 'talk' && dominantSide === 'right') ||
         gesture === 'shrug' ||
         gesture === 'reactSurprise' ||
         gesture === 'dance' ||
@@ -2630,9 +2648,9 @@ export function FullBodyCartoonCharacter({
             cy="34%"
             r="68%"
           >
-            <stop offset="0%" stopColor="#FFF0E3" stopOpacity="0.35" />
-            <stop offset="45%" stopColor={look.skinBase} />
-            <stop offset="100%" stopColor={look.skinShadow} />
+            <stop offset="0%" stopColor={look.skinBase} stopOpacity="1" />
+            <stop offset="68%" stopColor={look.skinBase} stopOpacity="1" />
+            <stop offset="100%" stopColor={look.skinShadow} stopOpacity="1" />
           </radialGradient>
 
           <linearGradient id={`${gradId}-skin-lin`} x1="0" y1="0" x2="1" y2="0.4">
@@ -2785,7 +2803,7 @@ export function FullBodyCartoonCharacter({
               hipY={170}
               pantsFill={`url(#${gradId}-pants)`}
               pantsShade={look.pantsShade}
-              skinFill={look.skinShadow}
+              skinFill={look.skinBase}
               shoePrimary={look.shoePrimary}
               shoeAccent={outfitTheme === 'sporty' ? '#EAB308' : look.shoeAccent}
               isSkirt={look.isSkirt}
@@ -3064,11 +3082,11 @@ export function FullBodyCartoonCharacter({
               {/* Left Continuous 2-Pass IK Arm (zero elbow kink or snap!) */}
               <SeamlessBezArm
                 side="left"
-                shoulderX={48}
-                shoulderY={122}
+                shoulderX={47}
+                shoulderY={123}
                 sleeveColor={lightFrom === 'right' ? look.outfitShade : look.outfitPrimary}
                 cuffColor={outfitTheme === 'sporty' ? '#EAB308' : look.outfitShade}
-                skinFill={lightFrom === 'right' ? look.skinShadow : look.skinBase}
+                skinFill={look.skinBase}
                 skinShade={look.skinShadow}
                 rimColor={rimColor}
                 showRim={lightFrom === 'left'}
@@ -3085,7 +3103,7 @@ export function FullBodyCartoonCharacter({
 
               {/* Sculpted Torso with Soft Cylindrical Shading & Ribbed Hem */}
               <path
-                d="M42 169 C41 129, 48 112, 80 112 C112 112, 119 129, 118 169 Z"
+                d="M46 169 C45 133, 50 113, 80 113 C110 113, 115 133, 114 169 Z"
                 fill={`url(#${gradId}-outfit)`}
                 stroke={INK}
                 strokeWidth="2.2"
@@ -3093,7 +3111,7 @@ export function FullBodyCartoonCharacter({
               />
               {/* Soft sweater ribbed waist hem */}
               <path
-                d="M42.5 162.5 Q80 165.5 117.5 162.5 L117.8 169 Q80 171.5 42.2 169 Z"
+                d="M46.5 162.5 Q80 165.5 113.5 162.5 L113.8 169 Q80 171.5 46.2 169 Z"
                 fill={look.outfitShade}
                 stroke={INK}
                 strokeWidth="1.5"
@@ -3103,8 +3121,8 @@ export function FullBodyCartoonCharacter({
               <path
                 d={
                   lightFrom === 'right'
-                    ? 'M102 116 C113 122, 115 135, 115.5 152'
-                    : 'M58 116 C47 122, 45 135, 44.5 152'
+                    ? 'M100 117 C110 123, 111.5 135, 112 152'
+                    : 'M60 117 C50 123, 48.5 135, 48 152'
                 }
                 fill="none"
                 stroke={rimColor}
@@ -3117,8 +3135,8 @@ export function FullBodyCartoonCharacter({
               <g>
                 {/* Inner shirt/sweater neckline opening shadow behind neck base */}
                 <path d="M64 113 Q80 123 96 113 Q80 108 64 113 Z" fill={look.outfitShade} opacity="0.55" />
-                {/* Neck cylinder extending from deep behind chin (y=88) deep into garment collar (y=124) */}
-                <path d="M71.5 88 L88.5 88 L90 124 L70 124 Z" fill={`url(#${gradId}-skin-lin)`} />
+                {/* Neck cylinder extending from deep behind chin (y=88) cleanly into garment collar (y=119) */}
+                <path d="M71.5 88 L88.5 88 L89.5 119 L70.5 119 Z" fill={`url(#${gradId}-skin-lin)`} />
                 {/* Side ink edges only — zero top/bottom horizontal line! */}
                 <path
                   d="M71.5 92 L70.6 114.5 M88.5 92 L89.4 114.5"
@@ -3387,11 +3405,11 @@ export function FullBodyCartoonCharacter({
               {/* Right Continuous 2-Pass IK Arm + Held Prop */}
               <SeamlessBezArm
                 side="right"
-                shoulderX={112}
-                shoulderY={122}
+                shoulderX={113}
+                shoulderY={123}
                 sleeveColor={lightFrom === 'right' ? look.outfitPrimary : look.outfitShade}
                 cuffColor={outfitTheme === 'sporty' ? '#EAB308' : look.outfitShade}
-                skinFill={lightFrom === 'right' ? look.skinBase : look.skinShadow}
+                skinFill={look.skinBase}
                 skinShade={look.skinShadow}
                 rimColor={rimColor}
                 showRim={lightFrom === 'right'}
