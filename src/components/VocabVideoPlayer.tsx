@@ -1,20 +1,36 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  Camera,
+  Captions,
   ChevronLeft,
   ChevronRight,
   Clapperboard,
+  CloudRain,
+  CloudSun,
+  Eye,
   FileText,
+  Leaf,
+  Maximize2,
+  Minimize2,
   Pause,
+  PenLine,
   Play,
   RotateCcw,
+  Search,
+  Snowflake,
   Sparkles,
+  Star,
+  Sun,
   Trophy,
   Users,
   Volume2,
+  VolumeX,
+  X,
 } from 'lucide-react';
 import type { AccentCode, DeckType, VocabItem } from '../data/flyersDecks';
 import {
+  getSharedAudioAmplitude,
   getSharedAudioCurrentTime,
   playItemSegmentPromise,
   preloadDictationAudio,
@@ -24,11 +40,40 @@ import { splitExampleHighlights } from '../utils/highlightExample';
 import { formatSecLabel } from '../utils/passageParser';
 import { playCelebrationFanfareFx } from '../utils/soundFx';
 import { speakEnglishPromise, stopSpeaking, formatPos } from '../utils/speech';
+import {
+  type LoopMode,
+  type ShadowPauseSec,
+  type SubtitleMode,
+  loadVideoStudyPrefs,
+  saveVideoStudyPrefs,
+  toggleStarredId,
+} from '../utils/videoStudyStorage';
 import { CastShowcasePanel } from './CastShowcasePanel';
-import { DictationCartoonStage } from './DictationCartoonStage';
+import { DictationCartoonStage, type SceneTransitionStyle } from './DictationCartoonStage';
+import {
+  type ResolvedWeather,
+  SceneWeatherLayer,
+  WEATHER_BADGES,
+  WEATHER_LABELS,
+  WEATHER_ORDER,
+  type WeatherMode,
+  getWeatherStageGradient,
+  resolveWeather,
+} from './SceneWeatherLayer';
 import { FireworksOverlay } from './FireworksOverlay';
+import {
+  ClickableSentence,
+  LoopControlButton,
+  RoleplaySelector,
+  ShadowingControl,
+  ShortcutHintsBar,
+  SubtitleModeBar,
+  VIDEO_SPEED_OPTIONS,
+  isTypingTarget,
+} from './VideoStudyControls';
 
 interface VocabVideoPlayerProps {
+  deckId: string;
   items: VocabItem[];
   deckTitle: string;
   deckType?: DeckType;
@@ -37,7 +82,17 @@ interface VocabVideoPlayerProps {
   currentIndex: number;
   onIndexChange: (index: number) => void;
   onProgress?: (watchedCount: number, completed: boolean) => void;
+  onPracticeLine?: (index: number) => void;
 }
+
+const TRANSITION_ORDER: SceneTransitionStyle[] = ['auto', 'iris', 'swipe', 'fade', 'none'];
+const TRANSITION_LABELS: Record<SceneTransitionStyle, string> = {
+  auto: 'Tự động',
+  iris: 'Mở tròn',
+  swipe: 'Trượt',
+  fade: 'Mờ dần',
+  none: 'Tắt',
+};
 
 function waitMs(ms: number, signal: AbortSignal): Promise<boolean> {
   return new Promise((resolve) => {
@@ -58,6 +113,7 @@ function waitMs(ms: number, signal: AbortSignal): Promise<boolean> {
 }
 
 export function VocabVideoPlayer({
+  deckId,
   items,
   deckTitle,
   deckType = 'vocab',
@@ -66,26 +122,165 @@ export function VocabVideoPlayer({
   currentIndex,
   onIndexChange,
   onProgress,
+  onPracticeLine,
 }: VocabVideoPlayerProps) {
   const isDictation = deckType === 'dictation';
+  const initialPrefs = useMemo(() => loadVideoStudyPrefs(deckId), [deckId]);
+
   const [isPlaying, setIsPlaying] = useState(false);
   const [isReplayingSingle, setIsReplayingSingle] = useState(false);
   const [dictationStyle, setDictationStyle] = useState<'cartoon' | 'subtitle'>('cartoon');
-  const [rate, setRate] = useState<number>(0.92);
+  const [rate, setRate] = useState<number>(initialPrefs.playbackRate);
+  const [subtitleMode, setSubtitleMode] = useState<SubtitleMode>(initialPrefs.subtitleMode);
+  const [loopMode, setLoopMode] = useState<LoopMode>('off');
+  const [shadowPauseSec, setShadowPauseSec] = useState<ShadowPauseSec>(initialPrefs.shadowPauseSec);
+  const [starredIds, setStarredIds] = useState<string[]>(initialPrefs.starredIds);
+  const [roleplaySpeaker, setRoleplaySpeaker] = useState<string | null>(null);
+  const [revealRoleplayText, setRevealRoleplayText] = useState<boolean>(false);
   const [readExample, setReadExample] = useState<boolean>(true);
-  const [showViSub, setShowViSub] = useState<boolean>(true);
-  const [stagePhase, setStagePhase] = useState<'idle' | 'word' | 'example' | 'ended'>('idle');
+  const [stagePhase, setStagePhase] = useState<'idle' | 'word' | 'example' | 'shadow' | 'ended'>('idle');
+  const [shadowCountdown, setShadowCountdown] = useState<number | null>(null);
   const [maxWatchedCount, setMaxWatchedCount] = useState<number>(0);
   const [hasInteracted, setHasInteracted] = useState<boolean>(false);
   const [celebrationKey, setCelebrationKey] = useState<number>(0);
   const [segmentProgress, setSegmentProgress] = useState<number>(0);
+  const [audioAmplitude, setAudioAmplitude] = useState<number | null>(null);
+  const [cameraMode, setCameraMode] = useState<'dynamic' | 'wide'>('dynamic');
+  const [transitionStyle, setTransitionStyle] = useState<SceneTransitionStyle>('auto');
+  const [weatherMode, setWeatherMode] = useState<WeatherMode>('auto');
+  const handleCycleTransition = useCallback(() => {
+    setTransitionStyle((prev) => {
+      const idx = TRANSITION_ORDER.indexOf(prev);
+      return TRANSITION_ORDER[(idx + 1) % TRANSITION_ORDER.length];
+    });
+  }, []);
+  const handleCycleWeather = useCallback(() => {
+    setWeatherMode((prev) => {
+      const idx = WEATHER_ORDER.indexOf(prev);
+      return WEATHER_ORDER[(idx + 1) % WEATHER_ORDER.length];
+    });
+  }, []);
+  const [isNativeFullscreen, setIsNativeFullscreen] = useState<boolean>(false);
+  const [isCssFullscreen, setIsCssFullscreen] = useState<boolean>(false);
   const [showCast, setShowCast] = useState<boolean>(false);
-  const prevPhaseRef = useRef<'idle' | 'word' | 'example' | 'ended'>('idle');
+  const [showList, setShowList] = useState<boolean>(false);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [speakerFilter, setSpeakerFilter] = useState<string>('all');
+  const [onlyStarred, setOnlyStarred] = useState<boolean>(false);
+
+  const stageWrapperRef = useRef<HTMLDivElement | null>(null);
+  const prevPhaseRef = useRef<'idle' | 'word' | 'example' | 'shadow' | 'ended'>('idle');
   const singleReplayCtrlRef = useRef<AbortController | null>(null);
+  const singleLoopPendingRef = useRef<boolean>(false);
+  const shadowContinueRef = useRef<(() => void) | null>(null);
+  const isFullscreen = isNativeFullscreen || isCssFullscreen;
 
   const safeIndex = Math.min(Math.max(0, currentIndex), Math.max(0, items.length - 1));
   const currentItem = items[safeIndex];
   const isActivelySpeaking = (isPlaying && stagePhase === 'word') || isReplayingSingle;
+  const resolvedVideoWeather = useMemo<ResolvedWeather>(
+    () => resolveWeather(weatherMode, currentItem?.en ?? '', currentItem?.vi, null, deckTitle),
+    [weatherMode, currentItem?.en, currentItem?.vi, deckTitle]
+  );
+  const WeatherIcon =
+    resolvedVideoWeather === 'rain'
+      ? CloudRain
+      : resolvedVideoWeather === 'autumn'
+      ? Leaf
+      : resolvedVideoWeather === 'snow'
+      ? Snowflake
+      : resolvedVideoWeather === 'sunny'
+      ? Sun
+      : CloudSun;
+  const getVideoSlideMotion = (style: SceneTransitionStyle) => {
+    if (style === 'none') {
+      return { initial: { opacity: 1 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0.01 } };
+    }
+    if (style === 'iris') {
+      return {
+        initial: { opacity: 0, clipPath: 'circle(10% at 50% 50%)', scale: 0.94 },
+        animate: { opacity: 1, clipPath: 'circle(100% at 50% 50%)', scale: 1 },
+        exit: { opacity: 0, scale: 1.03 },
+        transition: { duration: 0.52, ease: [0.22, 1, 0.36, 1] as const },
+      };
+    }
+    if (style === 'swipe') {
+      return {
+        initial: { opacity: 0, x: 46 },
+        animate: { opacity: 1, x: 0 },
+        exit: { opacity: 0, x: -46 },
+        transition: { duration: 0.38, ease: [0.22, 1, 0.36, 1] as const },
+      };
+    }
+    if (style === 'auto') {
+      return safeIndex % 2 === 0
+        ? {
+            initial: { opacity: 0, y: 14, scale: 0.97 },
+            animate: { opacity: 1, y: 0, scale: 1 },
+            exit: { opacity: 0, y: -14, scale: 0.98 },
+            transition: { duration: 0.36, ease: [0.22, 1, 0.36, 1] as const },
+          }
+        : {
+            initial: { opacity: 0, x: 32 },
+            animate: { opacity: 1, x: 0 },
+            exit: { opacity: 0, x: -32 },
+            transition: { duration: 0.36, ease: [0.22, 1, 0.36, 1] as const },
+          };
+    }
+    return {
+      initial: { opacity: 0, scale: 0.985 },
+      animate: { opacity: 1, scale: 1 },
+      exit: { opacity: 0, scale: 0.99 },
+      transition: { duration: 0.36, ease: 'easeOut' as const },
+    };
+  };
+  const videoSlideMotion = getVideoSlideMotion(transitionStyle);
+
+  const uniqueSpeakers = useMemo(() => {
+    const list: string[] = [];
+    for (const it of items) {
+      const sp = it.speaker?.trim();
+      if (sp && !list.some((x) => x.toLowerCase() === sp.toLowerCase())) {
+        list.push(sp);
+      }
+    }
+    return list;
+  }, [items]);
+
+  const isRoleplayTurn = Boolean(
+    isDictation &&
+      roleplaySpeaker &&
+      currentItem?.speaker &&
+      currentItem.speaker.trim().toLowerCase() === roleplaySpeaker.trim().toLowerCase()
+  );
+
+  // Sync prefs when switching deck
+  useEffect(() => {
+    const p = loadVideoStudyPrefs(deckId);
+    setRate(p.playbackRate);
+    setSubtitleMode(p.subtitleMode);
+    setShadowPauseSec(p.shadowPauseSec);
+    setStarredIds(p.starredIds);
+    setLoopMode('off');
+    setRoleplaySpeaker(null);
+    setSpeakerFilter('all');
+    setOnlyStarred(false);
+    setSearchQuery('');
+  }, [deckId]);
+
+  useEffect(() => {
+    saveVideoStudyPrefs(deckId, {
+      subtitleMode,
+      playbackRate: rate,
+      shadowPauseSec,
+      starredIds,
+      lastItemIndex: safeIndex,
+    });
+  }, [deckId, subtitleMode, rate, shadowPauseSec, starredIds, safeIndex]);
+
+  useEffect(() => {
+    setRevealRoleplayText(false);
+  }, [currentItem?.id, roleplaySpeaker]);
 
   useEffect(() => {
     if (stagePhase === 'ended' && prevPhaseRef.current !== 'ended') {
@@ -107,6 +302,8 @@ export function VocabVideoPlayer({
 
   useEffect(() => {
     if (!isPlaying || !currentItem) {
+      setShadowCountdown(null);
+      shadowContinueRef.current = null;
       setStagePhase((prev) => (prev === 'ended' ? 'ended' : 'idle'));
       return;
     }
@@ -115,18 +312,40 @@ export function VocabVideoPlayer({
     const { signal } = controller;
 
     const runSlide = async () => {
+      setShadowCountdown(null);
+      shadowContinueRef.current = null;
       setStagePhase('word');
+
+      const roleplayTurnNow = Boolean(
+        isDictation &&
+          roleplaySpeaker &&
+          currentItem.speaker &&
+          currentItem.speaker.trim().toLowerCase() === roleplaySpeaker.trim().toLowerCase()
+      );
+
       if (isDictation) {
-        await playItemSegmentPromise({
-          item: currentItem,
-          audioUrl,
-          accent,
-          rate,
-          signal,
-        });
-        if (signal.aborted) return;
-        const okPause = await waitMs(110, signal);
-        if (!okPause || signal.aborted) return;
+        if (roleplayTurnNow) {
+          // Silent pause matching natural sentence duration so student reads aloud
+          const spanSec =
+            typeof currentItem.startSec === 'number' &&
+            typeof currentItem.endSec === 'number' &&
+            currentItem.endSec > currentItem.startSec
+              ? currentItem.endSec - currentItem.startSec
+              : Math.max(2, currentItem.en.length * 0.085);
+          const ok = await waitMs(Math.round((spanSec * 1000) / Math.max(rate, 0.5)), signal);
+          if (!ok || signal.aborted) return;
+        } else {
+          await playItemSegmentPromise({
+            item: currentItem,
+            audioUrl,
+            accent,
+            rate,
+            signal,
+          });
+          if (signal.aborted) return;
+          const okPause = await waitMs(110, signal);
+          if (!okPause || signal.aborted) return;
+        }
       } else {
         await speakEnglishPromise(currentItem.en, rate, signal);
         if (signal.aborted) return;
@@ -147,6 +366,71 @@ export function VocabVideoPlayer({
         }
       }
 
+      // Loop handling
+      if (loopMode === 'infinite') {
+        await waitMs(220, signal);
+        if (signal.aborted) return;
+        runSlide();
+        return;
+      }
+      if (loopMode === 'single' && singleLoopPendingRef.current) {
+        singleLoopPendingRef.current = false;
+        await waitMs(220, signal);
+        if (signal.aborted) return;
+        runSlide();
+        return;
+      }
+
+      // Shadowing pause handling
+      if (shadowPauseSec !== 0) {
+        setStagePhase('shadow');
+        if (shadowPauseSec === -1) {
+          setShadowCountdown(null);
+          await new Promise<void>((resolve) => {
+            const onAbort = () => {
+              shadowContinueRef.current = null;
+              resolve();
+            };
+            signal.addEventListener('abort', onAbort, { once: true });
+            shadowContinueRef.current = () => {
+              signal.removeEventListener('abort', onAbort);
+              shadowContinueRef.current = null;
+              resolve();
+            };
+          });
+          if (signal.aborted) return;
+        } else {
+          let skipped = false;
+          for (let s = shadowPauseSec; s > 0; s -= 1) {
+            if (signal.aborted || skipped) break;
+            setShadowCountdown(s);
+            const ok = await new Promise<boolean>((resolve) => {
+              const timer = window.setTimeout(() => {
+                signal.removeEventListener('abort', onAbort);
+                shadowContinueRef.current = null;
+                resolve(true);
+              }, 1000);
+              const onAbort = () => {
+                window.clearTimeout(timer);
+                shadowContinueRef.current = null;
+                resolve(false);
+              };
+              signal.addEventListener('abort', onAbort, { once: true });
+              shadowContinueRef.current = () => {
+                window.clearTimeout(timer);
+                signal.removeEventListener('abort', onAbort);
+                shadowContinueRef.current = null;
+                skipped = true;
+                resolve(true);
+              };
+            });
+            if (!ok || signal.aborted) return;
+          }
+          setShadowCountdown(null);
+        }
+      }
+
+      singleLoopPendingRef.current = loopMode === 'single';
       if (safeIndex + 1 < items.length) {
         onIndexChange(safeIndex + 1);
       } else {
@@ -155,10 +439,11 @@ export function VocabVideoPlayer({
       }
     };
 
-    runSlide();
+    void runSlide();
 
     return () => {
       controller.abort();
+      shadowContinueRef.current = null;
       stopDictationAudio();
     };
   }, [
@@ -172,6 +457,9 @@ export function VocabVideoPlayer({
     isDictation,
     audioUrl,
     accent,
+    loopMode,
+    shadowPauseSec,
+    roleplaySpeaker,
   ]);
 
   useEffect(() => {
@@ -181,12 +469,14 @@ export function VocabVideoPlayer({
   }, [isDictation, audioUrl]);
 
   useEffect(() => {
-    if (!isDictation || !isActivelySpeaking || !currentItem) {
+    if (!isDictation || !isActivelySpeaking || !currentItem || isRoleplayTurn) {
       setSegmentProgress(0);
+      setAudioAmplitude(null);
       return;
     }
 
     setSegmentProgress(0);
+    setAudioAmplitude(null);
     const startedAt = Date.now();
     const hasAudioSlice =
       Boolean(audioUrl) &&
@@ -201,25 +491,36 @@ export function VocabVideoPlayer({
       ? (sliceSpan * 1000) / Math.max(rate, 0.5)
       : Math.max(1200, (currentItem.en.length * 80) / Math.max(rate, 0.5));
 
-    const timer = window.setInterval(() => {
-      if (hasAudioSlice) {
-        const cur = getSharedAudioCurrentTime();
-        if (cur !== null) {
-          const ratio = Math.min(1, Math.max(0, (cur - startSec) / sliceSpan));
-          setSegmentProgress(ratio);
-          return;
+    let rafId = 0;
+    let lastTick = 0;
+    const tick = (now: number) => {
+      if (now - lastTick >= 35) {
+        lastTick = now;
+        if (hasAudioSlice) {
+          const cur = getSharedAudioCurrentTime();
+          if (cur !== null) {
+            const ratio = Math.min(1, Math.max(0, (cur - startSec) / sliceSpan));
+            setSegmentProgress(ratio);
+            setAudioAmplitude(getSharedAudioAmplitude());
+            rafId = window.requestAnimationFrame(tick);
+            return;
+          }
         }
+        const elapsed = Date.now() - startedAt;
+        setSegmentProgress(Math.min(0.98, Math.max(0, elapsed / estDurationMs)));
+        setAudioAmplitude(null);
       }
-      const elapsed = Date.now() - startedAt;
-      setSegmentProgress(Math.min(0.98, Math.max(0, elapsed / estDurationMs)));
-    }, 60);
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
 
     return () => {
-      window.clearInterval(timer);
+      window.cancelAnimationFrame(rafId);
     };
   }, [
     isDictation,
     isActivelySpeaking,
+    isRoleplayTurn,
     currentItem?.id,
     currentItem?.startSec,
     currentItem?.endSec,
@@ -236,25 +537,16 @@ export function VocabVideoPlayer({
     };
   }, []);
 
-  if (!currentItem) {
-    return (
-      <div className="bg-white border border-slate-200 rounded-xl p-8 text-center">
-        <p className="text-sm text-slate-600">Chưa có nội dung để phát.</p>
-      </div>
-    );
-  }
-
-  const progressPercent = Math.round(((safeIndex + 1) / items.length) * 100);
-  const exampleSegments = currentItem.example
-    ? splitExampleHighlights(currentItem.example, currentItem)
-    : [];
-  const isCartoonStage = isDictation && dictationStyle === 'cartoon';
-
-  const handleTogglePlay = () => {
+  const handleTogglePlay = useCallback(() => {
     setHasInteracted(true);
     singleReplayCtrlRef.current?.abort();
     setIsReplayingSingle(false);
+    if (stagePhase === 'shadow' && shadowContinueRef.current) {
+      shadowContinueRef.current();
+      return;
+    }
     if (stagePhase === 'ended') {
+      singleLoopPendingRef.current = loopMode === 'single';
       onIndexChange(0);
       setStagePhase('word');
       setIsPlaying(true);
@@ -264,20 +556,28 @@ export function VocabVideoPlayer({
       stopDictationAudio();
       setIsPlaying(false);
     } else {
+      singleLoopPendingRef.current = loopMode === 'single';
       setIsPlaying(true);
     }
-  };
+  }, [isPlaying, loopMode, onIndexChange, stagePhase]);
 
-  const handleJump = (nextIdx: number) => {
-    setHasInteracted(true);
-    singleReplayCtrlRef.current?.abort();
-    setIsReplayingSingle(false);
-    stopDictationAudio();
-    setStagePhase('idle');
-    onIndexChange(Math.min(Math.max(0, nextIdx), items.length - 1));
-  };
+  const handleJump = useCallback(
+    (nextIdx: number) => {
+      setHasInteracted(true);
+      singleReplayCtrlRef.current?.abort();
+      setIsReplayingSingle(false);
+      stopDictationAudio();
+      setShadowCountdown(null);
+      shadowContinueRef.current = null;
+      singleLoopPendingRef.current = loopMode === 'single';
+      setStagePhase('idle');
+      onIndexChange(Math.min(Math.max(0, nextIdx), items.length - 1));
+    },
+    [items.length, loopMode, onIndexChange]
+  );
 
-  const handleReplaySlide = () => {
+  const handleReplaySlide = useCallback(() => {
+    if (!currentItem) return;
     setHasInteracted(true);
     singleReplayCtrlRef.current?.abort();
     stopDictationAudio();
@@ -302,507 +602,1185 @@ export function VocabVideoPlayer({
         }
       });
     } else {
-      speakEnglishPromise(currentItem.en, rate);
+      void speakEnglishPromise(currentItem.en, rate);
     }
-  };
+  }, [accent, audioUrl, currentItem, isDictation, isPlaying, rate]);
+
+  const handleCycleLoop = useCallback(() => {
+    setLoopMode((prev) => {
+      const next: LoopMode = prev === 'off' ? 'single' : prev === 'single' ? 'infinite' : 'off';
+      singleLoopPendingRef.current = next === 'single';
+      return next;
+    });
+  }, []);
+
+  const handleToggleStar = useCallback((id: string) => {
+    setStarredIds((prev) => toggleStarredId(prev, id));
+  }, []);
+
+  const handleToggleFullscreen = useCallback(async () => {
+    if (document.fullscreenElement) {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        setIsNativeFullscreen(false);
+      }
+      setIsCssFullscreen(false);
+      return;
+    }
+    if (isCssFullscreen) {
+      setIsCssFullscreen(false);
+      return;
+    }
+    const target = stageWrapperRef.current;
+    if (target && typeof target.requestFullscreen === 'function') {
+      try {
+        await target.requestFullscreen();
+        return;
+      } catch {
+        // Fallback cleanly to CSS viewport overlay when iframe blocks native fullscreen
+      }
+    }
+    setIsCssFullscreen(true);
+  }, [isCssFullscreen]);
+
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      const active = Boolean(document.fullscreenElement && document.fullscreenElement === stageWrapperRef.current);
+      setIsNativeFullscreen(active);
+      if (active) setIsCssFullscreen(false);
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, []);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isTypingTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.code === 'Escape' && isCssFullscreen) {
+        e.preventDefault();
+        setIsCssFullscreen(false);
+        return;
+      }
+      if (e.code === 'Space') {
+        e.preventDefault();
+        handleTogglePlay();
+      } else if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        if (safeIndex > 0) handleJump(safeIndex - 1);
+      } else if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        if (safeIndex < items.length - 1) handleJump(safeIndex + 1);
+      } else if (e.code === 'KeyR') {
+        e.preventDefault();
+        handleReplaySlide();
+      } else if (e.code === 'KeyL') {
+        e.preventDefault();
+        handleCycleLoop();
+      } else if (e.code === 'KeyF') {
+        e.preventDefault();
+        void handleToggleFullscreen();
+      } else if (e.code === 'KeyE') {
+        e.preventDefault();
+        setSubtitleMode((m) =>
+          m === 'both' ? 'vi' : m === 'vi' ? 'both' : m === 'en' ? 'blind' : 'en'
+        );
+      } else if (e.code === 'KeyV') {
+        e.preventDefault();
+        setSubtitleMode((m) =>
+          m === 'both' ? 'en' : m === 'en' ? 'both' : m === 'vi' ? 'blind' : 'vi'
+        );
+      } else if (e.code === 'KeyM' && currentItem) {
+        e.preventDefault();
+        handleToggleStar(currentItem.id);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    currentItem,
+    handleCycleLoop,
+    handleJump,
+    handleReplaySlide,
+    handleToggleFullscreen,
+    handleTogglePlay,
+    handleToggleStar,
+    isCssFullscreen,
+    items.length,
+    safeIndex,
+  ]);
+
+  const starredSet = useMemo(() => new Set(starredIds), [starredIds]);
+  const filteredEntries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return items
+      .map((item, idx) => ({ item, idx }))
+      .filter(({ item }) => {
+        if (onlyStarred && !starredSet.has(item.id)) return false;
+        if (
+          speakerFilter !== 'all' &&
+          (item.speaker || '').trim().toLowerCase() !== speakerFilter.toLowerCase()
+        ) {
+          return false;
+        }
+        if (q) {
+          const hay = `${item.en} ${item.vi} ${item.speaker || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+  }, [items, onlyStarred, searchQuery, speakerFilter, starredSet]);
+
+  if (!currentItem) {
+    return (
+      <div className="bg-white border border-slate-200 rounded-xl p-8 text-center">
+        <p className="text-sm text-slate-600">Chưa có nội dung để phát.</p>
+      </div>
+    );
+  }
+
+  const progressPercent = Math.round(((safeIndex + 1) / items.length) * 100);
+  const exampleSegments = currentItem.example
+    ? splitExampleHighlights(currentItem.example, currentItem)
+    : [];
+  const isCartoonStage = isDictation && dictationStyle === 'cartoon';
+  const showEnSub = subtitleMode === 'both' || subtitleMode === 'en';
+  const showViSub = subtitleMode === 'both' || subtitleMode === 'vi';
+  const isCurrentStarred = starredSet.has(currentItem.id);
+  const shouldBlurRoleplay = isRoleplayTurn && !revealRoleplayText;
 
   return (
     <>
       <FireworksOverlay active={stagePhase === 'ended'} triggerKey={celebrationKey} />
       <section className="bg-white border border-slate-200 rounded-xl p-3 sm:p-5 space-y-3.5">
         <div
-          className={`relative w-full rounded-2xl overflow-hidden shadow-md flex flex-col justify-between ${
-            isCartoonStage
-              ? 'bg-[#2D2118] text-white border border-amber-950/20'
-              : 'min-h-[360px] sm:aspect-video bg-gradient-to-br from-[#0B2545] via-[#133C68] to-[#1769AA] text-white'
+          ref={stageWrapperRef}
+          className={`relative flex flex-col overflow-hidden ${
+            isFullscreen
+              ? 'fixed inset-0 z-50 bg-[#1B140F] text-white justify-between p-2 sm:p-4 rounded-none'
+              : `w-full rounded-2xl shadow-md justify-between ${
+                  isCartoonStage
+                    ? 'bg-[#2D2118] text-white border border-amber-950/20'
+                    : 'min-h-[360px] sm:aspect-video bg-gradient-to-br from-[#0B2545] via-[#133C68] to-[#1769AA] text-white'
+                }`
           }`}
         >
-        {!isCartoonStage && (
-          <>
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -top-20 -right-20 w-72 h-72 rounded-full bg-sky-400/15 blur-3xl"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -bottom-24 -left-20 w-72 h-72 rounded-full bg-indigo-400/15 blur-3xl"
-            />
-          </>
-        )}
-
-        {/* Top video overlay header */}
-        <div
-          className={`${
-            isCartoonStage ? 'absolute top-0 inset-x-0' : 'relative'
-          } z-30 px-3.5 sm:px-6 pt-3 sm:pt-4 flex flex-wrap items-center justify-between gap-2`}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <span
-              className={`px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold truncate ${
-                isCartoonStage
-                  ? 'bg-[#FFFDF8]/92 text-[#36241B] border border-[#36241B]/20 shadow-xs'
-                  : 'bg-[#0B1220]/75 backdrop-blur-xs text-white border border-white/20'
-              }`}
-            >
-              {deckTitle}
-            </span>
-            <span
-              className={`text-[11px] sm:text-xs font-mono font-bold tabular-nums shrink-0 ${
-                isCartoonStage
-                  ? 'px-2 py-0.5 rounded-md bg-[#FFFDF8]/88 text-[#36241B] border border-[#36241B]/15'
-                  : 'px-2 py-0.5 rounded-md bg-[#0B1220]/75 text-white border border-white/20'
-              }`}
-            >
-              {safeIndex + 1}/{items.length}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-            {isDictation && (
-              <button
-                type="button"
-                onClick={() => setShowCast(true)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap border ${
-                  isCartoonStage
-                    ? 'bg-[#FFFDF8]/92 text-[#36241B] border-[#36241B]/20 hover:bg-white shadow-xs'
-                    : 'bg-[#0B1220]/75 text-sky-100 border-white/25 hover:bg-[#0B1220]/90'
-                }`}
-              >
-                <Users className="w-3 h-3" />
-                <span className="hidden sm:inline">Dàn diễn viên</span>
-                <span className="sm:hidden">Diễn viên</span>
-              </button>
-            )}
-            {isDictation && (
+          <div
+            style={!isCartoonStage ? { background: getWeatherStageGradient(resolvedVideoWeather) } : undefined}
+            className={`relative flex flex-col justify-between overflow-hidden transition-[background] duration-700 ${
+              isFullscreen
+                ? isCartoonStage
+                  ? 'w-full max-w-[min(100%,calc((100vh-118px)*1376/768))] mx-auto my-auto rounded-2xl bg-[#2D2118] shadow-2xl border border-amber-100/15'
+                  : 'flex-1 min-h-0 w-full max-w-6xl mx-auto rounded-2xl shadow-2xl'
+                : 'w-full flex-1'
+            }`}
+          >
+          {!isCartoonStage && (
+            <>
               <div
-                role="group"
-                aria-label="Chế độ hiển thị"
-                className={`inline-flex items-center p-0.5 rounded-lg border ${
-                  isCartoonStage
-                    ? 'bg-[#FFFDF8]/92 border-[#36241B]/20 shadow-xs'
-                    : 'bg-[#0B1220]/75 border-white/20 backdrop-blur-xs'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => setDictationStyle('subtitle')}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap ${
-                    dictationStyle === 'subtitle'
-                      ? isCartoonStage
-                        ? 'bg-[#36241B] text-[#FFFDF8]'
-                        : 'bg-white text-[#1A3A5C]'
-                      : isCartoonStage
-                      ? 'text-[#36241B]/75 hover:text-[#36241B]'
-                      : 'text-sky-100/85 hover:text-white'
-                  }`}
-                >
-                  <FileText className="w-3 h-3" />
-                  Phụ đề
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDictationStyle('cartoon')}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap ${
-                    dictationStyle === 'cartoon'
-                      ? 'bg-[#FBBF24] text-[#36241B]'
-                      : isCartoonStage
-                      ? 'text-[#36241B]/75 hover:text-[#36241B]'
-                      : 'text-sky-100/85 hover:text-white'
-                  }`}
-                >
-                  <Clapperboard className="w-3 h-3" />
-                  2D
-                </button>
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-20 -right-20 w-72 h-72 rounded-full bg-sky-400/15 blur-3xl"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-24 -left-20 w-72 h-72 rounded-full bg-indigo-400/15 blur-3xl"
+              />
+              <div className="pointer-events-none absolute inset-0 z-0">
+                <SceneWeatherLayer weather={resolvedVideoWeather} variant="video" />
               </div>
-            )}
-
-            {isDictation ? (
-              <button
-                type="button"
-                onClick={() => setShowViSub((prev) => !prev)}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap border ${
-                  isCartoonStage
-                    ? showViSub
-                      ? 'bg-[#FEF3C7]/95 text-[#78350F] border-[#B45309]/30 shadow-xs'
-                      : 'bg-[#FFFDF8]/88 text-[#36241B]/70 border-[#36241B]/20'
-                    : showViSub
-                    ? 'bg-emerald-400/20 text-emerald-100 border-emerald-300/30'
-                    : 'bg-white/10 text-sky-100/80 border-white/15'
-                }`}
-              >
-                {showViSub ? 'Phụ đề Việt: Bật' : 'Phụ đề Việt: Tắt'}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setReadExample((prev) => !prev)}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                  readExample
-                    ? 'bg-emerald-400/20 text-emerald-100 border border-emerald-300/30'
-                    : 'bg-white/10 text-sky-100/80 border border-white/15'
-                }`}
-              >
-                {readExample ? 'Đọc ví dụ: Bật' : 'Đọc ví dụ: Tắt'}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Center animated stage */}
-        {isCartoonStage ? (
-          <div className="relative flex-1 flex flex-col">
-            <DictationCartoonStage
-              items={items}
-              currentIndex={safeIndex}
-              isSpeaking={isActivelySpeaking}
-              segmentProgress={segmentProgress}
-              showViSub={showViSub}
-              deckTitle={deckTitle}
-            />
-          </div>
-        ) : (
-        <div className="relative z-10 flex-1 flex items-center justify-center px-4 sm:px-10 py-4 sm:py-6">
-          <AnimatePresence mode="wait">
-            {isDictation ? (
-              <motion.div
-                key={currentItem.id}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -12 }}
-                transition={{ duration: 0.28, ease: 'easeOut' }}
-                className="w-full max-w-2xl text-center space-y-3"
-              >
-                {safeIndex > 0 && (
-                  <p className="text-xs sm:text-sm text-sky-200/55 line-clamp-1">
-                    {items[safeIndex - 1]?.en}
-                  </p>
-                )}
-
-                <div className="flex items-center justify-center gap-2">
-                  {currentItem.speaker && (
-                    <span className="px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-xs font-bold">
-                      {currentItem.speaker}
-                    </span>
-                  )}
-                  {typeof currentItem.startSec === 'number' &&
-                    typeof currentItem.endSec === 'number' &&
-                    currentItem.endSec > currentItem.startSec && (
-                      <span className="font-mono text-xs text-sky-200/80 tabular-nums">
-                        {formatSecLabel(currentItem.startSec)} – {formatSecLabel(currentItem.endSec)}
-                      </span>
-                    )}
+              {resolvedVideoWeather !== 'clear' && (
+                <div className="pointer-events-none absolute top-14 left-4 z-20 hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-md bg-[#0B1220]/55 backdrop-blur-xs border border-white/15 text-[11px] font-semibold text-amber-100">
+                  {WEATHER_BADGES[resolvedVideoWeather]}
                 </div>
+              )}
+            </>
+          )}
 
-                <h2 className="text-xl sm:text-3xl font-extrabold leading-snug tracking-tight text-white [text-wrap:balance]">
-                  {currentItem.en}
-                </h2>
-
-                {showViSub && currentItem.vi && (
-                  <p className="text-sm sm:text-lg font-semibold text-amber-300 leading-relaxed [text-wrap:balance]">
-                    {currentItem.vi}
-                  </p>
-                )}
-
-                {safeIndex + 1 < items.length && (
-                  <p className="pt-2 text-xs sm:text-sm text-sky-200/45 line-clamp-1">
-                    Tiếp theo: {items[safeIndex + 1]?.en}
-                  </p>
-                )}
-              </motion.div>
-            ) : (
-              <motion.div
-                key={currentItem.id}
-                initial={{ opacity: 0, y: 18, scale: 0.96 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -14, scale: 0.97 }}
-                transition={{ duration: 0.35, ease: 'easeOut' }}
-                className={`w-full max-w-2xl flex flex-col ${
-                  currentItem.image ? 'sm:flex-row sm:text-left text-center' : 'text-center'
-                } items-center justify-center gap-4 sm:gap-7`}
-              >
-                {currentItem.image && (
-                  <motion.div
-                    initial={{ scale: 0.82, rotate: -3 }}
-                    animate={{
-                      scale: 1,
-                      rotate: 0,
-                      y: isPlaying ? [0, -5, 0] : 0,
-                    }}
-                    transition={{
-                      scale: { type: 'spring', stiffness: 260, damping: 20 },
-                      y: isPlaying
-                        ? { repeat: Infinity, duration: 2.6, ease: 'easeInOut' }
-                        : { duration: 0.2 },
-                    }}
-                    className="w-28 h-28 sm:w-44 sm:h-44 rounded-2xl bg-white p-2 sm:p-3 shadow-xl shrink-0 flex items-center justify-center"
-                  >
-                    <img
-                      src={currentItem.image}
-                      alt={currentItem.en}
-                      className="w-full h-full object-contain"
-                    />
-                  </motion.div>
-                )}
-
-                <div className="min-w-0 flex-1">
-                  {currentItem.pos && (
-                    <motion.span
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      transition={{ delay: 0.08 }}
-                      className="inline-block px-2 py-0.5 rounded-md bg-white/15 text-[11px] font-mono text-sky-100 mb-1.5"
-                    >
-                      {formatPos(currentItem.pos)}
-                    </motion.span>
-                  )}
-
-                  <motion.h2
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.06, duration: 0.3 }}
-                    className={`text-2xl sm:text-4xl font-extrabold tracking-tight [text-wrap:balance] ${
-                      stagePhase === 'word' ? 'text-sky-100' : 'text-white'
-                    }`}
-                  >
-                    {currentItem.en}
-                  </motion.h2>
-
-                  {currentItem.ipa && (
-                    <motion.p
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      transition={{ delay: 0.14 }}
-                      className="mt-1 font-mono text-xs sm:text-sm text-sky-200"
-                    >
-                      {currentItem.ipa}
-                    </motion.p>
-                  )}
-
-                  <motion.p
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.2, duration: 0.3 }}
-                    className="mt-2 sm:mt-2.5 text-lg sm:text-2xl font-bold text-amber-300 [text-wrap:balance]"
-                  >
-                    {currentItem.vi}
-                  </motion.p>
-
-                  {currentItem.example && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: 0.32, duration: 0.35 }}
-                      className={`mt-3 rounded-xl px-3.5 py-2.5 transition-colors ${
-                        stagePhase === 'example'
-                          ? 'bg-white/18 border border-amber-300/40'
-                          : 'bg-white/10 border border-white/10'
-                      }`}
-                    >
-                      <p className="text-xs sm:text-sm leading-relaxed text-sky-50">
-                        {exampleSegments.map((seg, i) =>
-                          seg.bold ? (
-                            <strong key={i} className="font-bold text-amber-200">
-                              {seg.text}
-                            </strong>
-                          ) : (
-                            <span key={i}>{seg.text}</span>
-                          )
-                        )}
-                      </p>
-                      {currentItem.exampleVi && (
-                        <p className="mt-1 text-[11px] sm:text-xs text-sky-200/90">
-                          {currentItem.exampleVi}
-                        </p>
-                      )}
-                    </motion.div>
-                  )}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-        )}
-
-        {/* Bottom stage progress bar */}
-        <div
-          className={`${
-            isCartoonStage
-              ? 'relative z-30 bg-[#2C1F17]/95 text-[#FFF8EE] px-4 sm:px-6 py-2.5 border-t border-amber-100/10'
-              : 'relative z-10 px-4 sm:px-6 pb-3.5'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2 text-[11px] text-amber-100/90 mb-1.5">
+          {/* Top video overlay header */}
+          <div
+            className={`${
+              isCartoonStage ? 'absolute top-0 inset-x-0' : 'relative'
+            } z-30 px-3.5 sm:px-6 pt-3 sm:pt-4 flex flex-wrap items-center justify-between gap-2`}
+          >
             <div className="flex items-center gap-2 min-w-0">
-              <span>
-                {stagePhase === 'word'
-                  ? isDictation
-                    ? `Đang phát câu ${safeIndex + 1}/${items.length}...`
-                    : 'Đang đọc từ vựng...'
-                  : stagePhase === 'example'
-                  ? 'Đang đọc câu ví dụ...'
-                  : stagePhase === 'ended'
-                  ? 'Hoàn thành xuất sắc bài nghe!'
-                  : isDictation
-                  ? isCartoonStage
-                    ? 'Bấm Phát video để xem hoạt hình 2D kèm giọng đọc gốc'
-                    : 'Bấm Phát video để nghe cả bài kèm phụ đề từng câu'
-                  : 'Bấm Phát video để tự động trình chiếu & đọc bài'}
+              <span
+                className={`px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold truncate ${
+                  isCartoonStage
+                    ? 'bg-[#FFFDF8]/92 text-[#36241B] border border-[#36241B]/20 shadow-xs'
+                    : 'bg-[#0B1220]/75 backdrop-blur-xs text-white border border-white/20'
+                }`}
+              >
+                {deckTitle}
               </span>
-              {stagePhase === 'ended' && (
+              <span
+                className={`text-[11px] sm:text-xs font-mono font-bold tabular-nums shrink-0 ${
+                  isCartoonStage
+                    ? 'px-2 py-0.5 rounded-md bg-[#FFFDF8]/88 text-[#36241B] border border-[#36241B]/15'
+                    : 'px-2 py-0.5 rounded-md bg-[#0B1220]/75 text-white border border-white/20'
+                }`}
+              >
+                {safeIndex + 1}/{items.length}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleToggleStar(currentItem.id)}
+                title={isCurrentStarred ? 'Bỏ đánh dấu câu khó (M)' : 'Đánh dấu câu khó (M)'}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold transition-colors border whitespace-nowrap ${
+                  isCurrentStarred
+                    ? 'bg-amber-300 text-[#36241B] border-amber-500/60'
+                    : isCartoonStage
+                    ? 'bg-[#FFFDF8]/92 text-[#36241B] border-[#36241B]/20 hover:bg-white'
+                    : 'bg-[#0B1220]/75 text-white border-white/20 hover:bg-[#0B1220]/90'
+                }`}
+              >
+                <Star className={`w-3 h-3 ${isCurrentStarred ? 'fill-[#78350F] text-[#78350F]' : ''}`} />
+                <span className="hidden sm:inline">{isCurrentStarred ? 'Đã lưu' : 'Lưu câu'}</span>
+              </button>
+
+              {isDictation && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setCelebrationKey((k) => k + 1);
-                    playCelebrationFanfareFx();
-                  }}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/25 border border-amber-300/40 text-amber-200 font-semibold hover:bg-amber-400/35 transition-colors shrink-0"
+                  onClick={() => setShowCast(true)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap border ${
+                    isCartoonStage
+                      ? 'bg-[#FFFDF8]/92 text-[#36241B] border-[#36241B]/20 hover:bg-white shadow-xs'
+                      : 'bg-[#0B1220]/75 text-sky-100 border-white/25 hover:bg-[#0B1220]/90'
+                  }`}
                 >
-                  <Trophy className="w-3 h-3 text-amber-300" />
-                  <span>Pháo hoa</span>
-                  <Sparkles className="w-3 h-3 text-amber-300" />
+                  <Users className="w-3 h-3" />
+                  <span className="hidden sm:inline">Dàn diễn viên</span>
+                  <span className="sm:hidden">Diễn viên</span>
                 </button>
               )}
-            </div>
-            <span className="font-mono tabular-nums shrink-0">{progressPercent}%</span>
-          </div>
-          <div
-            role="slider"
-            tabIndex={0}
-            aria-label="Thanh tiến độ bài nghe"
-            aria-valuemin={1}
-            aria-valuemax={items.length}
-            aria-valuenow={safeIndex + 1}
-            title="Bấm để nhảy tới câu tương ứng"
-            onClick={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              if (rect.width <= 0) return;
-              const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-              const targetIdx = Math.min(items.length - 1, Math.floor(ratio * items.length));
-              handleJump(targetIdx);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowRight') {
-                e.preventDefault();
-                handleJump(safeIndex + 1);
-              } else if (e.key === 'ArrowLeft') {
-                e.preventDefault();
-                handleJump(safeIndex - 1);
-              }
-            }}
-            className="w-full h-2 py-0.5 cursor-pointer group focus:outline-none"
-          >
-            <div className="w-full h-1.5 bg-white/20 rounded-full overflow-hidden group-hover:h-2 transition-[height]">
-              <motion.div
-                className="w-full h-full bg-amber-400 rounded-full will-change-transform"
-                style={{ transformOrigin: 'left' }}
-                initial={false}
-                animate={{ scaleX: progressPercent / 100 }}
-                transition={{ duration: 0.25, ease: 'easeOut' }}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
 
-      {/* Transport Controls */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 bg-slate-900 text-white rounded-xl px-3.5 py-2.5">
-        <div className="flex items-center justify-center sm:justify-start gap-2">
-          <button
-            type="button"
-            onClick={() => handleJump(safeIndex - 1)}
-            disabled={safeIndex === 0}
-            aria-label="Từ trước"
-            className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 disabled:opacity-35 transition-colors"
-          >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
+              {isDictation && (
+                <div
+                  role="group"
+                  aria-label="Chế độ hiển thị"
+                  className={`inline-flex items-center p-0.5 rounded-lg border ${
+                    isCartoonStage
+                      ? 'bg-[#FFFDF8]/92 border-[#36241B]/20 shadow-xs'
+                      : 'bg-[#0B1220]/75 border-white/20 backdrop-blur-xs'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setDictationStyle('subtitle')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap ${
+                      dictationStyle === 'subtitle'
+                        ? isCartoonStage
+                          ? 'bg-[#36241B] text-[#FFFDF8]'
+                          : 'bg-white text-[#1A3A5C]'
+                        : isCartoonStage
+                        ? 'text-[#36241B]/75 hover:text-[#36241B]'
+                        : 'text-sky-100/85 hover:text-white'
+                    }`}
+                  >
+                    <FileText className="w-3 h-3" />
+                    Phụ đề
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDictationStyle('cartoon')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap ${
+                      dictationStyle === 'cartoon'
+                        ? 'bg-[#FBBF24] text-[#36241B]'
+                        : isCartoonStage
+                        ? 'text-[#36241B]/75 hover:text-[#36241B]'
+                        : 'text-sky-100/85 hover:text-white'
+                    }`}
+                  >
+                    <Clapperboard className="w-3 h-3" />
+                    2D
+                  </button>
+                </div>
+              )}
 
-          <button
-            type="button"
-            onClick={handleTogglePlay}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap"
-          >
-            {isPlaying ? (
-              <>
-                <Pause className="w-4 h-4 fill-current" />
-                Tạm dừng
-              </>
-            ) : stagePhase === 'ended' ? (
-              <>
-                <RotateCcw className="w-4 h-4" />
-                Phát lại từ đầu
-              </>
-            ) : (
-              <>
-                <Play className="w-4 h-4 fill-current" />
-                Phát video
-              </>
-            )}
-          </button>
+              {!isDictation && (
+                <button
+                  type="button"
+                  onClick={() => setReadExample((prev) => !prev)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                    readExample
+                      ? 'bg-emerald-400/20 text-emerald-100 border border-emerald-300/30'
+                      : 'bg-white/10 text-sky-100/80 border border-white/15'
+                  }`}
+                >
+                  {readExample ? 'Đọc ví dụ: Bật' : 'Đọc ví dụ: Tắt'}
+                </button>
+              )}
 
-          <button
-            type="button"
-            onClick={() => handleJump(safeIndex + 1)}
-            disabled={safeIndex >= items.length - 1}
-            aria-label="Từ tiếp theo"
-            className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 disabled:opacity-35 transition-colors"
-          >
-            <ChevronRight className="w-5 h-5" />
-          </button>
+              {isCartoonStage && (
+                <button
+                  type="button"
+                  onClick={() => setCameraMode((m) => (m === 'dynamic' ? 'wide' : 'dynamic'))}
+                  title="Chuyển góc máy zoom theo người nói hoặc toàn cảnh"
+                  aria-pressed={cameraMode === 'dynamic'}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 border ${
+                    cameraMode === 'dynamic'
+                      ? 'bg-amber-300 text-[#36241B] border-amber-500/60 shadow-xs'
+                      : 'bg-[#FFFDF8]/92 text-[#36241B] border-[#36241B]/20 hover:bg-white shadow-xs'
+                  }`}
+                >
+                  <Camera className="w-3 h-3 shrink-0" />
+                  <span className="hidden md:inline">
+                    {cameraMode === 'dynamic' ? 'Góc máy: Động' : 'Góc máy: Toàn cảnh'}
+                  </span>
+                  <span className="md:hidden">
+                    {cameraMode === 'dynamic' ? 'Động' : 'Toàn cảnh'}
+                  </span>
+                </button>
+              )}
 
-          <button
-            type="button"
-            onClick={handleReplaySlide}
-            title="Nghe lại từ này"
-            className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-medium text-slate-200 hover:text-white hover:bg-slate-800 transition-colors whitespace-nowrap"
-          >
-            <Volume2 className="w-4 h-4 text-sky-400" />
-            <span className="hidden xs:inline">Nghe lại</span>
-          </button>
-        </div>
-
-        <div className="flex items-center justify-center sm:justify-end gap-1.5">
-          <span className="text-[11px] text-slate-400 mr-1">Tốc độ:</span>
-          {[0.75, 0.92, 1.15].map((speedOpt) => {
-            const label =
-              speedOpt === 0.75 ? '0.8x' : speedOpt === 0.92 ? '1.0x' : '1.2x';
-            const selected = rate === speedOpt;
-            return (
               <button
-                key={speedOpt}
                 type="button"
-                onClick={() => setRate(speedOpt)}
-                className={`px-2.5 py-1 rounded-md text-xs font-mono font-semibold transition-colors ${
-                  selected
-                    ? 'bg-[#1769AA] text-white'
-                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                onClick={handleCycleWeather}
+                title="Đổi thời tiết (Tự động / Nắng vàng / Mưa rơi / Lá thu / Tuyết nhẹ / Quang đãng)"
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 border ${
+                  isCartoonStage
+                    ? weatherMode !== 'clear'
+                      ? 'bg-[#FFFDF8]/92 text-[#36241B] border-[#36241B]/20 hover:bg-white shadow-xs'
+                      : 'bg-[#2C1F17]/75 text-amber-100/80 border-amber-100/25 hover:bg-[#2C1F17]'
+                    : weatherMode !== 'clear'
+                    ? 'bg-white/15 text-amber-100 border-white/25 hover:bg-white/25'
+                    : 'bg-[#0B1220]/65 text-sky-100/75 border-white/15 hover:bg-[#0B1220]/85'
                 }`}
               >
-                {label}
+                <WeatherIcon className="w-3 h-3 shrink-0" />
+                <span className="hidden lg:inline">{WEATHER_LABELS[weatherMode]}</span>
               </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => {
-              singleReplayCtrlRef.current?.abort();
-              setIsReplayingSingle(false);
-              stopDictationAudio();
-              stopSpeaking();
-              setIsPlaying(false);
-              setStagePhase('idle');
-              onIndexChange(0);
-            }}
-            title="Về câu đầu tiên"
-            aria-label="Về câu đầu tiên"
-            className="ml-1 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+
+              <button
+                type="button"
+                onClick={handleCycleTransition}
+                title="Đổi hiệu ứng chuyển cảnh (Tự động / Mở tròn / Trượt / Mờ dần / Tắt)"
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 border ${
+                  isCartoonStage
+                    ? transitionStyle !== 'none'
+                      ? 'bg-[#FFFDF8]/92 text-[#36241B] border-[#36241B]/20 hover:bg-white shadow-xs'
+                      : 'bg-[#2C1F17]/75 text-amber-100/80 border-amber-100/25 hover:bg-[#2C1F17]'
+                    : transitionStyle !== 'none'
+                    ? 'bg-white/15 text-sky-100 border-white/25 hover:bg-white/25'
+                    : 'bg-[#0B1220]/65 text-sky-100/75 border-white/15 hover:bg-[#0B1220]/85'
+                }`}
+              >
+                <Sparkles className="w-3 h-3 shrink-0" />
+                <span className="hidden md:inline">Chuyển: {TRANSITION_LABELS[transitionStyle]}</span>
+                <span className="md:hidden">{TRANSITION_LABELS[transitionStyle]}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleToggleFullscreen()}
+                aria-pressed={isFullscreen}
+                title={isFullscreen ? 'Thoát toàn màn hình (F hoặc Esc)' : 'Phóng to toàn màn hình (F)'}
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-[11px] font-extrabold transition-colors whitespace-nowrap border shadow-xs ${
+                  isFullscreen
+                    ? 'bg-amber-400 text-slate-950 border-amber-500 hover:bg-amber-300'
+                    : isCartoonStage
+                    ? 'bg-[#36241B] text-[#FFFDF8] border-[#36241B] hover:bg-[#4F3629]'
+                    : 'bg-amber-400 text-slate-950 border-amber-300 hover:bg-amber-300'
+                }`}
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <Maximize2 className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>{isFullscreen ? 'Thoát phóng to' : 'Toàn màn hình'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Roleplay Mute Notice Banner */}
+          {isRoleplayTurn && (
+            <div className="pointer-events-none absolute top-14 left-4 z-30 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-violet-950/88 text-violet-100 border border-violet-400/40 text-xs font-semibold backdrop-blur-xs">
+              <VolumeX className="w-3.5 h-3.5 shrink-0" />
+              <span>Lượt của {roleplaySpeaker} — Đã tắt tiếng để em đọc</span>
+            </div>
+          )}
+
+          {/* Shadowing Pause Overlay */}
+          {stagePhase === 'shadow' && (
+            <div className="absolute top-14 right-4 z-30 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-950/90 border border-emerald-400/50 text-white shadow-md backdrop-blur-xs">
+              <span className="text-xs font-semibold">
+                {shadowCountdown !== null ? (
+                  <>
+                    Shadowing: lặp lại trong{' '}
+                    <span className="font-mono font-bold text-emerald-300 tabular-nums">
+                      {shadowCountdown}s
+                    </span>
+                  </>
+                ) : (
+                  'Đọc to xong bấm Tiếp tục'
+                )}
+              </span>
+              <button
+                type="button"
+                onClick={() => shadowContinueRef.current?.()}
+                className="px-2.5 py-1 rounded-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-bold transition-colors whitespace-nowrap"
+              >
+                Tiếp tục
+              </button>
+            </div>
+          )}
+
+          {/* Center animated stage */}
+          {isCartoonStage ? (
+            <div className="relative flex-1 flex flex-col">
+              <DictationCartoonStage
+                items={items}
+                currentIndex={safeIndex}
+                isSpeaking={isActivelySpeaking}
+                segmentProgress={segmentProgress}
+                audioAmplitude={audioAmplitude}
+                cameraMode={cameraMode}
+                transitionStyle={transitionStyle}
+                weatherMode={weatherMode}
+                showViSub={showViSub}
+                showEnSub={showEnSub}
+                isRoleplayTurn={isRoleplayTurn}
+                accent={accent}
+                deckTitle={deckTitle}
+              />
+            </div>
+          ) : (
+            <div className="relative z-10 flex-1 flex items-center justify-center px-4 sm:px-10 py-6 sm:py-8">
+              <AnimatePresence mode="wait">
+                {isDictation ? (
+                  <motion.div
+                    key={currentItem.id}
+                    initial={videoSlideMotion.initial}
+                    animate={videoSlideMotion.animate}
+                    exit={videoSlideMotion.exit}
+                    transition={videoSlideMotion.transition}
+                    className="w-full max-w-2xl text-center space-y-3"
+                  >
+                    {safeIndex > 0 && showEnSub && (
+                      <p className="text-xs sm:text-sm text-sky-200/55 line-clamp-1">
+                        {items[safeIndex - 1]?.en}
+                      </p>
+                    )}
+
+                    <div className="flex items-center justify-center gap-2 text-xs text-sky-200/85">
+                      {currentItem.speaker && (
+                        <span className="font-bold text-amber-200">{currentItem.speaker}</span>
+                      )}
+                      {currentItem.speaker &&
+                        typeof currentItem.startSec === 'number' &&
+                        typeof currentItem.endSec === 'number' &&
+                        currentItem.endSec > currentItem.startSec && <span aria-hidden="true">·</span>}
+                      {typeof currentItem.startSec === 'number' &&
+                        typeof currentItem.endSec === 'number' &&
+                        currentItem.endSec > currentItem.startSec && (
+                          <span className="font-mono tabular-nums">
+                            {formatSecLabel(currentItem.startSec)} – {formatSecLabel(currentItem.endSec)}
+                          </span>
+                        )}
+                    </div>
+
+                    {subtitleMode === 'blind' ? (
+                      <div className="py-6 space-y-2">
+                        <p className="text-lg sm:text-2xl font-bold text-white/90">
+                          Chế độ nghe mù
+                        </p>
+                        <p className="text-xs sm:text-sm text-sky-200/80">
+                          Lắng nghe câu thoại và đoán nghĩa trước khi bấm E hoặc V để mở phụ đề.
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        {showEnSub && (
+                          <div
+                            onClick={() => {
+                              if (shouldBlurRoleplay) setRevealRoleplayText(true);
+                            }}
+                            className={shouldBlurRoleplay ? 'cursor-pointer select-none' : ''}
+                          >
+                            <h2
+                              className={`text-xl sm:text-3xl font-extrabold leading-snug tracking-tight text-white [text-wrap:balance] transition-[filter] duration-150 ${
+                                shouldBlurRoleplay ? 'blur-md opacity-70' : ''
+                              }`}
+                            >
+                              {shouldBlurRoleplay ? (
+                                currentItem.en
+                              ) : (
+                                <ClickableSentence
+                                  text={currentItem.en}
+                                  accent={accent}
+                                  wordClassName="hover:bg-amber-300/30 hover:text-amber-100"
+                                  activeWordClassName="bg-amber-300 text-slate-950"
+                                />
+                              )}
+                            </h2>
+                            {shouldBlurRoleplay && (
+                              <span className="inline-flex items-center gap-1 mt-1.5 text-xs font-semibold text-violet-200">
+                                <Eye className="w-3.5 h-3.5" />
+                                Bấm để xem gợi ý
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        {showViSub && currentItem.vi && (
+                          <p className="text-sm sm:text-lg font-semibold text-amber-300 leading-relaxed [text-wrap:balance]">
+                            {currentItem.vi}
+                          </p>
+                        )}
+                      </>
+                    )}
+
+                    {safeIndex + 1 < items.length && showEnSub && (
+                      <p className="pt-2 text-xs sm:text-sm text-sky-200/45 line-clamp-1">
+                        Tiếp theo: {items[safeIndex + 1]?.en}
+                      </p>
+                    )}
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key={currentItem.id}
+                    initial={videoSlideMotion.initial}
+                    animate={videoSlideMotion.animate}
+                    exit={videoSlideMotion.exit}
+                    transition={videoSlideMotion.transition}
+                    className={`w-full max-w-2xl flex flex-col ${
+                      currentItem.image ? 'sm:flex-row sm:text-left text-center' : 'text-center'
+                    } items-center justify-center gap-4 sm:gap-7`}
+                  >
+                    {currentItem.image && showEnSub && (
+                      <motion.div
+                        initial={{ scale: 0.82, rotate: -3 }}
+                        animate={{
+                          scale: 1,
+                          rotate: 0,
+                          y: isPlaying ? [0, -5, 0] : 0,
+                        }}
+                        transition={{
+                          scale: { type: 'spring', stiffness: 260, damping: 20 },
+                          y: isPlaying
+                            ? { repeat: Infinity, duration: 2.6, ease: 'easeInOut' }
+                            : { duration: 0.2 },
+                        }}
+                        className="w-28 h-28 sm:w-44 sm:h-44 rounded-2xl bg-white p-2 sm:p-3 shadow-xl shrink-0 flex items-center justify-center"
+                      >
+                        <img
+                          src={currentItem.image}
+                          alt={currentItem.en}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-contain"
+                        />
+                      </motion.div>
+                    )}
+
+                    <div className="min-w-0 flex-1">
+                      {subtitleMode === 'blind' ? (
+                        <div className="py-4 space-y-2 text-center">
+                          <p className="text-xl sm:text-2xl font-bold text-white/95">
+                            Chế độ nghe mù
+                          </p>
+                          <p className="text-xs sm:text-sm text-sky-200/80">
+                            Nghe từ phát âm và đoán nghĩa trước khi bật lại chữ.
+                          </p>
+                        </div>
+                      ) : (
+                        <>
+                          {showEnSub && currentItem.pos && (
+                            <motion.p
+                              initial={{ opacity: 0 }}
+                              animate={{ opacity: 1 }}
+                              transition={{ delay: 0.08 }}
+                              className="text-[11px] font-mono text-sky-200/90 mb-1"
+                            >
+                              {formatPos(currentItem.pos)}
+                            </motion.p>
+                          )}
+
+                          {showEnSub && (
+                            <motion.h2
+                              initial={{ opacity: 0, y: 8 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ delay: 0.06, duration: 0.3 }}
+                              className={`text-2xl sm:text-4xl font-extrabold tracking-tight [text-wrap:balance] ${
+                                stagePhase === 'word' ? 'text-sky-100' : 'text-white'
+                              }`}
+                            >
+                              <ClickableSentence
+                                text={currentItem.en}
+                                accent={accent}
+                                wordClassName="hover:bg-amber-300/30 hover:text-amber-100"
+                                activeWordClassName="bg-amber-300 text-slate-950"
+                              />
+                            </motion.h2>
+                          )}
+
+                          {showEnSub && currentItem.ipa && (
+                            <motion.p
+                              initial={{ opacity: 0 }}
+                              animate={{ opacity: 1 }}
+                              transition={{ delay: 0.14 }}
+                              className="mt-1 font-mono text-xs sm:text-sm text-sky-200"
+                            >
+                              {currentItem.ipa}
+                            </motion.p>
+                          )}
+
+                          {showViSub && (
+                            <motion.p
+                              initial={{ opacity: 0, y: 6 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ delay: 0.2, duration: 0.3 }}
+                              className="mt-2 sm:mt-2.5 text-lg sm:text-2xl font-bold text-amber-300 [text-wrap:balance]"
+                            >
+                              {currentItem.vi}
+                            </motion.p>
+                          )}
+
+                          {showEnSub && currentItem.example && (
+                            <motion.div
+                              initial={{ opacity: 0, y: 6 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ delay: 0.32, duration: 0.35 }}
+                              className={`mt-3 rounded-xl px-3.5 py-2.5 transition-colors ${
+                                stagePhase === 'example'
+                                  ? 'bg-white/18 border border-amber-300/40'
+                                  : 'bg-white/10 border border-white/10'
+                              }`}
+                            >
+                              <p className="text-xs sm:text-sm leading-relaxed text-sky-50">
+                                {exampleSegments.map((seg, i) =>
+                                  seg.bold ? (
+                                    <strong key={i} className="font-bold text-amber-200">
+                                      {seg.text}
+                                    </strong>
+                                  ) : (
+                                    <span key={i}>{seg.text}</span>
+                                  )
+                                )}
+                              </p>
+                              {showViSub && currentItem.exampleVi && (
+                                <p className="mt-1 text-[11px] sm:text-xs text-sky-200/90">
+                                  {currentItem.exampleVi}
+                                </p>
+                              )}
+                            </motion.div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
+
+          {/* Bottom stage progress bar */}
+          <div
+            className={`${
+              isCartoonStage
+                ? 'relative z-30 bg-[#2C1F17]/95 text-[#FFF8EE] px-4 sm:px-6 py-2.5 border-t border-amber-100/10'
+                : 'relative z-10 px-4 sm:px-6 pb-3.5'
+            }`}
           >
-            <RotateCcw className="w-4 h-4" />
-          </button>
+            <div className="flex items-center justify-between gap-2 text-[11px] text-amber-100/90 mb-1.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="truncate">
+                  {stagePhase === 'word'
+                    ? isRoleplayTurn
+                      ? `Lượt của ${roleplaySpeaker} — em tự đọc to nhé...`
+                      : isDictation
+                      ? `Đang phát câu ${safeIndex + 1}/${items.length}...`
+                      : 'Đang đọc từ vựng...'
+                    : stagePhase === 'example'
+                    ? 'Đang đọc câu ví dụ...'
+                    : stagePhase === 'shadow'
+                    ? shadowCountdown !== null
+                      ? `Tạm dừng Shadowing (${shadowCountdown}s)...`
+                      : 'Tạm dừng Shadowing — bấm Tiếp tục khi đọc xong'
+                    : stagePhase === 'ended'
+                    ? 'Hoàn thành xuất sắc bài nghe!'
+                    : isDictation
+                    ? isCartoonStage
+                      ? 'Bấm Phát để xem hoạt hình 2D · Bấm vào từng từ để nghe phát âm'
+                      : 'Bấm Phát để nghe cả bài kèm phụ đề từng câu'
+                    : 'Bấm Phát để tự động trình chiếu & đọc bài'}
+                </span>
+                {stagePhase === 'ended' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCelebrationKey((k) => k + 1);
+                      playCelebrationFanfareFx();
+                    }}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/25 border border-amber-300/40 text-amber-200 font-semibold hover:bg-amber-400/35 transition-colors shrink-0"
+                  >
+                    <Trophy className="w-3 h-3 text-amber-300" />
+                    <span>Pháo hoa</span>
+                    <Sparkles className="w-3 h-3 text-amber-300" />
+                  </button>
+                )}
+              </div>
+              <span className="font-mono tabular-nums shrink-0">{progressPercent}%</span>
+            </div>
+            <div
+              role="slider"
+              tabIndex={0}
+              aria-label="Thanh tiến độ bài nghe"
+              aria-valuemin={1}
+              aria-valuemax={items.length}
+              aria-valuenow={safeIndex + 1}
+              title="Bấm để nhảy tới câu tương ứng"
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                if (rect.width <= 0) return;
+                const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+                const targetIdx = Math.min(items.length - 1, Math.floor(ratio * items.length));
+                handleJump(targetIdx);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  handleJump(safeIndex + 1);
+                } else if (e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  handleJump(safeIndex - 1);
+                }
+              }}
+              className="relative w-full h-3 py-0.5 cursor-pointer group focus:outline-none flex items-center"
+            >
+              <div className="w-full h-1.5 bg-white/20 rounded-full overflow-hidden group-hover:h-2 transition-[height]">
+                <motion.div
+                  className="w-full h-full bg-amber-400 rounded-full will-change-transform"
+                  style={{ transformOrigin: 'left' }}
+                  initial={false}
+                  animate={{ scaleX: progressPercent / 100 }}
+                  transition={{ duration: 0.25, ease: 'easeOut' }}
+                />
+              </div>
+              {items.map((it, idx) =>
+                starredSet.has(it.id) ? (
+                  <span
+                    key={`smk-${it.id}`}
+                    aria-hidden="true"
+                    style={{ left: `${((idx + 0.5) / items.length) * 100}%` }}
+                    className="pointer-events-none absolute -translate-x-1/2 w-1.5 h-3 rounded-full bg-amber-300 border border-[#2C1F17]"
+                  />
+                ) : null
+              )}
+            </div>
+          </div>
+          </div>
+
+          {/* Floating compact controls inside fullscreen so teachers/students never need to exit fullscreen */}
+          {isFullscreen && (
+            <div className="mt-2.5 mx-auto w-full max-w-4xl flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-900/92 backdrop-blur-sm border border-white/15 text-white shadow-xl">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleJump(safeIndex - 1)}
+                  disabled={safeIndex === 0}
+                  aria-label="Câu trước"
+                  className="p-2 rounded-lg text-slate-200 hover:text-white hover:bg-slate-800 disabled:opacity-35 transition-colors"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleTogglePlay}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs sm:text-sm font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 transition-colors whitespace-nowrap"
+                >
+                  {stagePhase === 'shadow' ? (
+                    <>
+                      <Play className="w-4 h-4 fill-current" />
+                      Tiếp tục
+                    </>
+                  ) : isPlaying ? (
+                    <>
+                      <Pause className="w-4 h-4 fill-current" />
+                      Tạm dừng
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-4 h-4 fill-current" />
+                      Phát
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleJump(safeIndex + 1)}
+                  disabled={safeIndex >= items.length - 1}
+                  aria-label="Câu tiếp theo"
+                  className="p-2 rounded-lg text-slate-200 hover:text-white hover:bg-slate-800 disabled:opacity-35 transition-colors"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleReplaySlide}
+                  title="Nghe lại câu này (R)"
+                  className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:text-white hover:bg-slate-800 transition-colors whitespace-nowrap"
+                >
+                  <Volume2 className="w-4 h-4 text-sky-400" />
+                  <span className="hidden sm:inline">Nghe lại</span>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSubtitleMode((m) =>
+                      m === 'both' ? 'en' : m === 'en' ? 'vi' : m === 'vi' ? 'blind' : 'both'
+                    )
+                  }
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 whitespace-nowrap"
+                >
+                  <Captions className="w-3.5 h-3.5 text-amber-300" />
+                  <span>
+                    {subtitleMode === 'both'
+                      ? 'EN+VI'
+                      : subtitleMode === 'en'
+                      ? 'Chỉ EN'
+                      : subtitleMode === 'vi'
+                      ? 'Chỉ VI'
+                      : 'Nghe mù'}
+                  </span>
+                </button>
+                {isCartoonStage && (
+                  <button
+                    type="button"
+                    onClick={() => setCameraMode((m) => (m === 'dynamic' ? 'wide' : 'dynamic'))}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 whitespace-nowrap shrink-0"
+                  >
+                    <Camera className="w-3.5 h-3.5 text-sky-300" />
+                    <span>{cameraMode === 'dynamic' ? 'Góc động' : 'Toàn cảnh'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleCycleWeather}
+                  title="Đổi thời tiết"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 whitespace-nowrap shrink-0"
+                >
+                  <WeatherIcon className="w-3.5 h-3.5 text-amber-300" />
+                  <span>{WEATHER_LABELS[weatherMode]}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCycleTransition}
+                  title="Đổi hiệu ứng chuyển cảnh"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 whitespace-nowrap shrink-0"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-sky-300" />
+                  <span>{TRANSITION_LABELS[transitionStyle]}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleFullscreen()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white/10 hover:bg-white/20 border border-white/20 text-white whitespace-nowrap"
+                >
+                  <Minimize2 className="w-3.5 h-3.5" />
+                  <span>Thoát</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
-      </div>
-      <CastShowcasePanel open={showCast} onClose={() => setShowCast(false)} />
-    </section>
+
+        {/* Transport & Study Controls */}
+        <div className="bg-slate-900 text-white rounded-xl px-3.5 py-2.5 space-y-2.5">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+            <div className="flex items-center justify-center sm:justify-start gap-2">
+              <button
+                type="button"
+                onClick={() => handleJump(safeIndex - 1)}
+                disabled={safeIndex === 0}
+                aria-label="Câu trước"
+                className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 disabled:opacity-35 transition-colors"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleTogglePlay}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap"
+              >
+                {stagePhase === 'shadow' ? (
+                  <>
+                    <Play className="w-4 h-4 fill-current" />
+                    Tiếp tục
+                  </>
+                ) : isPlaying ? (
+                  <>
+                    <Pause className="w-4 h-4 fill-current" />
+                    Tạm dừng
+                  </>
+                ) : stagePhase === 'ended' ? (
+                  <>
+                    <RotateCcw className="w-4 h-4" />
+                    Phát lại từ đầu
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-4 h-4 fill-current" />
+                    Phát video
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleJump(safeIndex + 1)}
+                disabled={safeIndex >= items.length - 1}
+                aria-label="Câu tiếp theo"
+                className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 disabled:opacity-35 transition-colors"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleReplaySlide}
+                title="Nghe lại câu này (Phím R)"
+                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-medium text-slate-200 hover:text-white hover:bg-slate-800 transition-colors whitespace-nowrap"
+              >
+                <Volume2 className="w-4 h-4 text-sky-400" />
+                <span>Nghe lại</span>
+              </button>
+            </div>
+
+            <div className="flex items-center justify-center sm:justify-end gap-1">
+              <span className="text-[11px] text-slate-400 mr-1 hidden sm:inline">Tốc độ:</span>
+              {VIDEO_SPEED_OPTIONS.map((speedOpt) => {
+                const selected = rate === speedOpt;
+                return (
+                  <button
+                    key={speedOpt}
+                    type="button"
+                    onClick={() => setRate(speedOpt)}
+                    className={`px-2 py-1 rounded-md text-[11px] font-mono font-semibold transition-colors tabular-nums ${
+                      selected
+                        ? 'bg-[#1769AA] text-white'
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                    }`}
+                  >
+                    {speedOpt}x
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => {
+                  singleReplayCtrlRef.current?.abort();
+                  setIsReplayingSingle(false);
+                  stopDictationAudio();
+                  stopSpeaking();
+                  setIsPlaying(false);
+                  setStagePhase('idle');
+                  onIndexChange(0);
+                }}
+                title="Về câu đầu tiên"
+                aria-label="Về câu đầu tiên"
+                className="ml-1 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              >
+                <RotateCcw className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
+            <div className="flex flex-wrap items-center gap-2">
+              <SubtitleModeBar mode={subtitleMode} onChange={setSubtitleMode} tone="dark" compact />
+              <LoopControlButton loopMode={loopMode} onCycle={handleCycleLoop} tone="dark" />
+              <ShadowingControl value={shadowPauseSec} onChange={setShadowPauseSec} tone="dark" />
+              {isDictation && (
+                <RoleplaySelector
+                  speakers={uniqueSpeakers}
+                  selectedSpeaker={roleplaySpeaker}
+                  onChange={setRoleplaySpeaker}
+                  tone="dark"
+                />
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {onPracticeLine && (
+                <button
+                  type="button"
+                  onClick={() => onPracticeLine(safeIndex)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white transition-colors whitespace-nowrap"
+                >
+                  <PenLine className="w-3.5 h-3.5 text-amber-300" />
+                  <span>{isDictation ? 'Chép câu này' : 'Gõ từ này'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowList((v) => !v)}
+                aria-expanded={showList}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-200 transition-colors whitespace-nowrap"
+              >
+                <span>{showList ? 'Ẩn danh sách' : `Danh sách (${items.length})`}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Collapsible Quick Transcript / Word List */}
+        {showList && (
+          <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+            <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="relative flex-1 min-w-[180px]">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Tìm câu hoặc từ vựng..."
+                  className="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-slate-200 rounded-lg outline-none focus:border-[#1769AA]"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Xóa tìm kiếm"
+                    className="p-0.5 text-slate-400 hover:text-slate-700 absolute right-2 top-1/2 -translate-y-1/2"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setOnlyStarred((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold border ${
+                    onlyStarred
+                      ? 'bg-amber-50 text-amber-800 border-amber-300'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  <Star className={`w-3 h-3 ${onlyStarred ? 'fill-amber-400 text-amber-500' : ''}`} />
+                  <span className="tabular-nums">{starredIds.length}</span>
+                </button>
+                {uniqueSpeakers.length > 1 &&
+                  uniqueSpeakers.map((sp) => {
+                    const active = speakerFilter.toLowerCase() === sp.toLowerCase();
+                    return (
+                      <button
+                        key={sp}
+                        type="button"
+                        onClick={() => setSpeakerFilter(active ? 'all' : sp)}
+                        className={`px-2 py-1 rounded-md text-[11px] font-semibold ${
+                          active
+                            ? 'bg-[#1769AA] text-white'
+                            : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        {sp}
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+
+            <div className="max-h-64 overflow-y-auto divide-y divide-slate-100">
+              {filteredEntries.length === 0 ? (
+                <div className="py-8 text-center space-y-2">
+                  <p className="text-xs text-slate-500">Không có dòng nào khớp bộ lọc.</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setSpeakerFilter('all');
+                      setOnlyStarred(false);
+                    }}
+                    className="px-3 py-1.5 text-xs font-semibold text-[#1769AA] bg-sky-50 hover:bg-sky-100 rounded-lg"
+                  >
+                    Xóa bộ lọc
+                  </button>
+                </div>
+              ) : (
+                filteredEntries.map(({ item, idx }) => {
+                  const isActive = idx === safeIndex;
+                  const isStar = starredSet.has(item.id);
+                  return (
+                    <div
+                      key={item.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => handleJump(idx)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleJump(idx);
+                        }
+                      }}
+                      className={`px-3.5 py-2.5 flex items-start justify-between gap-2 cursor-pointer transition-colors ${
+                        isActive ? 'bg-[#e4f5ff]' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-mono text-slate-500 tabular-nums">
+                          {String(idx + 1).padStart(2, '0')}
+                          {item.speaker ? ` · ${item.speaker}` : ''}
+                          {typeof item.startSec === 'number' ? ` · ${formatSecLabel(item.startSec)}` : ''}
+                        </p>
+                        {subtitleMode !== 'blind' && showEnSub && (
+                          <p className={`text-xs sm:text-sm leading-snug mt-0.5 ${isActive ? 'font-bold text-slate-900' : 'text-slate-800'}`}>
+                            <ClickableSentence text={item.en} accent={accent} />
+                          </p>
+                        )}
+                        {subtitleMode !== 'blind' && showViSub && item.vi && (
+                          <p className="text-xs text-slate-500 mt-0.5">{item.vi}</p>
+                        )}
+                        {subtitleMode === 'blind' && (
+                          <p className="text-xs italic text-slate-400 mt-0.5">(Đang ẩn ở chế độ nghe mù)</p>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {onPracticeLine && (
+                          <button
+                            type="button"
+                            aria-label={`Luyện viết câu ${idx + 1}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onPracticeLine(idx);
+                            }}
+                            className="p-1 text-slate-400 hover:text-[#1769AA]"
+                          >
+                            <PenLine className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          aria-label={isStar ? 'Bỏ lưu sao' : 'Lưu sao'}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleStar(item.id);
+                          }}
+                          className="p-1 text-slate-400 hover:text-amber-500"
+                        >
+                          <Star className={`w-3.5 h-3.5 ${isStar ? 'fill-amber-400 text-amber-500' : ''}`} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
+
+        <ShortcutHintsBar includeRoleplay />
+        <CastShowcasePanel open={showCast} onClose={() => setShowCast(false)} />
+      </section>
     </>
   );
 }

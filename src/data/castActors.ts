@@ -30,6 +30,14 @@ export type GestureKind =
   | 'nod'
   | 'reactSurprise'
   | 'turnBody'
+  | 'crossArms'
+  | 'handsOnHips'
+  | 'scratchHead'
+  | 'thumbsUp'
+  | 'handOnHeart'
+  | 'lookAtWatch'
+  | 'countFingers'
+  | 'leanIn'
   | 'idle';
 
 export type PropKind =
@@ -145,6 +153,14 @@ export const GESTURE_OPTIONS: Array<{ id: GestureKind; label: string }> = [
   { id: 'nod', label: 'Gật đầu' },
   { id: 'reactSurprise', label: 'Giật mình' },
   { id: 'turnBody', label: 'Quay người' },
+  { id: 'crossArms', label: 'Khoanh tay' },
+  { id: 'handsOnHips', label: 'Chống nạnh' },
+  { id: 'scratchHead', label: 'Gãi đầu' },
+  { id: 'thumbsUp', label: 'Giơ ngón cái' },
+  { id: 'handOnHeart', label: 'Tay đặt ngực' },
+  { id: 'lookAtWatch', label: 'Xem đồng hồ' },
+  { id: 'countFingers', label: 'Đếm ngón tay' },
+  { id: 'leanIn', label: 'Nghiêng nghe' },
   { id: 'talk', label: 'Trò chuyện' },
 ];
 
@@ -196,7 +212,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
         blinkIntervalSec: 3.2,
         headTiltBias: 1.15,
         blushBoost: 1.0,
-        signatureGestures: ['wave', 'cheer', 'point', 'sport'],
+        signatureGestures: ['wave', 'thumbsUp', 'handsOnHips', 'point', 'talk'],
         listenerStyle: 'eager',
         sampleLine: 'Hey Grace! What activities are you going to choose for your award?',
       },
@@ -243,7 +259,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
         blinkIntervalSec: 3.6,
         headTiltBias: 1.25,
         blushBoost: 1.18,
-        signatureGestures: ['cheer', 'clap', 'dance', 'explain'],
+        signatureGestures: ['handOnHeart', 'explain', 'clap', 'countFingers', 'talk'],
         listenerStyle: 'warm',
         sampleLine: 'I love painting and music! That sounds absolutely brilliant, thank you!',
       },
@@ -290,7 +306,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
         blinkIntervalSec: 4.3,
         headTiltBias: 0.82,
         blushBoost: 0.88,
-        signatureGestures: ['think', 'point', 'write', 'explain'],
+        signatureGestures: ['think', 'crossArms', 'countFingers', 'explain', 'point'],
         listenerStyle: 'thoughtful',
         sampleLine: 'No problem! I live at 33 Alloway Road, just around the corner from school.',
       },
@@ -426,30 +442,42 @@ export function detectSpeakerGesture(
 ): GestureKind {
   const lower = text.toLowerCase();
   if (/\b(excuse me|hi there|hello everyone|bye|see you)\b/.test(lower)) return 'doubleWave';
-  if (/\b(hi\b|hello|hey|thanks|got that|no problem)\b/.test(lower)) return 'wave';
+  if (/\b(hi\b|hello|hey|got that|no problem)\b/.test(lower)) return 'wave';
+  if (/\b(thank you so much|thanks so much|thank you|appreciate|so kind|really sorry|i'm sorry|my pleasure|love it)\b/.test(lower))
+    return 'handOnHeart';
+  if (/\b(thumbs up|perfect|awesome|brilliant|good idea|well done|sounds great|sounds good|exactly|deal!)\b/.test(lower))
+    return personality?.listenerStyle === 'thoughtful' ? 'thumbsUp' : lineIndex % 2 === 0 ? 'thumbsUp' : 'cheer';
+  if (/\b(what time|o'clock|half past|quarter past|quarter to|in the morning|tonight|tomorrow|hurry|running late|wait a minute|minutes?|hours?)\b/.test(lower))
+    return 'lookAtWatch';
+  if (/\b(first|second|third|also|both|three|four|five|list|activities|choices|ideas|options)\b/.test(lower))
+    return 'countFingers';
   if (/\b(modern dance|dance|drums|guitar|keyboard|music|sing)\b/.test(lower)) return 'dance';
   if (/\b(running|swimming|hockey|team sports?|football|race|run)\b/.test(lower)) return 'sport';
   if (/\b(spell|double l-o-w-a-y|t-o-w-n-s-e-n-d|write|email|facemail|number|phone|call me|text)\b/.test(lower))
     return 'write';
-  if (/\b(brilliant|sounds good|love it|of course|helpful|great|awesome|yes!)\b/.test(lower))
-    return personality?.listenerStyle === 'thoughtful' ? 'explain' : 'cheer';
-  if (/\b(not yet|not sure|why not|difficult|don't know|anyway|maybe)\b/.test(lower)) return 'shrug';
+  if (/\b(forgot|oops|my bad|not sure|hard to|confus|uh|um|err)\b/.test(lower))
+    return 'scratchHead';
+  if (/\b(definitely|of course|ready|easy|proud|i can do|trust me|certainly)\b/.test(lower))
+    return 'handsOnHips';
+  if (/\b(not yet|why not|difficult|don't know|anyway|maybe)\b/.test(lower)) return 'shrug';
   if (/\b(turn around|look back|behind you|over there|meet my|this is grace|this is finn|this is daniel)\b/.test(lower))
     return 'turnBody';
   if (/\b(look|website|address|33 alloway|here on|you could|i'm daniel|my name)\b/.test(lower))
     return 'point';
-  if (/\b(problem|can't|ask my mum|don't really like|hmm|remember)\b/.test(lower)) return 'think';
+  if (/\b(problem|can't|ask my mum|don't really like|hmm|remember|wonder)\b/.test(lower)) return 'think';
+  if (/\b(wait|actually|well,|listen|to be honest|i think)\b/.test(lower))
+    return personality?.listenerStyle === 'thoughtful' ? 'crossArms' : 'explain';
   if (mood === 'surprised') return 'reactSurprise';
   if (mood === 'laugh' || mood === 'excited') {
-    return personality?.listenerStyle === 'thoughtful' ? 'wave' : 'cheer';
+    return personality?.listenerStyle === 'thoughtful' ? 'thumbsUp' : 'cheer';
   }
   if (!isTalking) {
-    return lineIndex % 2 === 0 ? 'nod' : 'idle';
+    const idleCycle: GestureKind[] = ['nod', 'leanIn', 'crossArms', 'idle'];
+    return idleCycle[lineIndex % idleCycle.length];
   }
-  // Use the character's signature conversational style so each actor feels unique!
   const cycle = personality?.signatureGestures?.length
     ? personality.signatureGestures.filter((g) => g !== 'sport' && g !== 'dance')
-    : (['talk', 'explain', 'point', 'nod'] as GestureKind[]);
+    : (['talk', 'explain', 'countFingers', 'thumbsUp', 'nod'] as GestureKind[]);
   const safeCycle: GestureKind[] = cycle.length > 0 ? cycle : ['talk', 'explain', 'point', 'nod'];
   return safeCycle[lineIndex % safeCycle.length];
 }
@@ -464,44 +492,72 @@ export function detectListenerReaction(
 ): { mood: MoodKind; gesture: GestureKind } {
   const lower = speakerText.toLowerCase();
   const alt = (slotIndex + lineIndex) % 2 === 0;
+  const pick3 = (slotIndex + lineIndex) % 3;
   const style = personality?.listenerStyle ?? 'warm';
 
   if (speakerGesture === 'wave' || speakerGesture === 'doubleWave') {
     return { mood: 'happy', gesture: style === 'thoughtful' ? 'nod' : 'wave' };
   }
+  if (speakerGesture === 'thumbsUp') {
+    return { mood: 'happy', gesture: style === 'warm' ? 'handOnHeart' : alt ? 'thumbsUp' : 'nod' };
+  }
+  if (speakerGesture === 'handOnHeart') {
+    return { mood: 'happy', gesture: style === 'warm' ? 'handOnHeart' : 'nod' };
+  }
+  if (speakerGesture === 'lookAtWatch') {
+    return { mood: alt ? 'surprised' : 'thinking', gesture: alt ? 'scratchHead' : 'leanIn' };
+  }
+  if (speakerGesture === 'countFingers') {
+    return { mood: 'neutral', gesture: style === 'thoughtful' ? 'crossArms' : 'leanIn' };
+  }
   if (speakerGesture === 'cheer' || speakerMood === 'excited') {
-    if (style === 'thoughtful') return { mood: 'happy', gesture: 'nod' };
-    return { mood: alt ? 'excited' : 'laugh', gesture: alt ? 'clap' : 'cheer' };
+    if (style === 'thoughtful') return { mood: 'happy', gesture: 'thumbsUp' };
+    return { mood: alt ? 'excited' : 'laugh', gesture: alt ? 'clap' : 'thumbsUp' };
   }
   if (speakerMood === 'laugh') {
-    return { mood: style === 'thoughtful' ? 'happy' : 'laugh', gesture: alt ? 'clap' : 'nod' };
+    return { mood: style === 'thoughtful' ? 'happy' : 'laugh', gesture: alt ? 'clap' : 'handOnHeart' };
   }
   if (speakerGesture === 'dance') {
     return { mood: 'happy', gesture: style === 'warm' ? 'dance' : 'clap' };
   }
   if (speakerGesture === 'sport') {
-    return { mood: style === 'eager' ? 'excited' : 'happy', gesture: style === 'thoughtful' ? 'nod' : 'clap' };
+    return { mood: style === 'eager' ? 'excited' : 'happy', gesture: style === 'thoughtful' ? 'thumbsUp' : 'clap' };
   }
   if (speakerGesture === 'write' || /\b(address|alloway|townsend|facemail|number)\b/.test(lower)) {
     return {
       mood: style === 'thoughtful' ? 'thinking' : 'neutral',
-      gesture: style === 'thoughtful' || alt ? 'write' : 'nod',
+      gesture: style === 'thoughtful' || alt ? 'write' : 'leanIn',
     };
   }
   if (speakerGesture === 'turnBody') {
     return { mood: 'happy', gesture: 'turnBody' };
   }
+  if (speakerGesture === 'scratchHead') {
+    return { mood: 'question', gesture: alt ? 'leanIn' : 'think' };
+  }
+  if (speakerGesture === 'handsOnHips') {
+    return { mood: 'happy', gesture: style === 'thoughtful' ? 'crossArms' : 'nod' };
+  }
   if (speakerMood === 'surprised') {
-    return { mood: 'surprised', gesture: style === 'thoughtful' ? 'think' : 'reactSurprise' };
+    return { mood: 'surprised', gesture: style === 'thoughtful' ? 'crossArms' : 'reactSurprise' };
   }
   if (speakerMood === 'worried') {
-    return { mood: alt ? 'worried' : 'thinking', gesture: alt ? 'think' : 'nod' };
+    return { mood: alt ? 'worried' : 'thinking', gesture: alt ? 'scratchHead' : 'handOnHeart' };
   }
   if (speakerMood === 'question' || speakerGesture === 'shrug') {
-    return { mood: style === 'thoughtful' || alt ? 'thinking' : 'question', gesture: alt ? 'think' : 'nod' };
+    return {
+      mood: style === 'thoughtful' || alt ? 'thinking' : 'question',
+      gesture: pick3 === 0 ? 'leanIn' : pick3 === 1 ? 'think' : 'crossArms',
+    };
   }
   if (speakerMood === 'happy') {
-    return { mood: 'happy', gesture: alt ? 'nod' : 'idle' };
+    return {
+      mood: 'happy',
+      gesture: pick3 === 0 ? 'nod' : pick3 === 1 ? 'leanIn' : 'thumbsUp',
+    };
   }
-  return { mood: style === 'warm' ? 'happy' : 'neutral', gesture: alt ? 'nod' : 'idle' };
+  return {
+    mood: style === 'warm' ? 'happy' : 'neutral',
+    gesture: pick3 === 0 ? 'leanIn' : pick3 === 1 ? 'crossArms' : 'nod',
+  };
 }

@@ -3,12 +3,63 @@ import { speakEnglish, speakEnglishPromise, stopSpeaking } from './speech';
 
 let sharedAudioEl: HTMLAudioElement | null = null;
 let sharedAudioSrc = '';
+let sharedAudioCtx: AudioContext | null = null;
+let sharedAnalyser: AnalyserNode | null = null;
+let sharedSourceNode: MediaElementAudioSourceNode | null = null;
+let sharedTimeDomainBuf: Uint8Array<ArrayBuffer> | null = null;
+let analyserFailed = false;
+let smoothedAmplitude = 0;
 let activeStopTimer: number | null = null;
 let activePrecisionTimer: number | null = null;
 let activeTimeUpdateHandler: (() => void) | null = null;
 let activeEndedHandler: (() => void) | null = null;
 let activeSeekedHandler: (() => void) | null = null;
 let activePlayCancel: (() => void) | null = null;
+
+function isSameOriginAudioUrl(src: string): boolean {
+  if (!src) return false;
+  if (src.startsWith('/') || src.startsWith('data:') || src.startsWith('blob:')) return true;
+  if (typeof window === 'undefined') return false;
+  try {
+    return new URL(src, window.location.href).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
+function ensureAudioAnalyser(audio: HTMLAudioElement, src: string): void {
+  if (analyserFailed || typeof window === 'undefined') return;
+  if (!isSameOriginAudioUrl(src)) return;
+  try {
+    if (!sharedAudioCtx) {
+      const AudioCtxCtor =
+        window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtxCtor) {
+        analyserFailed = true;
+        return;
+      }
+      sharedAudioCtx = new AudioCtxCtor();
+    }
+    if (!sharedAnalyser) {
+      sharedAnalyser = sharedAudioCtx.createAnalyser();
+      sharedAnalyser.fftSize = 256;
+      sharedAnalyser.smoothingTimeConstant = 0.45;
+      sharedTimeDomainBuf = new Uint8Array(new ArrayBuffer(sharedAnalyser.frequencyBinCount));
+    }
+    if (!sharedSourceNode) {
+      sharedSourceNode = sharedAudioCtx.createMediaElementSource(audio);
+      sharedSourceNode.connect(sharedAnalyser);
+      sharedAnalyser.connect(sharedAudioCtx.destination);
+    }
+    if (sharedAudioCtx.state === 'suspended') {
+      void sharedAudioCtx.resume().catch(() => {
+        // ignore autoplay resume rejection
+      });
+    }
+  } catch {
+    analyserFailed = true;
+  }
+}
 
 function clearAudioSegmentListeners(): void {
   if (activeStopTimer !== null && typeof window !== 'undefined') {
@@ -40,6 +91,7 @@ function clearAudioSegmentListeners(): void {
 
 export function stopDictationAudio(): void {
   clearAudioSegmentListeners();
+  smoothedAmplitude = 0;
   if (sharedAudioEl) {
     try {
       sharedAudioEl.pause();
@@ -56,6 +108,12 @@ function getOrCreateAudioEl(src: string): HTMLAudioElement {
     sharedAudioEl.preload = 'auto';
   }
   if (sharedAudioSrc !== src) {
+    // Set crossOrigin only for same-origin URLs so remote hosts without CORS still play cleanly
+    if (isSameOriginAudioUrl(src)) {
+      sharedAudioEl.crossOrigin = 'anonymous';
+    } else {
+      sharedAudioEl.removeAttribute('crossorigin');
+    }
     sharedAudioEl.src = src;
     sharedAudioSrc = src;
     sharedAudioEl.load();
@@ -76,6 +134,36 @@ export function getSharedAudioCurrentTime(): number | null {
   if (!sharedAudioEl || sharedAudioEl.paused) return null;
   const t = sharedAudioEl.currentTime;
   return Number.isFinite(t) ? t : null;
+}
+
+export function getSharedAudioAmplitude(): number | null {
+  if (
+    analyserFailed ||
+    !sharedAudioEl ||
+    sharedAudioEl.paused ||
+    !sharedAnalyser ||
+    !sharedTimeDomainBuf ||
+    !sharedAudioCtx ||
+    sharedAudioCtx.state !== 'running'
+  ) {
+    smoothedAmplitude = 0;
+    return null;
+  }
+  try {
+    sharedAnalyser.getByteTimeDomainData(sharedTimeDomainBuf);
+    let sumSq = 0;
+    for (let i = 0; i < sharedTimeDomainBuf.length; i += 1) {
+      const norm = (sharedTimeDomainBuf[i] - 128) / 128;
+      sumSq += norm * norm;
+    }
+    const rms = Math.sqrt(sumSq / sharedTimeDomainBuf.length);
+    const boosted = Math.min(1, Math.max(0, rms * 3.4));
+    const coeff = boosted > smoothedAmplitude ? 0.55 : 0.24;
+    smoothedAmplitude += (boosted - smoothedAmplitude) * coeff;
+    return smoothedAmplitude;
+  } catch {
+    return null;
+  }
 }
 
 export async function playItemSegmentPromise(params: {
@@ -119,6 +207,7 @@ export async function playItemSegmentPromise(params: {
       if (settled) return;
       settled = true;
       clearAudioSegmentListeners();
+      smoothedAmplitude = 0;
       signal?.removeEventListener('abort', onAbort);
       try {
         audio.pause();
@@ -197,6 +286,8 @@ export async function playItemSegmentPromise(params: {
         2000,
         Math.round(((endSec - startSec) / Math.max(rate, 0.5)) * 1000) + 1500
       );
+
+      ensureAudioAnalyser(audio, audioUrl);
 
       audio
         .play()

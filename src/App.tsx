@@ -887,6 +887,19 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
     setMode(targetPracticeMode);
   };
 
+  const handlePracticeLineFromVideo = (index: number) => {
+    const targetPracticeMode: PracticeMode = isDictationDeck ? 'dictation' : 'typing';
+    setModeSessions((prev) => ({
+      ...prev,
+      [targetPracticeMode]: {
+        ...(prev[targetPracticeMode] || EMPTY_MODE_SESSION),
+        sessionItems: null,
+        currentIndex: Math.max(0, Math.min(index, (activeDeck?.items.length || 1) - 1)),
+      },
+    }));
+    setMode(targetPracticeMode);
+  };
+
   if (route.view === 'admin' && !authReady) {
     return <div className="min-h-screen bg-[#FFF9EC]" />;
   }
@@ -1276,12 +1289,15 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
 
             {mode === 'lesson-video' && activeDeck.videoUrl ? (
               <LessonVideoView
+                deckId={activeDeck.id}
                 deckTitle={activeDeck.title}
                 deckSubtitle={activeDeck.subtitle}
+                accent={activeDeck.accent}
                 videoUrl={activeDeck.videoUrl}
                 videoPoster={activeDeck.videoPoster}
                 items={orderedItems}
                 onProgress={handleVideoProgress}
+                onPracticeLine={handlePracticeLineFromVideo}
                 belowVideoSlot={
                   <ControlSidebar
                     activeDeck={activeDeck}
@@ -1412,6 +1428,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
 
                 {mode === 'video' && (
                   <VocabVideoPlayer
+                    deckId={activeDeck.id}
                     items={orderedItems}
                     deckTitle={activeDeck.title}
                     deckType={activeDeck.deckType}
@@ -1420,6 +1437,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                     currentIndex={currentIndex}
                     onIndexChange={setCurrentIndex}
                     onProgress={handleVideoProgress}
+                    onPracticeLine={handlePracticeLineFromVideo}
                   />
                 )}
 
