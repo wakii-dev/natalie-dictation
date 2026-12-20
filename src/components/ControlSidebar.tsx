@@ -1,4 +1,4 @@
-import { AlertCircle, RotateCcw, Shuffle, Volume2 } from 'lucide-react';
+import { AlertCircle, RotateCcw, Shuffle, Star, Volume2 } from 'lucide-react';
 import { VocabDeck, VocabItem } from '../data/flyersDecks';
 import type { MistakeEntry } from '../utils/reviewMistakesStorage';
 import { Direction } from './TypingQuiz';
@@ -15,6 +15,7 @@ interface ControlSidebarProps {
   bestScore: number;
   answeredIds: Record<string, 'correct' | 'wrong'>;
   masteryMap: Record<string, boolean>;
+  starredIds?: string[];
   reviewEntries?: MistakeEntry[];
   onPracticeReview?: () => void;
   onOpenReviewList?: () => void;
@@ -37,6 +38,7 @@ export function ControlSidebar({
   bestScore,
   answeredIds,
   masteryMap,
+  starredIds = [],
   reviewEntries = [],
   onPracticeReview,
   onOpenReviewList,
@@ -49,6 +51,8 @@ export function ControlSidebar({
   const isDictation = activeDeck.deckType === 'dictation';
   const masteredInDeck = items.filter((item) => masteryMap[item.id]).length;
   const answeredInSession = items.filter((item) => answeredIds[item.id] !== undefined).length;
+  const starredSet = new Set(starredIds);
+  const starredInDeck = items.filter((item) => starredSet.has(item.id)).length;
 
   return (
     <aside className="space-y-4 sm:space-y-5">
@@ -230,15 +234,27 @@ export function ControlSidebar({
           <h2 className="text-sm font-bold text-slate-900">
             {isDictation ? 'Thứ tự câu trong bài' : 'Danh sách câu'}
           </h2>
-          <span className="text-xs text-slate-500 tabular-nums">
-            {Math.min(currentIndex + 1, items.length)}/{items.length}
-          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            {starredInDeck > 0 && (
+              <span
+                title={`${starredInDeck} câu đã lưu`}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-50 border border-amber-300 text-amber-800 text-[11px] font-bold tabular-nums"
+              >
+                <Star className="w-3 h-3 fill-amber-400 text-amber-500 shrink-0" />
+                {starredInDeck}
+              </span>
+            )}
+            <span className="text-xs text-slate-500 tabular-nums">
+              {Math.min(currentIndex + 1, items.length)}/{items.length}
+            </span>
+          </div>
         </div>
 
         <div className="mt-3 grid grid-cols-6 sm:grid-cols-8 lg:grid-cols-6 gap-1.5">
           {items.map((item, idx) => {
             const isCurrent = idx === currentIndex;
             const status = answeredIds[item.id];
+            const isStarred = starredSet.has(item.id);
             let btnClass =
               'bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-300';
 
@@ -246,25 +262,37 @@ export function ControlSidebar({
               btnClass = 'bg-emerald-50 text-emerald-800 border-emerald-200';
             } else if (status === 'wrong') {
               btnClass = 'bg-rose-50 text-rose-800 border-rose-200';
+            } else if (isStarred) {
+              btnClass =
+                'bg-amber-50 text-amber-900 border-amber-400 hover:bg-amber-100';
             }
 
             if (isCurrent) {
-              btnClass = 'bg-[#1769AA] text-white border-[#1769AA]';
+              btnClass = isStarred
+                ? 'bg-[#1769AA] text-white border-[#1769AA] ring-2 ring-amber-400/90'
+                : 'bg-[#1769AA] text-white border-[#1769AA]';
             }
+
+            const baseTitle = isDictation
+              ? `Câu ${idx + 1}${item.speaker ? ` (${item.speaker})` : ''}`
+              : `${idx + 1}. ${item.vi} — ${item.en}`;
 
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => onJumpToIndex(idx)}
-                title={
-                  isDictation
-                    ? `Câu ${idx + 1}${item.speaker ? ` (${item.speaker})` : ''}`
-                    : `${idx + 1}. ${item.vi} — ${item.en}`
-                }
-                className={`h-9 sm:h-8 text-xs font-mono font-medium border rounded-md transition-colors tabular-nums ${btnClass}`}
+                title={isStarred ? `${baseTitle} · Đã lưu` : baseTitle}
+                aria-label={isStarred ? `Câu ${idx + 1}, đã lưu` : `Câu ${idx + 1}`}
+                className={`relative h-9 sm:h-8 text-xs font-mono font-medium border rounded-md transition-colors tabular-nums ${btnClass}`}
               >
                 {idx + 1}
+                {isStarred && (
+                  <Star
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -top-1 -right-1 w-3 h-3 fill-amber-400 text-amber-600 drop-shadow-[0_1px_0_rgba(255,255,255,0.9)]"
+                  />
+                )}
               </button>
             );
           })}

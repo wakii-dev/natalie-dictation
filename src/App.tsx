@@ -26,6 +26,7 @@ import {
   recordMistakeEntry,
   saveMistakesMap,
 } from './utils/reviewMistakesStorage';
+import { loadVideoStudyPrefs } from './utils/videoStudyStorage';
 import {
   deleteDeckAudioChunks,
   deleteDeckFromFirestore,
@@ -412,6 +413,13 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
   const activeDeck = resolvedDeckResult.deck;
   const isDictationDeck = activeDeck?.deckType === 'dictation';
   const [resolvedAudioUrl, setResolvedAudioUrl] = useState<string | null>(null);
+  const [deckStarredIds, setDeckStarredIds] = useState<string[]>(() =>
+    activeDeck ? loadVideoStudyPrefs(activeDeck.id).starredIds : []
+  );
+
+  useEffect(() => {
+    setDeckStarredIds(activeDeck ? loadVideoStudyPrefs(activeDeck.id).starredIds : []);
+  }, [activeDeck?.id]);
 
   useEffect(() => {
     if (!activeDeck || activeDeck.deckType !== 'dictation') {
@@ -1415,6 +1423,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                 items={orderedItems}
                 onProgress={handleVideoProgress}
                 onPracticeLine={handlePracticeLineFromVideo}
+                onStarredIdsChange={setDeckStarredIds}
                 belowVideoSlot={
                   <ControlSidebar
                     activeDeck={activeDeck}
@@ -1428,6 +1437,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                     bestScore={bestScores[`${activeDeck.id}__${mode}`] || 0}
                     answeredIds={answeredIds}
                     masteryMap={masteryMap}
+                    starredIds={deckStarredIds}
                     reviewEntries={deckReviewEntries}
                     onPracticeReview={handlePracticeReview}
                     onOpenReviewList={handleOpenReviewList}
@@ -1565,6 +1575,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                     onIndexChange={setCurrentIndex}
                     onProgress={handleVideoProgress}
                     onPracticeLine={handlePracticeLineFromVideo}
+                    onStarredIdsChange={setDeckStarredIds}
                   />
                 )}
 
@@ -1590,6 +1601,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                   bestScore={bestScores[`${activeDeck.id}__${mode}`] || 0}
                   answeredIds={answeredIds}
                   masteryMap={masteryMap}
+                  starredIds={deckStarredIds}
                   reviewEntries={deckReviewEntries}
                   onPracticeReview={handlePracticeReview}
                   onOpenReviewList={handleOpenReviewList}

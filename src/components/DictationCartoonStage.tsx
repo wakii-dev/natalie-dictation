@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence, MotionConfig, useAnimationFrame } from 'motion/react';
+import { Volume2 } from 'lucide-react';
 import { type AccentCode, type VocabItem } from '../data/flyersDecks';
 import { formatSecLabel } from '../utils/passageParser';
 import {
@@ -12,6 +13,7 @@ import {
 } from '../data/castActors';
 import { type OutfitTheme, type SceneId, directSceneLine } from '../data/sceneDirector';
 import { ClickableSentence } from './VideoStudyControls';
+import { type CartoonClozeMode, CartoonClozeSentence } from './CartoonClozeSentence';
 import { SceneForegroundFoliage, SceneLivingWorld } from './SceneLivingWorld';
 import {
   SceneWeatherLayer,
@@ -4254,6 +4256,13 @@ interface DictationCartoonStageProps {
   isRoleplayTurn?: boolean;
   accent?: AccentCode;
   deckTitle: string;
+  clozeEnabled?: boolean;
+  clozeMode?: CartoonClozeMode;
+  onClozeModeChange?: (mode: CartoonClozeMode) => void;
+  clozeSolvedMap?: Record<string, string>;
+  onSolveClozeBlank?: (blankKey: string, answer: string) => void;
+  onClozeInteract?: () => void;
+  onReplayLine?: () => void;
 }
 
 export function DictationCartoonStage({
@@ -4272,6 +4281,13 @@ export function DictationCartoonStage({
   isRoleplayTurn = false,
   accent = 'en-GB',
   deckTitle,
+  clozeEnabled = false,
+  clozeMode = 'input',
+  onClozeModeChange,
+  clozeSolvedMap = {},
+  onSolveClozeBlank,
+  onClozeInteract,
+  onReplayLine,
 }: DictationCartoonStageProps) {
   const safeIndex = Math.min(Math.max(0, currentIndex), Math.max(0, items.length - 1));
   const currentItem = items[safeIndex];
@@ -4741,7 +4757,9 @@ export function DictationCartoonStage({
           {/* Desktop/Tablet Speech Bubble floating cleanly in upper sky/ceiling area above the speaker */}
           {(showEnSub || showViSub) && (
             <div
-              className="hidden sm:block absolute z-30 w-[52%] max-w-[490px] pointer-events-auto"
+              className={`hidden sm:block absolute ${
+                clozeEnabled ? 'z-40' : 'z-30'
+              } w-[54%] max-w-[520px] pointer-events-auto`}
               style={{
                 left: `${bubbleLeftPct}%`,
                 bottom: `${Math.min(72, 100 - (activeSpot.footY - activeSpot.heightPct) + 3.5)}%`,
@@ -4820,6 +4838,24 @@ export function DictationCartoonStage({
                           )}
                         </span>
                       )}
+                      {clozeEnabled && onReplayLine && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onReplayLine();
+                          }}
+                          title="Nghe lại câu này (R)"
+                          aria-label="Nghe lại câu này"
+                          className={`inline-flex items-center justify-center w-6 h-6 rounded-full border transition-all cursor-pointer shadow-2xs shrink-0 ${
+                            isSpeaking
+                              ? 'bg-amber-200 border-[#36241B]/40 text-[#78350F]'
+                              : 'bg-sky-100 hover:bg-sky-200 border-[#36241B]/25 text-[#07539b] hover:scale-105 active:scale-95'
+                          }`}
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                     {showEnSub && (
                       <p
@@ -4829,6 +4865,19 @@ export function DictationCartoonStage({
                       >
                         {isRoleplayTurn && !revealRoleplay ? (
                           currentItem.en
+                        ) : clozeEnabled && onSolveClozeBlank ? (
+                          <CartoonClozeSentence
+                            item={currentItem}
+                            allItems={items}
+                            accent={accent}
+                            mode={clozeMode}
+                            onModeChange={onClozeModeChange}
+                            solvedMap={clozeSolvedMap}
+                            onSolveBlank={onSolveClozeBlank}
+                            onBlankInteract={onClozeInteract}
+                            onReplayLine={onReplayLine}
+                            placement="floating"
+                          />
                         ) : (
                           <ClickableSentence
                             text={currentItem.en}
@@ -4869,11 +4918,31 @@ export function DictationCartoonStage({
         {/* Mobile Dialogue Subtitle Bar cleanly BELOW the 16:9 stage so characters & feet are never covered! */}
         <div className="sm:hidden bg-[#FFFDF8] border-t-2 border-[#36241B] px-3.5 py-2.5 text-[#36241B] space-y-1">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#9A4E1C]">
-              {activeSpeakerName}
-              {isRoleplayTurn ? ' · Lượt của em' : ''}
-            </span>
-            <span className="text-[10px] font-semibold text-[#78350F]">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#9A4E1C] truncate">
+                {activeSpeakerName}
+                {isRoleplayTurn ? ' · Lượt của em' : ''}
+              </span>
+              {clozeEnabled && onReplayLine && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onReplayLine();
+                  }}
+                  title="Nghe lại câu này (R)"
+                  aria-label="Nghe lại câu này"
+                  className={`inline-flex items-center justify-center w-6 h-6 rounded-full border transition-all cursor-pointer shadow-2xs shrink-0 ${
+                    isSpeaking
+                      ? 'bg-amber-200 border-[#36241B]/40 text-[#78350F]'
+                      : 'bg-sky-100 hover:bg-sky-200 border-[#36241B]/25 text-[#07539b] active:scale-95'
+                  }`}
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            <span className="text-[10px] font-semibold text-[#78350F] shrink-0">
               {sceneCtx.meta.ambientBadge}
             </span>
           </div>
@@ -4894,6 +4963,19 @@ export function DictationCartoonStage({
                 >
                   {isRoleplayTurn && !revealRoleplay ? (
                     currentItem.en
+                  ) : clozeEnabled && onSolveClozeBlank ? (
+                    <CartoonClozeSentence
+                      item={currentItem}
+                      allItems={items}
+                      accent={accent}
+                      mode={clozeMode}
+                      onModeChange={onClozeModeChange}
+                      solvedMap={clozeSolvedMap}
+                      onSolveBlank={onSolveClozeBlank}
+                      onBlankInteract={onClozeInteract}
+                      onReplayLine={onReplayLine}
+                      placement="mobile"
+                    />
                   ) : (
                     <ClickableSentence
                       text={currentItem.en}

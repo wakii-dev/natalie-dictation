@@ -50,6 +50,7 @@ interface LessonVideoViewProps {
   belowVideoSlot?: ReactNode;
   onProgress?: (watchedCount: number, completed: boolean) => void;
   onPracticeLine?: (index: number) => void;
+  onStarredIdsChange?: (starredIds: string[]) => void;
 }
 
 const SPEAKER_TEXT_CLASSES: Record<string, string> = {
@@ -87,6 +88,7 @@ export function LessonVideoView({
   belowVideoSlot,
   onProgress,
   onPracticeLine,
+  onStarredIdsChange,
 }: LessonVideoViewProps) {
   const initialPrefs = useMemo(() => loadVideoStudyPrefs(deckId), [deckId]);
 
@@ -334,9 +336,14 @@ export function LessonVideoView({
     });
   }, []);
 
-  const handleToggleStar = useCallback((id: string) => {
-    setStarredIds((prev) => toggleStarredId(prev, id));
-  }, []);
+  const handleToggleStar = useCallback(
+    (id: string) => {
+      const next = toggleStarredId(starredIds, id);
+      setStarredIds(next);
+      onStarredIdsChange?.(next);
+    },
+    [onStarredIdsChange, starredIds]
+  );
 
   const handleContinueAfterShadow = useCallback(() => {
     clearShadowTimers();
