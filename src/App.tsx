@@ -101,6 +101,30 @@ function shuffleArray<T>(list: T[]): T[] {
   return arr;
 }
 
+function getGoogleSignInError(error: unknown): string {
+  const code = typeof error === 'object' && error && 'code' in error ? error.code : undefined;
+
+  switch (code) {
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return '';
+    case 'auth/unauthorized-domain':
+      return `Firebase chưa cho phép đăng nhập Google từ ${window.location.hostname}. Hãy thêm tên miền này vào Authorized domains trong Firebase Authentication.`;
+    case 'auth/operation-not-allowed':
+      return 'Dự án Firebase chưa bật phương thức đăng nhập bằng Google.';
+    case 'auth/popup-blocked':
+      return 'Trình duyệt đã chặn cửa sổ đăng nhập. Hãy cho phép cửa sổ bật lên cho trang này rồi thử lại.';
+    case 'auth/web-storage-unsupported':
+      return 'Trình duyệt không cho phép Google lưu phiên đăng nhập. Hãy cho phép cookie của bên thứ ba cho trang này rồi thử lại.';
+    case 'auth/operation-not-supported-in-this-environment':
+      return 'Trình duyệt hiện tại không hỗ trợ cửa sổ đăng nhập Google. Hãy mở trang này trong một trình duyệt khác.';
+    case 'auth/network-request-failed':
+      return 'Không thể kết nối với dịch vụ đăng nhập. Hãy kiểm tra kết nối mạng rồi thử lại.';
+    default:
+      return 'Không thể đăng nhập Google lúc này. Vui lòng thử lại.';
+  }
+}
+
 export default function App() {
   const [route, setRoute] = useState<AppRoute>(() => readAppRoute());
   const [recentLinks, setRecentLinks] = useState<RecentDeckLink[]>(() => loadRecentDeckLinks());
@@ -282,11 +306,8 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
           return prev;
         });
       }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      if (!msg.includes('popup-closed-by-user')) {
-        setGoogleError('Không thể đăng nhập Google lúc này. Vui lòng thử lại.');
-      }
+    } catch (error) {
+      setGoogleError(getGoogleSignInError(error));
     } finally {
       setGoogleBusy(false);
     }
@@ -1227,6 +1248,16 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                   </svg>
                   {googleBusy ? 'Đang kết nối Google…' : 'Đăng nhập bằng Google'}
                 </button>
+                {window.self !== window.top && (
+                  <a
+                    href={buildAdminUrl()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-4 block text-center text-sm text-slate-300 underline underline-offset-4 hover:text-white"
+                  >
+                    Mở trang đăng nhập trong thẻ mới
+                  </a>
+                )}
               </div>
             ) : (
               <form
