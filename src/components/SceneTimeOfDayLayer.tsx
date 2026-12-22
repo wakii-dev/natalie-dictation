@@ -39,6 +39,7 @@ export function detectTimeOfDayFromContext(
   if (SUNSET_REGEX.test(combined)) return 'sunset';
   if (DAY_REGEX.test(combined)) return 'day';
   if (scene === 'bedroom') return 'night';
+  if (scene === 'rooftop') return 'sunset';
   return 'day';
 }
 
@@ -107,6 +108,25 @@ const SCENE_LAMP_SPOTS: Partial<Record<SceneId, LampSpot[]>> = {
   outdoors: [{ x: 40.4, y: 40, size: 125 }],
   market: [{ x: 63.3, y: 44, size: 110 }],
   beach: [{ x: 69.2, y: 30.5, size: 96 }],
+  school_gate: [
+    { x: 33.8, y: 33.5, size: 95 },
+    { x: 73.4, y: 33.5, size: 95 },
+  ],
+  campus: [{ x: 65, y: 24, size: 110 }],
+  auditorium: [
+    { x: 50, y: 34, size: 170 },
+    { x: 28, y: 24, size: 120 },
+  ],
+  staffroom: [{ x: 75.5, y: 52, size: 120 }],
+  canteen: [
+    { x: 49, y: 22, size: 130 },
+    { x: 54.5, y: 26, size: 100 },
+  ],
+  science_lab: [{ x: 69, y: 36, size: 130 }],
+  rooftop: [
+    { x: 18, y: 28, size: 110 },
+    { x: 26, y: 30, size: 90 },
+  ],
 };
 
 interface StarDot {

@@ -12,15 +12,18 @@ export type PracticeMode =
   | 'video'
   | 'lesson-video'
   | 'game'
+  | 'grammar'
   | 'leaderboard';
 
 interface HeaderProps {
   mode: PracticeMode;
   deckType?: DeckType;
   hasVideo?: boolean;
+  hasGrammar?: boolean;
   onModeChange: (mode: PracticeMode) => void;
   onRestart: () => void;
   onGoHome?: () => void;
+  onOpenEpisodes?: () => void;
 }
 
 interface NavItemConfig {
@@ -87,6 +90,20 @@ const LESSON_VIDEO_ICON = (
   >
     <rect x="2" y="4" width="20" height="16" rx="2.5" />
     <path d="M7 4v16M17 4v16M2 12h20M2 8h5M2 16h5M17 8h5M17 16h5" />
+  </svg>
+);
+
+const GRAMMAR_ICON = (
+  <svg
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+    className="w-3.5 h-3.5 xl:w-4 xl:h-4 shrink-0 stroke-current fill-none"
+    strokeWidth={2}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+    <path d="M9 8h6M9 12h4" />
   </svg>
 );
 
@@ -334,12 +351,14 @@ export function Header({
   mode,
   deckType = 'vocab',
   hasVideo = false,
+  hasGrammar = false,
   onModeChange,
   onRestart,
   onGoHome,
+  onOpenEpisodes,
 }: HeaderProps) {
   const baseNavItems = deckType === 'dictation' ? DICTATION_NAV_ITEMS : VOCAB_NAV_ITEMS;
-  const navItems = hasVideo
+  const withVideoItems = hasVideo
     ? (() => {
         const videoItem: NavItemConfig = {
           id: 'lesson-video',
@@ -360,6 +379,27 @@ export function Header({
         ];
       })()
     : baseNavItems;
+  const navItems = hasGrammar
+    ? (() => {
+        const grammarItem: NavItemConfig = {
+          id: 'grammar',
+          label: 'Ngữ pháp',
+          baseClass: 'border-[#0f9d8a] bg-[#dff6f3] text-[#0b7a6f]',
+          hoverClass:
+            'hover:shadow-[0_3px_10px_rgba(15,157,138,0.24)] focus-visible:shadow-[0_3px_10px_rgba(15,157,138,0.24)]',
+          activeClass:
+            'shadow-[inset_0_0_0_1px_#0f9d8a,0_2px_8px_rgba(15,157,138,0.22)]',
+          icon: GRAMMAR_ICON,
+        };
+        const lbIdx = withVideoItems.findIndex((it) => it.id === 'leaderboard');
+        if (lbIdx < 0) return [...withVideoItems, grammarItem];
+        return [
+          ...withVideoItems.slice(0, lbIdx),
+          grammarItem,
+          ...withVideoItems.slice(lbIdx),
+        ];
+      })()
+    : withVideoItems;
   const homeMode: PracticeMode = deckType === 'dictation' ? 'dictation' : 'typing';
 
   return (
@@ -410,7 +450,27 @@ export function Header({
           })}
         </nav>
 
-        <div className="flex items-center shrink-0">
+        <div className="flex items-center gap-1.5 xl:gap-2 shrink-0">
+          {onOpenEpisodes && (
+            <button
+              type="button"
+              onClick={onOpenEpisodes}
+              className="inline-flex items-center gap-1 px-2.5 xl:px-3 py-1.5 text-xs xl:text-sm font-bold text-[#1769AA] bg-sky-50 border border-sky-200 rounded-lg hover:bg-sky-100 transition-colors whitespace-nowrap shrink-0"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                className="w-3.5 h-3.5 xl:w-4 xl:h-4 shrink-0 stroke-current fill-none"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <rect x="2" y="4" width="20" height="16" rx="2.5" />
+                <path d="M7 4v16M17 4v16M2 12h20" />
+              </svg>
+              <span>Tập phim</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onRestart}

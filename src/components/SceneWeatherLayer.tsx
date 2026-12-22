@@ -45,9 +45,9 @@ export function detectWeatherFromContext(
   if (AUTUMN_REGEX.test(combined)) return 'autumn';
   if (SUNNY_REGEX.test(combined)) return 'sunny';
 
-  if (scene === 'outdoors' || scene === 'sports' || scene === 'beach' || scene === 'market') return 'sunny';
-  if (scene === 'cafe' || scene === 'home' || scene === 'bedroom') return 'clear';
-  if (scene === 'school' || scene === 'classroom' || scene === 'library' || scene === 'hobbies') return 'sunny';
+  if (scene === 'outdoors' || scene === 'sports' || scene === 'beach' || scene === 'market' || scene === 'campus' || scene === 'school_gate' || scene === 'rooftop') return 'sunny';
+  if (scene === 'cafe' || scene === 'home' || scene === 'bedroom' || scene === 'staffroom') return 'clear';
+  if (scene === 'school' || scene === 'classroom' || scene === 'library' || scene === 'hobbies' || scene === 'auditorium' || scene === 'canteen' || scene === 'science_lab') return 'sunny';
   return 'clear';
 }
 

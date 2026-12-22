@@ -8,6 +8,12 @@ import leoPortrait from '../assets/images/cartoon_char_leo_1797765628245.jpg';
 import mayaPortrait from '../assets/images/cartoon_char_maya_1797765629314.jpg';
 import oliverPortrait from '../assets/images/cartoon_char_oliver_1797765629616.jpg';
 import chloePortrait from '../assets/images/cartoon_char_chloe_1797766751936.jpg';
+import whitakerPortrait from '../assets/images/cartoon_char_whitaker_1797770798377.jpg';
+import samPortrait from '../assets/images/cartoon_char_sam_1797770798411.jpg';
+import clairePortrait from '../assets/images/cartoon_char_claire_1797770800009.jpg';
+import masonPortrait from '../assets/images/cartoon_char_mason_1797770799699.jpg';
+import hanaPortrait from '../assets/images/cartoon_char_hana_1797770800090.jpg';
+import rosePortrait from '../assets/images/cartoon_char_rose_1797770801216.jpg';
 
 export type ActorId =
   | 'msnhu'
@@ -19,7 +25,13 @@ export type ActorId =
   | 'leo'
   | 'maya'
   | 'oliver'
-  | 'chloe';
+  | 'chloe'
+  | 'whitaker'
+  | 'sam'
+  | 'claire'
+  | 'mason'
+  | 'hana'
+  | 'rose';
 
 export type ActorGroup = 'core' | 'students' | 'adults';
 
@@ -158,6 +170,8 @@ export interface ActorDefinition {
   roleLabel: string;
   shortTag: string;
   group: ActorGroup;
+  /** Season 1 episode number (1..6) when this character is first unlocked for students. */
+  unlockEpisode: number;
   /** Alternative speaker names in future transcripts that automatically map to this actor. */
   aliases: string[];
   /** Recommended lesson topics for reusing this character. */
@@ -219,6 +233,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
     roleLabel: 'Giáo viên Tiếng Anh · Chủ nhiệm trường',
     shortTag: 'Ms. Natalie',
     group: 'adults',
+    unlockEpisode: 1,
     aliases: [
       'ms natalie',
       'ms. natalie',
@@ -290,6 +305,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
     roleLabel: 'Nam chính · Người kết nối',
     shortTag: 'Chính',
     group: 'core',
+    unlockEpisode: 1,
     aliases: ['dan', 'danny', 'boy', 'brother', 'narrator'],
     bestFor: ['Trường học', 'Thể thao', 'Hội thoại nhóm'],
     sprites: {
@@ -338,6 +354,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
     roleLabel: 'Nữ chính · Người sáng tạo',
     shortTag: 'Sáng tạo',
     group: 'core',
+    unlockEpisode: 1,
     aliases: ['girl', 'sister', 'artist'],
     bestFor: ['Câu lạc bộ', 'Quán cà phê', 'Mỹ thuật & Âm nhạc'],
     sprites: {
@@ -389,6 +406,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
     roleLabel: 'Bạn đồng hành · Người hướng dẫn',
     shortTag: 'Hướng dẫn',
     group: 'core',
+    unlockEpisode: 2,
     aliases: ['classmate', 'helper', 'student'],
     bestFor: ['Thư viện', 'Ôn thi', 'Chỉ đường & Thông tin'],
     sprites: {
@@ -440,6 +458,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
     roleLabel: 'Bạn cùng lớp · Hoạt bát',
     shortTag: 'Mới · Chân dung',
     group: 'students',
+    unlockEpisode: 4,
     aliases: ['em', 'emily', 'anna', 'amy', 'sophie', 'mia', 'sarah'],
     bestFor: ['Phố chợ', 'Bãi biển', 'Mua sắm & Du lịch'],
     sprites: {
@@ -490,6 +509,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
     roleLabel: 'Giáo viên · Người dẫn dắt',
     shortTag: 'Mới · Giáo viên',
     group: 'adults',
+    unlockEpisode: 5,
     aliases: ['mr carter', 'mr. carter', 'teacher', 'sir', 'dad', 'father', 'guide', 'waiter', 'shopkeeper', 'coach', 'interviewer'],
     bestFor: ['Lớp học', 'Thư viện', 'Phỏng vấn & Hướng dẫn'],
     sprites: {
@@ -540,6 +560,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
     roleLabel: 'Bạn cùng lớp · Đam mê thể thao',
     shortTag: 'Thể thao',
     group: 'students',
+    unlockEpisode: 3,
     aliases: ['sam', 'ben', 'tom', 'jack', 'max', 'harry', 'charlie', 'mike'],
     bestFor: ['Sân thể thao', 'Bãi biển', 'Hoạt động ngoài trời'],
     sprites: {
@@ -587,6 +608,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
     roleLabel: 'Bạn mới · Yêu thiên nhiên',
     shortTag: 'Tò mò',
     group: 'students',
+    unlockEpisode: 4,
     aliases: ['zoe', 'chlo', 'sophia', 'ella', 'nina', 'lisa', 'katie', 'mum', 'mom', 'mother', 'aunt'],
     bestFor: ['Công viên', 'Bãi biển', 'Phố chợ'],
     sprites: {
@@ -637,6 +659,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
     roleLabel: 'Bạn cùng lớp · Hài hước',
     shortTag: 'Vui tính',
     group: 'students',
+    unlockEpisode: 1,
     aliases: ['ollie', 'alex', 'george', 'harry', 'noah', 'lucas', 'toby', 'peter', 'uncle'],
     bestFor: ['Phòng ngủ', 'Câu lạc bộ', 'Quán cà phê'],
     sprites: {
@@ -686,6 +709,7 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
     roleLabel: 'Bạn cùng lớp · Gọn gàng',
     shortTag: 'Dịu dàng',
     group: 'adults',
+    unlockEpisode: 4,
     aliases: ['claire', 'lucy', 'molly', 'lily', 'mrs', 'grandma', 'librarian'],
     bestFor: ['Thư viện', 'Phòng khách', 'Lớp học'],
     sprites: {
@@ -731,6 +755,308 @@ export const FIXED_CAST_ACTORS: Record<ActorId, ActorDefinition> = {
       },
     },
   },
+  whitaker: {
+    id: 'whitaker',
+    name: 'Mr. Whitaker',
+    roleLabel: 'Thầy Hiệu trưởng · Lịch lãm & hay bối rối',
+    shortTag: 'Hiệu trưởng',
+    group: 'adults',
+    unlockEpisode: 6,
+    aliases: ['mr whitaker', 'mr. whitaker', 'principal', 'headmaster', 'headteacher', 'thầy hiệu trưởng', 'hiệu trưởng'],
+    bestFor: ['Hội trường', 'Sân trường', 'Phòng giáo viên'],
+    sprites: {
+      portraitUrl: whitakerPortrait,
+    },
+    look: {
+      id: 'whitaker',
+      name: 'Mr. Whitaker',
+      skinBase: '#F6D3B8',
+      skinShadow: '#DEB190',
+      eyeColor: '#5B4535',
+      hairBase: '#CFCBC6',
+      hairHighlight: '#ECE9E4',
+      hairStyle: 'teacher',
+      outfitPrimary: '#364A63',
+      outfitShade: '#223145',
+      outfitAccent: '#8C3546',
+      pantsColor: '#2E3440',
+      pantsShade: '#1D222B',
+      shoePrimary: '#3B2B24',
+      shoeAccent: '#261A15',
+      hasCollar: true,
+      hasBeard: true,
+      glasses: true,
+      personality: {
+        archetype: 'Trang trọng & Đáng mến',
+        tagline: 'Nói chuyện hùng hồn trên sân khấu nhưng lại mềm lòng trước tiếng cười học trò.',
+        bio: 'Thầy hiệu trưởng Whitaker luôn thắt nơ đỏ rượu và đeo huy hiệu ngôi sao vàng. Thầy mê phát biểu dài đầy cảm hứng nhưng hễ có sự cố bất ngờ là cuống quýt dễ thương.',
+        traits: ['Trang trọng', 'Hào sảng', 'Tốt bụng'],
+        accentColor: '#7F1D1D',
+        badgeClass: 'bg-rose-50 text-rose-800 border-rose-200',
+        ringClass: 'ring-rose-500/35 border-rose-400',
+        tempoMultiplier: 1.26,
+        bounceScale: 0.64,
+        armSwingScale: 0.88,
+        blinkIntervalSec: 4.4,
+        headTiltBias: 0.72,
+        blushBoost: 0.85,
+        signatureGestures: ['explain', 'handOnHeart', 'handsOnHips', 'nod', 'reactSurprise'],
+        listenerStyle: 'thoughtful',
+        sampleLine: 'Welcome, students and teachers, to a truly historic new school year!',
+      },
+    },
+  },
+  sam: {
+    id: 'sam',
+    name: 'Mr. Sam',
+    roleLabel: 'Bác bảo vệ & Quản trường · "Kho bí mật"',
+    shortTag: 'Bảo vệ',
+    group: 'adults',
+    unlockEpisode: 1,
+    aliases: ['mr sam', 'mr. sam', 'uncle sam', 'guard', 'caretaker', 'janitor', 'security', 'bác sam', 'bác bảo vệ', 'chú bảo vệ'],
+    bestFor: ['Cổng trường', 'Sân trường', 'Hành lang'],
+    sprites: {
+      portraitUrl: samPortrait,
+    },
+    look: {
+      id: 'sam',
+      name: 'Mr. Sam',
+      skinBase: '#F2C8A5',
+      skinShadow: '#D6A47E',
+      eyeColor: '#563F30',
+      hairBase: '#8A8783',
+      hairHighlight: '#B8B4AF',
+      hairStyle: 'cap',
+      outfitPrimary: '#465F76',
+      outfitShade: '#2F4356',
+      outfitAccent: '#C9A45C',
+      pantsColor: '#3A3E42',
+      pantsShade: '#26292C',
+      shoePrimary: '#4A392E',
+      shoeAccent: '#2E231C',
+      hasCollar: true,
+      personality: {
+        archetype: 'Điềm tĩnh & Biết tuốt',
+        tagline: 'Nắm giữ chùm chìa khóa vạn năng và biết mọi món đồ thất lạc trong trường.',
+        bio: 'Bác bảo vệ Sam luôn đội mũ phẳng xanh sẫm, cười hóm hỉnh và hay xuất hiện đúng lúc với chiếc micro dự phòng hoặc món đồ Oliver vừa đánh rơi.',
+        traits: ['Hóm hỉnh', 'Chu đáo', 'Đáng tin'],
+        accentColor: '#334155',
+        badgeClass: 'bg-slate-100 text-slate-800 border-slate-300',
+        ringClass: 'ring-slate-500/35 border-slate-400',
+        tempoMultiplier: 1.2,
+        bounceScale: 0.72,
+        armSwingScale: 0.82,
+        blinkIntervalSec: 4.2,
+        headTiltBias: 0.9,
+        blushBoost: 0.95,
+        signatureGestures: ['thumbsUp', 'shrug', 'wave', 'point', 'nod'],
+        listenerStyle: 'warm',
+        sampleLine: 'Looking for this blue pencil case? I found it by the school gate at seven o’clock.',
+      },
+    },
+  },
+  claire: {
+    id: 'claire',
+    name: 'Ms. Claire',
+    roleLabel: 'Cô giáo Mỹ thuật & Âm nhạc · Bạn thân cô Natalie',
+    shortTag: 'Mỹ thuật',
+    group: 'adults',
+    unlockEpisode: 2,
+    aliases: ['ms claire', 'ms. claire', 'miss claire', 'cô claire', 'art teacher', 'music teacher'],
+    bestFor: ['Phòng câu lạc bộ', 'Hội trường', 'Phòng giáo viên'],
+    sprites: {
+      portraitUrl: clairePortrait,
+    },
+    look: {
+      id: 'claire',
+      name: 'Ms. Claire',
+      skinBase: '#FCE0CB',
+      skinShadow: '#E5B796',
+      eyeColor: '#694326',
+      hairBase: '#8A4B2C',
+      hairHighlight: '#BF7348',
+      hairStyle: 'grace',
+      outfitPrimary: '#D2A138',
+      outfitShade: '#A87C22',
+      outfitAccent: '#E07F6B',
+      pantsColor: '#44505E',
+      pantsShade: '#2C3540',
+      shoePrimary: '#FFF7F2',
+      shoeAccent: '#D2A138',
+      isSkirt: true,
+      hasCollar: true,
+      freckles: true,
+      eyelashes: true,
+      personality: {
+        archetype: 'Phóng khoáng & Nghệ sĩ',
+        tagline: 'Bạn cà phê ăn ý nhất của Ms. Natalie, cài cọ vẽ trên tóc và ngập tràn ý tưởng bay bổng.',
+        bio: 'Ms. Claire phụ trách mỹ thuật và âm nhạc của trường. Cô luôn làm sân khấu đẹp lung linh nhưng hay lấm lem màu nước lên tay áo ngay trước giờ khai giảng.',
+        traits: ['Nghệ sĩ', 'Vui tính', 'Nhiệt tình'],
+        accentColor: '#B45309',
+        badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+        ringClass: 'ring-amber-500/40 border-amber-400',
+        tempoMultiplier: 0.94,
+        bounceScale: 1.12,
+        armSwingScale: 1.12,
+        blinkIntervalSec: 3.5,
+        headTiltBias: 1.26,
+        blushBoost: 1.15,
+        signatureGestures: ['dance', 'cheer', 'clap', 'explain', 'thumbsUp'],
+        listenerStyle: 'warm',
+        sampleLine: 'Quick, everyone! Help me hang these pastel flags before the curtains open!',
+      },
+    },
+  },
+  mason: {
+    id: 'mason',
+    name: 'Coach Mason',
+    roleLabel: 'Thầy Thể dục · Năng lượng không giới hạn',
+    shortTag: 'Thể dục',
+    group: 'adults',
+    unlockEpisode: 3,
+    aliases: ['coach mason', 'mr mason', 'mr. mason', 'mason', 'pe teacher', 'thầy mason', 'thầy thể dục', 'coach'],
+    bestFor: ['Sân thể thao', 'Sân trường', 'Cổng trường'],
+    sprites: {
+      portraitUrl: masonPortrait,
+    },
+    look: {
+      id: 'mason',
+      name: 'Coach Mason',
+      skinBase: '#F3C9A8',
+      skinShadow: '#D7A37E',
+      eyeColor: '#593D2B',
+      hairBase: '#6B442A',
+      hairHighlight: '#9A6844',
+      hairStyle: 'spiky',
+      outfitPrimary: '#30496B',
+      outfitShade: '#1E314A',
+      outfitAccent: '#B54442',
+      pantsColor: '#2B3748',
+      pantsShade: '#1B2330',
+      shoePrimary: '#FAF8F5',
+      shoeAccent: '#B54442',
+      personality: {
+        archetype: 'Hừng hực & Truyền lửa',
+        tagline: 'Đeo còi quanh cổ suốt ngày và biến cả giờ giải lao thành trận chung kết.',
+        bio: 'Thầy Mason là thần tượng của Leo: lúc nào cũng vỗ vai động viên đồng nghiệp, hô khẩu hiệu cực sung và coi việc chạy vào lớp kịp giờ như thi chạy tiếp sức.',
+        traits: ['Năng nổ', 'Lạc quan', 'Đồng đội'],
+        accentColor: '#1D4ED8',
+        badgeClass: 'bg-blue-50 text-blue-800 border-blue-200',
+        ringClass: 'ring-blue-500/40 border-blue-400',
+        tempoMultiplier: 0.82,
+        bounceScale: 1.28,
+        armSwingScale: 1.24,
+        blinkIntervalSec: 3.3,
+        headTiltBias: 1.0,
+        blushBoost: 1.02,
+        signatureGestures: ['sport', 'cheer', 'clap', 'thumbsUp', 'handsOnHips'],
+        listenerStyle: 'eager',
+        sampleLine: 'Alright team! Stretch those shoulders — opening day starts in five minutes!',
+      },
+    },
+  },
+  hana: {
+    id: 'hana',
+    name: 'Ms. Hana',
+    roleLabel: 'Cô giáo Khoa học · "Nhà phát minh" vui tính',
+    shortTag: 'Khoa học',
+    group: 'adults',
+    unlockEpisode: 6,
+    aliases: ['ms hana', 'ms. hana', 'miss hana', 'cô hana', 'science teacher', 'dr hana'],
+    bestFor: ['Phòng thí nghiệm', 'Lớp học', 'Phòng giáo viên'],
+    sprites: {
+      portraitUrl: hanaPortrait,
+    },
+    look: {
+      id: 'hana',
+      name: 'Ms. Hana',
+      skinBase: '#FCE3D2',
+      skinShadow: '#E4BC9E',
+      eyeColor: '#3E6F6D',
+      hairBase: '#2F2624',
+      hairHighlight: '#5E4D49',
+      hairStyle: 'bob',
+      outfitPrimary: '#F0F1F4',
+      outfitShade: '#D0D6DE',
+      outfitAccent: '#BFA7D8',
+      pantsColor: '#455162',
+      pantsShade: '#2C3542',
+      shoePrimary: '#FAF8F5',
+      shoeAccent: '#709C9A',
+      hasCollar: true,
+      glasses: true,
+      eyelashes: true,
+      personality: {
+        archetype: 'Sắc sảo & Hơi lập dị',
+        tagline: 'Nói nhanh, mắt sáng rực mỗi khi nghĩ ra thí nghiệm "an toàn... chắc thế!".',
+        bio: 'Ms. Hana mặc áo blouse trắng phối len tím pastel. Cô luôn muốn thêm bong bóng khói cầu vồng vào mọi buổi lễ trường học khiến thầy hiệu trưởng đứng tim nhẹ.',
+        traits: ['Thông minh', 'Tò mò', 'Lém lỉnh'],
+        accentColor: '#7E22CE',
+        badgeClass: 'bg-purple-50 text-purple-800 border-purple-200',
+        ringClass: 'ring-purple-500/40 border-purple-400',
+        tempoMultiplier: 0.9,
+        bounceScale: 1.05,
+        armSwingScale: 1.08,
+        blinkIntervalSec: 3.4,
+        headTiltBias: 1.2,
+        blushBoost: 1.05,
+        signatureGestures: ['explain', 'countFingers', 'point', 'reactSurprise', 'thumbsUp'],
+        listenerStyle: 'eager',
+        sampleLine: 'Fun fact! If we mix vinegar and baking soda, our stage gets instant bubbles!',
+      },
+    },
+  },
+  rose: {
+    id: 'rose',
+    name: 'Mrs. Rose',
+    roleLabel: 'Cô bếp trưởng Căn-tin · Trái tim ấm áp',
+    shortTag: 'Căn-tin',
+    group: 'adults',
+    unlockEpisode: 5,
+    aliases: ['mrs rose', 'mrs. rose', 'cô rose', 'chef rose', 'cook', 'canteen lady'],
+    bestFor: ['Căn-tin', 'Phòng giáo viên', 'Phố chợ'],
+    sprites: {
+      portraitUrl: rosePortrait,
+    },
+    look: {
+      id: 'rose',
+      name: 'Mrs. Rose',
+      skinBase: '#F9DAC1',
+      skinShadow: '#E2B492',
+      eyeColor: '#5B402D',
+      hairBase: '#7D6D63',
+      hairHighlight: '#ACA098',
+      hairStyle: 'bun',
+      outfitPrimary: '#C97B59',
+      outfitShade: '#9F593B',
+      outfitAccent: '#7AAFD1',
+      pantsColor: '#3F4B58',
+      pantsShade: '#2A333D',
+      shoePrimary: '#4D372B',
+      shoeAccent: '#2F2018',
+      isSkirt: true,
+      hasCollar: true,
+      eyelashes: true,
+      personality: {
+        archetype: 'Hậu thuẫn & Dịu dàng',
+        tagline: 'Nấu ngon nhất trường, nhớ hết khẩu vị từng học sinh và luôn giấu bánh quế cho ai buồn.',
+        bio: 'Cô Rose đeo khăn chấm bi kem và tạp dề nâu đất. Quầy căn-tin của cô là nơi mọi tin đồn dễ thương bắt đầu và cũng là nơi học sinh tìm lại bình yên.',
+        traits: ['Ấm áp', 'Hào phóng', 'Tâm lý'],
+        accentColor: '#C2410C',
+        badgeClass: 'bg-orange-50 text-orange-800 border-orange-200',
+        ringClass: 'ring-orange-500/40 border-orange-400',
+        tempoMultiplier: 1.15,
+        bounceScale: 0.85,
+        armSwingScale: 0.92,
+        blinkIntervalSec: 4.1,
+        headTiltBias: 1.04,
+        blushBoost: 1.12,
+        signatureGestures: ['handOnHeart', 'wave', 'nod', 'thumbsUp', 'leanIn'],
+        listenerStyle: 'warm',
+        sampleLine: 'Take an extra apple slice, dear — you always think better after lunch!',
+      },
+    },
+  },
 };
 
 export const FIXED_CAST_LIST: ActorDefinition[] = [
@@ -744,6 +1070,12 @@ export const FIXED_CAST_LIST: ActorDefinition[] = [
   FIXED_CAST_ACTORS.maya,
   FIXED_CAST_ACTORS.oliver,
   FIXED_CAST_ACTORS.chloe,
+  FIXED_CAST_ACTORS.whitaker,
+  FIXED_CAST_ACTORS.sam,
+  FIXED_CAST_ACTORS.claire,
+  FIXED_CAST_ACTORS.mason,
+  FIXED_CAST_ACTORS.hana,
+  FIXED_CAST_ACTORS.rose,
 ];
 
 export const CORE_CAST_LIST: ActorDefinition[] = FIXED_CAST_LIST.slice(0, 3);

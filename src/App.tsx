@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { ArrowLeft, ArrowRight, Shuffle, TriangleAlert, UserRound, Volume2, VolumeX } from 'lucide-react';
 import bgCampus from './assets/images/cartoon_bg_campus_1797765631332.jpg';
+import { getCefrMeta, inferDeckCefrLevel } from './data/cefrLevels';
 import { DEFAULT_DECKS, VocabDeck, VocabItem } from './data/flyersDecks';
 import { Header, PracticeMode } from './components/Header';
 import { Direction, TypingQuiz } from './components/TypingQuiz';
@@ -15,8 +16,13 @@ import { SentenceScrambleQuiz } from './components/SentenceScrambleQuiz';
 import { GameHub, type GameProgressPayload } from './components/GameHub';
 import { ClassLeaderboard } from './components/ClassLeaderboard';
 import { ControlSidebar } from './components/ControlSidebar';
+import { EpisodeListModal } from './components/EpisodeListModal';
+import { LoggedInDashboard } from './components/LoggedInDashboard';
 import { AdminPage } from './components/AdminPage';
 import { HomeLandingPage } from './components/HomeLandingPage';
+import { GrammarLessonView } from './components/GrammarLessonView';
+import { getGrammarLessonForDeck } from './data/grammarLessons';
+import { buildEpisodeGrammarPath, buildEpisodeWatchPath } from './data/sitcomEpisodes';
 import { auth, googleProvider, isAdminEmail } from './firebase';
 import {
   type MistakeMap,
@@ -48,6 +54,7 @@ import {
   buildDeckUrl,
   decodeDeckPayload,
   getBasePath,
+  normalizeAppUrl,
   readAppRoute,
 } from './utils/deckCodec';
 import { hasAnyPlayerPreset, parsePlayerPreset } from './utils/playerPreset';
@@ -141,6 +148,9 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
 
   const [mode, setMode] = useState<PracticeMode>(() => {
     const preset = parsePlayerPreset(window.location.search);
+    if (preset.mode === 'grammar') {
+      return 'grammar';
+    }
     if (preset.mode === 'video' || hasAnyPlayerPreset(preset)) {
       return 'video';
     }
@@ -195,6 +205,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
       }
     };
   }, []);
+  const [episodesModalOpen, setEpisodesModalOpen] = useState(false);
   const hydratedUidRef = useRef<string | null>(null);
   const practicedModesRef = useRef<Partial<Record<PracticeMode, boolean>>>({});
   const modeTimersRef = useRef<Partial<Record<PracticeMode, number>>>({});
@@ -296,7 +307,9 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
       setGameStats(null);
       setFlashcardSeenIds([]);
       const preset = parsePlayerPreset(window.location.search);
-      if (preset.mode === 'video' || hasAnyPlayerPreset(preset)) {
+      if (preset.mode === 'grammar') {
+        setMode('grammar');
+      } else if (preset.mode === 'video' || hasAnyPlayerPreset(preset)) {
         setMode('video');
       }
     };
@@ -432,6 +445,10 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
   }, [route.deckId, route.encodedData, customDecks]);
 
   const activeDeck = resolvedDeckResult.deck;
+  const activeGrammarLesson = useMemo(
+    () => (activeDeck ? getGrammarLessonForDeck(activeDeck.id) : null),
+    [activeDeck?.id]
+  );
   const isDictationDeck = activeDeck?.deckType === 'dictation';
   const [resolvedAudioUrl, setResolvedAudioUrl] = useState<string | null>(null);
   const [deckStarredIds, setDeckStarredIds] = useState<string[]>(() =>
@@ -491,6 +508,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
   useEffect(() => {
     if (!activeDeck) return;
     const deckHasVideo = Boolean(activeDeck.videoUrl);
+    const deckHasGrammar = Boolean(getGrammarLessonForDeck(activeDeck.id));
     if (activeDeck.deckType === 'dictation') {
       setShuffled(false);
       setDirection('vi-to-en');
@@ -500,6 +518,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
         cur === 'scramble' ||
         cur === 'video' ||
         (cur === 'lesson-video' && deckHasVideo) ||
+        (cur === 'grammar' && deckHasGrammar) ||
         cur === 'wordbank' ||
         cur === 'leaderboard'
           ? cur
@@ -507,7 +526,10 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
       );
     } else {
       setMode((cur) =>
-        cur === 'cloze' || cur === 'scramble' || (cur === 'lesson-video' && !deckHasVideo)
+        cur === 'cloze' ||
+        cur === 'scramble' ||
+        (cur === 'lesson-video' && !deckHasVideo) ||
+        (cur === 'grammar' && !deckHasGrammar)
           ? 'typing'
           : cur
       );
@@ -640,7 +662,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
   };
 
   const resetSession = (customSubset: VocabItem[] | null = null) => {
-    if (mode !== 'leaderboard' && mode !== 'lesson-video') {
+    if (mode !== 'leaderboard' && mode !== 'lesson-video' && mode !== 'grammar') {
       void flushPendingWrites(mode);
     }
     practicedModesRef.current[mode] = false;
@@ -684,11 +706,13 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
   };
 
   const navigateTo = (url: string) => {
-    window.history.pushState({}, '', url);
+    window.history.pushState({}, '', normalizeAppUrl(url));
     setRoute(readAppRoute());
     resetAllSessions();
     const preset = parsePlayerPreset(window.location.search);
-    if (preset.mode === 'video' || hasAnyPlayerPreset(preset)) {
+    if (preset.mode === 'grammar') {
+      setMode('grammar');
+    } else if (preset.mode === 'video' || hasAnyPlayerPreset(preset)) {
       setMode('video');
     } else {
       setMode('typing');
@@ -696,7 +720,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
   };
 
   const handleModeChange = (nextMode: PracticeMode) => {
-    if (nextMode !== mode && mode !== 'leaderboard' && mode !== 'lesson-video') {
+    if (nextMode !== mode && mode !== 'leaderboard' && mode !== 'lesson-video' && mode !== 'grammar') {
       const flushPromise = flushPendingWrites(mode);
       if (nextMode === 'leaderboard') {
         void flushPromise.then(() => {
@@ -897,7 +921,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
 
   // Tracking tiến độ làm bài theo từng chế độ & deck của học sinh lên Firestore (debounce >= 1.5s mỗi chế độ)
   useEffect(() => {
-    if (!studentProfile || !activeDeck || mode === 'leaderboard' || mode === 'lesson-video' || !practicedModesRef.current[mode]) return;
+    if (!studentProfile || !activeDeck || mode === 'leaderboard' || mode === 'lesson-video' || mode === 'grammar' || !practicedModesRef.current[mode]) return;
 
     const totalItems = activeDeck.items.length;
     const activeItemIds = new Set(activeDeck.items.map((it) => it.id));
@@ -1073,8 +1097,47 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
 
   const isAdminRoute = route.view === 'admin';
   const isHomeRoute = !isAdminRoute && !route.deckId;
+  const isLoggedIn = Boolean(studentProfile || firebaseUser);
 
   if (isHomeRoute) {
+    if (isLoggedIn) {
+      const displayName =
+        studentProfile?.displayName ||
+        studentProfile?.username ||
+        firebaseUser?.displayName ||
+        firebaseUser?.email?.split('@')[0] ||
+        'Học viên';
+      const isAdmin = Boolean(firebaseUser && isAdminEmail(firebaseUser.email));
+
+      return (
+        <LoggedInDashboard
+          displayName={displayName}
+          classLabel={studentProfile?.className}
+          isAdmin={isAdmin}
+          recentLinks={recentLinks}
+          onOpenPath={(path) => navigateTo(path)}
+          onOpenAdmin={() => navigateTo(buildAdminUrl(false))}
+          onLogout={() => {
+            if (studentProfile) {
+              sessionStorage.removeItem('flyers_student_profile');
+              sessionStorage.removeItem('flyers_role');
+              setStudentProfile(null);
+            }
+            if (firebaseUser) {
+              void signOut(auth).catch(() => {});
+            }
+            setAuthRole('');
+            resetAllSessions();
+          }}
+          onRemoveRecent={(id) => setRecentLinks(removeRecentDeckLink(id))}
+          onClearRecent={() => {
+            clearRecentDeckLinks();
+            setRecentLinks([]);
+          }}
+        />
+      );
+    }
+
     return (
       <HomeLandingPage
         recentLinks={recentLinks}
@@ -1365,9 +1428,11 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
         mode={mode}
         deckType={activeDeck.deckType}
         hasVideo={Boolean(activeDeck.videoUrl)}
+        hasGrammar={Boolean(activeGrammarLesson)}
         onModeChange={handleModeChange}
         onRestart={() => resetSession(null)}
         onGoHome={() => navigateTo(getBasePath())}
+        onOpenEpisodes={() => setEpisodesModalOpen(true)}
       />
 
       <main className="flex-1 max-w-[1200px] w-full mx-auto px-3 sm:px-6 py-3.5 sm:py-8">
@@ -1377,6 +1442,12 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
             firebaseUser={firebaseUser}
             activeDeck={activeDeck}
             syncRevision={leaderboardSyncRev}
+          />
+        ) : mode === 'grammar' && activeGrammarLesson ? (
+          <GrammarLessonView
+            lesson={activeGrammarLesson}
+            onWatchEpisode={(deckId) => navigateTo(buildEpisodeWatchPath(deckId))}
+            onOpenVocab={(vocabId) => navigateTo(`/deck/${vocabId}`)}
           />
         ) : (
           <>
@@ -1494,6 +1565,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                     deckTitle={activeDeck.title}
                     accent={activeDeck.accent}
                     audioUrl={resolvedAudioUrl}
+                    defaultRate={getCefrMeta(inferDeckCefrLevel(activeDeck)).recommendedRate}
                     currentIndex={currentIndex}
                     autoSpeak={autoSpeak}
                     score={score}
@@ -1512,6 +1584,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                     deckTitle={activeDeck.title}
                     accent={activeDeck.accent}
                     audioUrl={resolvedAudioUrl}
+                    defaultRate={getCefrMeta(inferDeckCefrLevel(activeDeck)).recommendedRate}
                     currentIndex={currentIndex}
                     autoSpeak={autoSpeak}
                     score={score}
@@ -1598,6 +1671,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                     deckType={activeDeck.deckType}
                     accent={activeDeck.accent}
                     audioUrl={resolvedAudioUrl}
+                    sceneId={activeDeck.sceneId}
                     currentIndex={currentIndex}
                     onIndexChange={setCurrentIndex}
                     onProgress={handleVideoProgress}
@@ -1650,6 +1724,9 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                       handleModeChange(isDictationDeck ? 'dictation' : 'typing');
                     }
                   }}
+                  onSelectDeck={(deckId) => navigateTo(`/deck/${deckId}`)}
+                  onWatchEpisode={(deckId) => navigateTo(buildEpisodeWatchPath(deckId))}
+                  onOpenGrammar={(deckId) => navigateTo(buildEpisodeGrammarPath(deckId))}
                 />
               </div>
             </div>
@@ -1705,6 +1782,14 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
           {reviewToast}
         </div>
       )}
+      <EpisodeListModal
+        open={episodesModalOpen}
+        activeDeckId={activeDeck.id}
+        onClose={() => setEpisodesModalOpen(false)}
+        onSelectDeck={(deckId) => navigateTo(`/deck/${deckId}`)}
+        onWatchEpisode={(deckId) => navigateTo(buildEpisodeWatchPath(deckId))}
+        onOpenGrammar={(deckId) => navigateTo(buildEpisodeGrammarPath(deckId))}
+      />
     </div>
   );
 }

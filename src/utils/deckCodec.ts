@@ -79,8 +79,16 @@ export function getBasePath(): string {
   return path || '/';
 }
 
+function isAiStudioSharedHost(): boolean {
+  return (
+    typeof window !== 'undefined' && /^ais-pre-.*\.run\.app$/i.test(window.location.hostname)
+  );
+}
+
 export async function buildDeckUrl(deck: VocabDeck, absolute = true): Promise<string> {
-  const relative = `${getBasePath()}deck/${deck.id}`;
+  const relative = isAiStudioSharedHost()
+    ? `/?deck=${encodeURIComponent(deck.id)}`
+    : `${getBasePath()}deck/${deck.id}`;
   if (!absolute || typeof window === 'undefined') {
     return relative;
   }
@@ -88,11 +96,36 @@ export async function buildDeckUrl(deck: VocabDeck, absolute = true): Promise<st
 }
 
 export function buildAdminUrl(absolute = false): string {
-  const relative = `${getBasePath()}admin`;
+  const relative = isAiStudioSharedHost() ? '/?page=admin' : `${getBasePath()}admin`;
   if (!absolute || typeof window === 'undefined') {
     return relative;
   }
   return `${window.location.origin}${relative}`;
+}
+
+export function normalizeAppUrl(url: string): string {
+  if (!isAiStudioSharedHost() || typeof window === 'undefined') {
+    return url;
+  }
+  try {
+    const parsed = new URL(url, window.location.origin);
+    const cleanPath = parsed.pathname.replace(/\/+$/, '');
+    if (cleanPath === '/admin') {
+      parsed.searchParams.set('page', 'admin');
+      return `/?${parsed.searchParams.toString()}`;
+    }
+    const deckSegIndex = cleanPath.indexOf('/deck/');
+    if (deckSegIndex !== -1) {
+      const id = decodeURIComponent(cleanPath.slice(deckSegIndex + '/deck/'.length));
+      if (id) {
+        parsed.searchParams.set('deck', id);
+        return `/?${parsed.searchParams.toString()}`;
+      }
+    }
+  } catch {
+    return url;
+  }
+  return url;
 }
 
 export interface AppRoute {
@@ -115,8 +148,9 @@ export function readAppRoute(): AppRoute {
     deckId = decodeURIComponent(path.slice(deckSegIndex + '/deck/'.length)) || null;
   }
 
-  // Chuẩn hoá URL cũ (?deck=…, ?page=admin) sang path chuẩn /deck/…, /admin nhưng giữ nguyên các tham số preset
-  if (params.has('deck') || params.has('page')) {
+  // Chuẩn hoá URL cũ (?deck=…, ?page=admin) sang path chuẩn /deck/…, /admin trên host hỗ trợ SPA fallback.
+  // Riêng host chia sẻ ais-pre-*.run.app giữ nguyên dạng query để tải lại trang / chia sẻ không bị 404.
+  if (!isAiStudioSharedHost() && (params.has('deck') || params.has('page'))) {
     const kept = new URLSearchParams(params);
     kept.delete('deck');
     kept.delete('page');

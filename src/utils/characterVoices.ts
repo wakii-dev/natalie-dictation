@@ -105,6 +105,60 @@ export const CHARACTER_VOICE_PROFILES: Record<ActorId, CharacterVoiceProfile> = 
     fallbackPitch: 0.78,
     rateMultiplier: 0.92,
   },
+  whitaker: {
+    actorId: 'whitaker',
+    gender: 'male',
+    labelVi: 'Giọng nam · Trang trọng & vang ấm',
+    preferredVoices: [/arthur/i, /george/i, /google uk english male/i, /daniel/i, /david/i],
+    pitch: 0.82,
+    fallbackPitch: 0.74,
+    rateMultiplier: 0.89,
+  },
+  sam: {
+    actorId: 'sam',
+    gender: 'male',
+    labelVi: 'Giọng nam · Thân mật & điềm đạm',
+    preferredVoices: [/david/i, /george/i, /mark/i, /daniel/i, /thomas/i],
+    pitch: 0.88,
+    fallbackPitch: 0.8,
+    rateMultiplier: 0.92,
+  },
+  claire: {
+    actorId: 'claire',
+    gender: 'female',
+    labelVi: 'Giọng nữ · Rạng rỡ & nghệ sĩ',
+    preferredVoices: [/sonia/i, /maisie/i, /aria/i, /ava/i, /samantha/i],
+    pitch: 1.08,
+    fallbackPitch: 1.18,
+    rateMultiplier: 1.01,
+  },
+  mason: {
+    actorId: 'mason',
+    gender: 'male',
+    labelVi: 'Giọng nam · Khỏe khoắn & hào hứng',
+    preferredVoices: [/guy/i, /ryan/i, /alfie/i, /alex/i, /daniel/i],
+    pitch: 0.96,
+    fallbackPitch: 0.88,
+    rateMultiplier: 1.07,
+  },
+  hana: {
+    actorId: 'hana',
+    gender: 'female',
+    labelVi: 'Giọng nữ · Sắc sảo & lanh lợi',
+    preferredVoices: [/jenny/i, /kate/i, /libby/i, /serena/i, /aria/i],
+    pitch: 1.06,
+    fallbackPitch: 1.16,
+    rateMultiplier: 1.04,
+  },
+  rose: {
+    actorId: 'rose',
+    gender: 'female',
+    labelVi: 'Giọng nữ · Trầm dịu & ân cần',
+    preferredVoices: [/hazel/i, /martha/i, /susan/i, /karen/i, /serena/i],
+    pitch: 0.95,
+    fallbackPitch: 1.06,
+    rateMultiplier: 0.91,
+  },
 };
 
 const SPEAKER_ALIAS_TO_ACTOR: Array<{ actorId: ActorId; patterns: string[] }> = [
@@ -118,6 +172,12 @@ const SPEAKER_ALIAS_TO_ACTOR: Array<{ actorId: ActorId; patterns: string[] }> = 
   { actorId: 'finn', patterns: ['finn'] },
   { actorId: 'leo', patterns: ['leo'] },
   { actorId: 'oliver', patterns: ['oliver'] },
+  { actorId: 'whitaker', patterns: ['mr whitaker', 'whitaker', 'principal', 'headmaster', 'thầy hiệu trưởng', 'hiệu trưởng'] },
+  { actorId: 'sam', patterns: ['mr sam', 'uncle sam', 'sam', 'bác sam', 'bác bảo vệ', 'chú bảo vệ', 'guard', 'caretaker'] },
+  { actorId: 'claire', patterns: ['ms claire', 'miss claire', 'claire', 'cô claire'] },
+  { actorId: 'mason', patterns: ['coach mason', 'mr mason', 'mason', 'thầy mason', 'thầy thể dục', 'coach'] },
+  { actorId: 'hana', patterns: ['ms hana', 'miss hana', 'hana', 'cô hana'] },
+  { actorId: 'rose', patterns: ['mrs rose', 'chef rose', 'rose', 'cô rose'] },
 ];
 
 export function resolveCharacterVoiceProfile(speaker?: string): CharacterVoiceProfile | null {

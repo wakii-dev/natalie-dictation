@@ -709,6 +709,122 @@ function WarmLampHalo({ leftPct, topPct, size = 56 }: { leftPct: number; topPct:
  * background extras feel naturally embedded inside each watercolor scene.
  */
 export function SceneLivingWorld({ scene }: { scene: SceneId }) {
+  if (scene === 'campus') {
+    return (
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-0">
+        <DriftingCloud leftPct={28} topPct={8} widthPct={15} driftX={30} duration={34} opacity={0.34} />
+        <DriftingCloud leftPct={60} topPct={12} widthPct={12} driftX={-24} duration={29} delay={3} opacity={0.28} />
+        <FlyingBird startX="18%" endX="80%" topPct={16} size={15} duration={15} color="#4B3E34" />
+        <FlyingBird startX="78%" endX="20%" topPct={22} size={11} duration={18} delay={3.6} color="#5D4F44" flip />
+        <FallingPetalOrLeaf leftPct={14} topPct={20} endX={80} endY={220} size={10} duration={10.5} delay={0} kind="petal" />
+        <FallingPetalOrLeaf leftPct={28} topPct={16} endX={-50} endY={230} size={9} duration={12} delay={2.4} kind="petal" />
+        <FallingPetalOrLeaf leftPct={82} topPct={18} endX={-70} endY={210} size={10} duration={11} delay={1.1} kind="petal" />
+        <SwayingGrassTuft leftPct={4} bottomPct={18} size={22} duration={4.5} tone="#6A8D3A" withFlowers flowerColor="#FFE6EC" />
+        <SwayingGrassTuft leftPct={90} bottomPct={16} size={24} duration={4.9} delay={0.7} tone="#5E8333" withFlowers />
+        <FlutteringButterfly leftPct={22} topPct={72} size={14} wingColor="#F5B8C8" accentColor="#FFF5B8" driftX={22} driftY={12} duration={7.8} />
+      </div>
+    );
+  }
+
+  if (scene === 'school_gate') {
+    return (
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-0">
+        <DriftingCloud leftPct={24} topPct={6} widthPct={16} driftX={32} duration={36} opacity={0.34} />
+        <DriftingCloud leftPct={56} topPct={12} widthPct={13} driftX={-24} duration={30} delay={3.5} opacity={0.28} />
+        <FlyingBird startX="16%" endX="82%" topPct={15} size={16} duration={14.5} color="#4A3C31" />
+        <FlyingBird startX="82%" endX="18%" topPct={22} size={11} duration={17.5} delay={3} color="#5B4D41" flip />
+        <FallingPetalOrLeaf leftPct={12} topPct={18} endX={90} endY={240} size={10} duration={10.2} delay={0.2} kind="petal" />
+        <FallingPetalOrLeaf leftPct={85} topPct={16} endX={-75} endY={220} size={9} duration={11.8} delay={2.1} kind="petal" />
+        <WarmLampHalo leftPct={33.8} topPct={33.5} size={46} />
+        <WarmLampHalo leftPct={73.4} topPct={33.5} size={46} />
+        <SwayingGrassTuft leftPct={4} bottomPct={20} size={22} duration={4.4} tone="#6A8D3A" withFlowers flowerColor="#FFE6EC" />
+        <SwayingGrassTuft leftPct={91} bottomPct={18} size={22} duration={4.8} delay={0.9} tone="#608434" />
+      </div>
+    );
+  }
+
+  if (scene === 'auditorium') {
+    return (
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-0">
+        <div
+          className="absolute inset-0 overflow-hidden"
+          style={{ clipPath: 'polygon(0% 10%, 50% 10%, 50% 62%, 0% 62%)' }}
+        >
+          <FlyingBird startX="2%" endX="48%" topPct={28} size={10} duration={12} color="#58636A" />
+        </div>
+        <WarmLampHalo leftPct={50} topPct={34} size={110} />
+        <WarmLampHalo leftPct={28} topPct={24} size={80} />
+        <SwayingFoliageSprig leftPct={12} topPct={66} widthPct={9} rotateBase={-12} swayDeg={2.2} duration={5.4} origin="bottom center" color="#4E7A38" highlight="#84AD56" opacity={0.38} />
+        <SwayingFoliageSprig leftPct={84} topPct={68} widthPct={9} rotateBase={12} swayDeg={2.2} duration={5.8} delay={0.8} origin="bottom center" color="#4E7A38" highlight="#84AD56" opacity={0.38} />
+      </div>
+    );
+  }
+
+  if (scene === 'staffroom') {
+    return (
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-0">
+        <div
+          className="absolute inset-0 overflow-hidden"
+          style={{ clipPath: 'polygon(0% 0%, 30% 0%, 30% 56%, 0% 56%)' }}
+        >
+          <FlyingBird startX="6%" endX="30%" topPct={18} size={11} duration={11.5} color="#58636A" />
+        </div>
+        <SteamWisps leftPct={86.2} topPct={62} count={3} />
+        <WarmLampHalo leftPct={75.5} topPct={52} size={64} />
+        <SwayingFoliageSprig leftPct={20} topPct={58} widthPct={10} rotateBase={-20} swayDeg={2.4} duration={5.2} origin="bottom center" color="#5F8739" highlight="#95BD5A" opacity={0.44} />
+      </div>
+    );
+  }
+
+  if (scene === 'canteen') {
+    return (
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-0">
+        <div
+          className="absolute inset-0 overflow-hidden"
+          style={{ clipPath: 'polygon(2% 10%, 70% 10%, 70% 56%, 2% 56%)' }}
+        >
+          <FlyingBird startX="4%" endX="22%" topPct={22} size={10} duration={11} color="#5D6466" />
+          <FlyingBird startX="42%" endX="68%" topPct={36} size={9} duration={13} delay={3.4} color="#6D7476" />
+        </div>
+        <WarmLampHalo leftPct={49} topPct={22} size={74} />
+        <WarmLampHalo leftPct={54.5} topPct={26} size={56} />
+        <SwayingFoliageSprig leftPct={27} topPct={14} widthPct={8} rotateBase={-6} swayDeg={2.8} duration={5.6} origin="top center" color="#548039" highlight="#8CB35B" opacity={0.42} />
+        <SwayingFoliageSprig leftPct={72} topPct={10} widthPct={9} rotateBase={6} swayDeg={2.6} duration={6.0} delay={0.9} origin="top center" color="#548039" highlight="#8CB35B" opacity={0.42} />
+      </div>
+    );
+  }
+
+  if (scene === 'science_lab') {
+    return (
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-0">
+        <div
+          className="absolute inset-0 overflow-hidden"
+          style={{ clipPath: 'polygon(0% 4%, 48% 4%, 48% 58%, 0% 58%)' }}
+        >
+          <FlyingBird startX="2%" endX="44%" topPct={20} size={11} duration={12} color="#58636A" />
+        </div>
+        <SteamWisps leftPct={88.5} topPct={62} count={3} />
+        <SteamWisps leftPct={47} topPct={56} count={2} />
+        <WarmLampHalo leftPct={69} topPct={36} size={76} />
+        <SwayingFoliageSprig leftPct={20} topPct={56} widthPct={9} rotateBase={-18} swayDeg={2.2} duration={5.4} origin="bottom center" color="#56823B" highlight="#8EB55D" opacity={0.4} />
+      </div>
+    );
+  }
+
+  if (scene === 'rooftop') {
+    return (
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-0">
+        <DriftingCloud leftPct={32} topPct={12} widthPct={16} driftX={32} duration={36} opacity={0.34} />
+        <DriftingCloud leftPct={66} topPct={18} widthPct={14} driftX={-24} duration={30} delay={4} opacity={0.28} />
+        <FlyingBird startX="18%" endX="86%" topPct={20} size={15} duration={16} color="#524642" />
+        <FlyingBird startX="84%" endX="20%" topPct={28} size={11} duration={19} delay={3.8} color="#635652" flip />
+        <FallingPetalOrLeaf leftPct={48} topPct={44} endX={-65} endY={160} size={9} duration={11} delay={0.8} kind="petal" />
+        <FairyLightsOverlay />
+        <FlutteringButterfly leftPct={16} topPct={72} size={14} wingColor="#D5C6FA" accentColor="#FFF5B8" driftX={20} driftY={12} duration={7.5} />
+      </div>
+    );
+  }
+
   if (scene === 'outdoors') {
     return (
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-0">
@@ -958,7 +1074,7 @@ export function SceneLivingWorld({ scene }: { scene: SceneId }) {
  * framed inside a living outdoor environment without ever blocking faces, arms, or dialogue bubbles.
  */
 export function SceneForegroundFoliage({ scene }: { scene: SceneId }) {
-  if (scene === 'outdoors' || scene === 'sports') {
+  if (scene === 'outdoors' || scene === 'sports' || scene === 'campus' || scene === 'school_gate' || scene === 'rooftop') {
     return (
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-[95]">
         <SwayingGrassTuft leftPct={0.5} bottomPct={-1} size={42} duration={4.3} tone="#50732C" withFlowers flowerColor="#FFF7D6" />

@@ -49,39 +49,39 @@ const LINE_DURATION_MS = 5600;
 const SITCOM_PILOT_SCRIPT: VocabItem[] = [
   {
     id: 'sitcom-1',
-    speaker: 'Ms. Natalie',
-    en: 'Good morning, class! Ready for our new English sitcom episode today?',
-    vi: 'Chào buổi sáng cả lớp! Sẵn sàng cho tập phim tiếng Anh vui nhộn hôm nay chưa nào?',
+    speaker: 'Daniel',
+    en: 'Good morning, everyone! Long time no see! Welcome back to the school gate!',
+    vi: 'Chào buổi sáng mọi người! Lâu quá không gặp! Chào mừng quay lại cổng trường nhé!',
   },
   {
     id: 'sitcom-2',
     speaker: 'Oliver',
-    en: 'Oops, Ms. Natalie... I think my pencil case ran away before the bell rang!',
-    vi: 'Ôi cô Natalie ơi... hình như hộp bút của em chạy mất trước khi chuông reo rồi!',
+    en: 'Wait a second! Did I forget my alarm again? I’m running late!',
+    vi: 'Khoan đã! Mình lại quên báo thức nữa rồi hả? Mình sắp trễ giờ rồi!',
   },
   {
     id: 'sitcom-3',
-    speaker: 'Grace',
-    en: 'Haha, Oliver! It is right on top of your notebook on the front desk!',
-    vi: 'Haha, Oliver ơi! Nó đang nằm ngay trên quyển vở bàn đầu của cậu kìa!',
+    speaker: 'Mr. Sam',
+    en: 'Easy there, young man! You’re just in time—the bell rings in ten minutes.',
+    vi: 'Bình tĩnh nào chàng trai! Cháu tới đúng giờ lắm—mười phút nữa chuông mới reo cơ.',
   },
   {
     id: 'sitcom-4',
-    speaker: 'Daniel',
-    en: 'Classic Oliver! Let us head to the library and sports field after class!',
-    vi: 'Đúng là Oliver! Học xong tụi mình ghé thư viện rồi ra sân thể thao nhé!',
+    speaker: 'Ms. Natalie',
+    en: 'Welcome back to our campus courtyard, class! Are you ready to kick off the year?',
+    vi: 'Chào mừng cả lớp quay lại sân trường nhé! Các em sẵn sàng mở màn năm học mới chưa?',
   },
   {
     id: 'sitcom-5',
-    speaker: 'Chloe',
-    en: 'I saved our vocabulary notes in the quiet library corner for everyone!',
-    vi: 'Tớ đã cất gọn sổ từ vựng ở góc thư viện yên tĩnh cho cả lớp rồi nè!',
+    speaker: 'Grace',
+    en: 'Mr. Sam, you saved the day! Come on, let’s give him a big hand!',
+    vi: 'Bác Sam cứu cả đội rồi! Mọi người vỗ tay thật lớn cảm ơn bác đi nào!',
   },
   {
     id: 'sitcom-6',
-    speaker: 'Ms. Natalie',
-    en: 'Great teamwork everyone! Paste your lesson link and let the show begin!',
-    vi: 'Cả lớp phối hợp tuyệt lắm! Dán đường dẫn bài học vào thẻ và bắt đầu tập phim thôi!',
+    speaker: 'Oliver',
+    en: 'Hang on... did the loudspeaker just say we’re having a pop quiz tomorrow?',
+    vi: 'Khoan đã... loa thông báo vừa bảo ngày mai lớp mình có bài kiểm tra bất ngờ hả?',
   },
 ];
 
@@ -228,12 +228,30 @@ interface CampusSpot {
 
 const CAMPUS_SPOTS: CampusSpot[] = [
   {
+    id: 'school-gate',
+    label: 'Cổng trường khai giảng',
+    subtitle: 'Đón nắng sáng & cờ lễ hội',
+    imageSrc: SCENE_CATALOG.school_gate.backdropSrc,
+    stageSceneId: 'school_gate',
+    indoor: false,
+    group: 'campus',
+  },
+  {
     id: 'campus-yard',
     label: 'Sân trường nắng sớm',
-    subtitle: 'Cổng chính & tháp đồng hồ',
+    subtitle: 'Tháp đồng hồ & hàng hoa nở',
     imageSrc: bgCampus,
-    stageSceneId: 'outdoors',
+    stageSceneId: 'campus',
     indoor: false,
+    group: 'campus',
+  },
+  {
+    id: 'auditorium',
+    label: 'Hội trường & Sân khấu',
+    subtitle: 'Nơi diễn ra lễ khai giảng',
+    imageSrc: SCENE_CATALOG.auditorium.backdropSrc,
+    stageSceneId: 'auditorium',
+    indoor: true,
     group: 'campus',
   },
   {
@@ -264,6 +282,15 @@ const CAMPUS_SPOTS: CampusSpot[] = [
     group: 'campus',
   },
   {
+    id: 'science-lab',
+    label: 'Phòng thí nghiệm',
+    subtitle: 'Kính hiển vi & ống nghiệm vui',
+    imageSrc: SCENE_CATALOG.science_lab.backdropSrc,
+    stageSceneId: 'science_lab',
+    indoor: true,
+    group: 'campus',
+  },
+  {
     id: 'hobbies',
     label: 'CLB Sáng tạo',
     subtitle: 'Hội họa, cờ vua & âm nhạc',
@@ -273,11 +300,38 @@ const CAMPUS_SPOTS: CampusSpot[] = [
     group: 'campus',
   },
   {
+    id: 'staffroom',
+    label: 'Phòng giáo viên',
+    subtitle: 'Góc bàn trà của thầy cô',
+    imageSrc: SCENE_CATALOG.staffroom.backdropSrc,
+    stageSceneId: 'staffroom',
+    indoor: true,
+    group: 'campus',
+  },
+  {
+    id: 'canteen',
+    label: 'Căn-tin trường học',
+    subtitle: 'Bữa trưa & chuyện phiếm',
+    imageSrc: SCENE_CATALOG.canteen.backdropSrc,
+    stageSceneId: 'canteen',
+    indoor: true,
+    group: 'campus',
+  },
+  {
     id: 'sports',
     label: 'Sân thể thao',
     subtitle: 'Năng động ngoài trời',
     imageSrc: SCENE_CATALOG.sports.backdropSrc,
     stageSceneId: 'sports',
+    indoor: false,
+    group: 'campus',
+  },
+  {
+    id: 'rooftop',
+    label: 'Sân thượng lộng gió',
+    subtitle: 'Ngắm hoàng hôn & tâm sự',
+    imageSrc: SCENE_CATALOG.rooftop.backdropSrc,
+    stageSceneId: 'rooftop',
     indoor: false,
     group: 'campus',
   },
@@ -941,6 +995,80 @@ export function HomeLandingPage({
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
                   </button>
                 </form>
+
+                {/* One-click Season 1 episode launchers (Ep 1 → Ep 6) */}
+                <div className="mt-3.5 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onOpenPath('/deck/sitcom-ep1-opening-day?mode=video&style=cartoon&autoplay=1')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2EC4B6] hover:bg-[#3ad3c5] text-[#081524] text-xs font-extrabold shadow-[0_8px_20px_rgba(46,196,182,0.22)] transition-colors whitespace-nowrap"
+                    >
+                      <PlayCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      Tập 1: Khai Giảng
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenPath('/deck/sitcom-ep2-club-fair?mode=video&style=cartoon&autoplay=1')}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/16 border border-white/15 text-[#FFF9EC] text-xs font-bold transition-colors whitespace-nowrap"
+                    >
+                      Tập 2: Ngày Hội CLB
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenPath('/deck/sitcom-ep3-relay-race?mode=video&style=cartoon&autoplay=1')}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/16 border border-white/15 text-[#FFF9EC] text-xs font-bold transition-colors whitespace-nowrap"
+                    >
+                      Tập 3: Chạy Tiếp Sức
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenPath('/deck/sitcom-ep4-fundraiser-market?mode=video&style=cartoon&autoplay=1')}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/16 border border-white/15 text-[#FFF9EC] text-xs font-bold transition-colors whitespace-nowrap"
+                    >
+                      Tập 4: Chợ Gây Quỹ
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenPath('/deck/sitcom-ep5-canteen-secret?mode=video&style=cartoon&autoplay=1')}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/16 border border-white/15 text-[#FFF9EC] text-xs font-bold transition-colors whitespace-nowrap"
+                    >
+                      Tập 5: Bí Mật Căn-tin
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenPath('/deck/sitcom-ep6-science-fair?mode=video&style=cartoon&autoplay=1')}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/16 border border-white/15 text-[#FFF9EC] text-xs font-bold transition-colors whitespace-nowrap"
+                    >
+                      Tập 6: Ngày Hội Khoa Học
+                      <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-300/90">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-slate-200/80">
+                      <BookOpen className="w-3.5 h-3.5 text-[#FFC93C]" aria-hidden="true" />
+                      Từ vựng đi kèm:
+                    </span>
+                    {[
+                      { ep: 1, id: 'sitcom-ep1-vocab' },
+                      { ep: 2, id: 'sitcom-ep2-vocab' },
+                      { ep: 3, id: 'sitcom-ep3-vocab' },
+                      { ep: 4, id: 'sitcom-ep4-vocab' },
+                      { ep: 5, id: 'sitcom-ep5-vocab' },
+                      { ep: 6, id: 'sitcom-ep6-vocab' },
+                    ].map((v) => (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => onOpenPath(`/deck/${v.id}`)}
+                        className="font-semibold text-[#7CE7DD] hover:text-[#FFF9EC] underline underline-offset-4 transition-colors whitespace-nowrap"
+                      >
+                        Tập {v.ep}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
                 <div className="mt-5 flex flex-wrap items-center gap-3.5">
                   <a

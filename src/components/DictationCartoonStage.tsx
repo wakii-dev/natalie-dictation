@@ -130,6 +130,62 @@ const SCENE_LIGHTING: Record<SceneId, SceneLighting> = {
     floorShadowColor: '#2C2118',
     ambientWash: 'from-[#2A2018]/44 via-transparent to-[#242D2E]/24',
   },
+  school_gate: {
+    lightFrom: 'left',
+    rimColor: '#FFF6D4',
+    sunrayGradient:
+      'linear-gradient(114deg, rgba(255,246,204,0.28) 0%, rgba(255,246,204,0.08) 44%, rgba(36,40,34,0.10) 100%)',
+    floorShadowColor: '#2B241A',
+    ambientWash: 'from-[#262318]/40 via-transparent to-[#1B2C3E]/20',
+  },
+  campus: {
+    lightFrom: 'left',
+    rimColor: '#FFF7D8',
+    sunrayGradient:
+      'linear-gradient(112deg, rgba(255,248,210,0.28) 0%, rgba(255,232,190,0.08) 46%, rgba(32,42,34,0.10) 100%)',
+    floorShadowColor: '#2B231A',
+    ambientWash: 'from-[#242218]/38 via-transparent to-[#1A2E42]/18',
+  },
+  auditorium: {
+    lightFrom: 'left',
+    rimColor: '#FFF0C6',
+    sunrayGradient:
+      'linear-gradient(116deg, rgba(255,236,184,0.34) 0%, rgba(255,236,184,0.08) 42%, rgba(24,36,42,0.18) 100%)',
+    floorShadowColor: '#2A1B10',
+    ambientWash: 'from-[#18292E]/54 via-transparent to-[#2A1D12]/36',
+  },
+  staffroom: {
+    lightFrom: 'left',
+    rimColor: '#FFF3D2',
+    sunrayGradient:
+      'linear-gradient(118deg, rgba(255,242,202,0.28) 0%, rgba(255,242,202,0.07) 40%, rgba(38,28,22,0.14) 100%)',
+    floorShadowColor: '#2A1B11',
+    ambientWash: 'from-[#2A1B12]/54 via-transparent to-[#21242D]/34',
+  },
+  canteen: {
+    lightFrom: 'left',
+    rimColor: '#FFF4CE',
+    sunrayGradient:
+      'linear-gradient(114deg, rgba(255,242,198,0.28) 0%, rgba(255,242,198,0.08) 42%, rgba(44,30,20,0.12) 100%)',
+    floorShadowColor: '#2E2014',
+    ambientWash: 'from-[#2C2016]/44 via-transparent to-[#222930]/26',
+  },
+  science_lab: {
+    lightFrom: 'left',
+    rimColor: '#F5FBDF',
+    sunrayGradient:
+      'linear-gradient(116deg, rgba(255,248,208,0.28) 0%, rgba(190,238,222,0.08) 44%, rgba(26,38,34,0.14) 100%)',
+    floorShadowColor: '#24231A',
+    ambientWash: 'from-[#202721]/48 via-transparent to-[#1B2C29]/30',
+  },
+  rooftop: {
+    lightFrom: 'right',
+    rimColor: '#FFE4C2',
+    sunrayGradient:
+      'linear-gradient(238deg, rgba(255,214,164,0.32) 0%, rgba(248,186,158,0.10) 46%, rgba(42,32,48,0.14) 100%)',
+    floorShadowColor: '#36221C',
+    ambientWash: 'from-[#30201C]/42 via-transparent to-[#222038]/24',
+  },
 };
 
 interface FloorSpot {
@@ -164,6 +220,132 @@ const SCENE_BLOCKING: Record<SceneId, Record<number, FloorSpot[]>> = {
       { x: 58, footY: 87.5, heightPct: 39 },
       { x: 70, footY: 89.5, heightPct: 41 },
       { x: 82, footY: 93, heightPct: 45 },
+    ],
+  },
+  school_gate: {
+    1: [{ x: 50, footY: 92, heightPct: 45 }],
+    2: [
+      { x: 39, footY: 92, heightPct: 44 },
+      { x: 61, footY: 92.5, heightPct: 45 },
+    ],
+    3: [
+      { x: 33, footY: 91.5, heightPct: 43 },
+      { x: 50, footY: 90, heightPct: 41 },
+      { x: 67, footY: 92.5, heightPct: 44 },
+    ],
+    4: [
+      { x: 29, footY: 92, heightPct: 42 },
+      { x: 43, footY: 90, heightPct: 40 },
+      { x: 57, footY: 90.5, heightPct: 41 },
+      { x: 71, footY: 92.5, heightPct: 43 },
+    ],
+  },
+  campus: {
+    1: [{ x: 50, footY: 92, heightPct: 45 }],
+    2: [
+      { x: 39, footY: 92, heightPct: 44 },
+      { x: 61, footY: 92.5, heightPct: 45 },
+    ],
+    3: [
+      { x: 32, footY: 91.5, heightPct: 43 },
+      { x: 50, footY: 90, heightPct: 41 },
+      { x: 68, footY: 92.5, heightPct: 44 },
+    ],
+    4: [
+      { x: 28, footY: 92, heightPct: 42 },
+      { x: 42, footY: 90, heightPct: 40 },
+      { x: 58, footY: 90.5, heightPct: 41 },
+      { x: 72, footY: 92.5, heightPct: 43 },
+    ],
+  },
+  auditorium: {
+    1: [{ x: 52, footY: 91, heightPct: 46 }],
+    2: [
+      { x: 40, footY: 90.5, heightPct: 44 },
+      { x: 65, footY: 91.5, heightPct: 45 },
+    ],
+    3: [
+      { x: 35, footY: 91, heightPct: 43 },
+      { x: 53, footY: 89, heightPct: 41 },
+      { x: 71, footY: 91.5, heightPct: 44 },
+    ],
+    4: [
+      { x: 31, footY: 91.5, heightPct: 42 },
+      { x: 46, footY: 89, heightPct: 40 },
+      { x: 60, footY: 89.5, heightPct: 41 },
+      { x: 74, footY: 92, heightPct: 43 },
+    ],
+  },
+  staffroom: {
+    1: [{ x: 60, footY: 91, heightPct: 45 }],
+    2: [
+      { x: 51, footY: 90, heightPct: 43 },
+      { x: 70, footY: 92, heightPct: 45 },
+    ],
+    3: [
+      { x: 46, footY: 89.5, heightPct: 42 },
+      { x: 61, footY: 88, heightPct: 40 },
+      { x: 75, footY: 92.5, heightPct: 45 },
+    ],
+    4: [
+      { x: 43, footY: 90, heightPct: 41 },
+      { x: 55, footY: 87.5, heightPct: 39 },
+      { x: 68, footY: 89.5, heightPct: 41 },
+      { x: 80, footY: 93, heightPct: 44 },
+    ],
+  },
+  canteen: {
+    1: [{ x: 50, footY: 92.5, heightPct: 46 }],
+    2: [
+      { x: 39, footY: 92, heightPct: 44 },
+      { x: 62, footY: 92.5, heightPct: 45 },
+    ],
+    3: [
+      { x: 34, footY: 91.5, heightPct: 43 },
+      { x: 50, footY: 93.5, heightPct: 46 },
+      { x: 66, footY: 92, heightPct: 44 },
+    ],
+    4: [
+      { x: 32, footY: 91, heightPct: 42 },
+      { x: 44, footY: 93.5, heightPct: 45 },
+      { x: 57, footY: 93.5, heightPct: 45 },
+      { x: 69, footY: 91.5, heightPct: 43 },
+    ],
+  },
+  science_lab: {
+    1: [{ x: 55, footY: 92.5, heightPct: 46 }],
+    2: [
+      { x: 45, footY: 92, heightPct: 44 },
+      { x: 67, footY: 92.5, heightPct: 45 },
+    ],
+    3: [
+      { x: 39, footY: 91.5, heightPct: 43 },
+      { x: 55, footY: 90, heightPct: 41 },
+      { x: 71, footY: 92.5, heightPct: 45 },
+    ],
+    4: [
+      { x: 36, footY: 91.5, heightPct: 42 },
+      { x: 49, footY: 89.5, heightPct: 40 },
+      { x: 62, footY: 90, heightPct: 41 },
+      { x: 75, footY: 92.5, heightPct: 44 },
+    ],
+  },
+  rooftop: {
+    1: [{ x: 54, footY: 92, heightPct: 46 }],
+    2: [
+      { x: 43, footY: 91.5, heightPct: 44 },
+      { x: 66, footY: 92.5, heightPct: 45 },
+    ],
+    3: [
+      { x: 36, footY: 91, heightPct: 43 },
+      { x: 54, footY: 93, heightPct: 46 },
+      { x: 72, footY: 91.5, heightPct: 44 },
+    ],
+    4: [
+      { x: 33, footY: 90.5, heightPct: 42 },
+      { x: 47, footY: 93, heightPct: 45 },
+      { x: 61, footY: 93, heightPct: 45 },
+      { x: 75, footY: 91, heightPct: 43 },
     ],
   },
   library: {

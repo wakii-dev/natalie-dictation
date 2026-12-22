@@ -32,6 +32,7 @@ interface DictationPassageQuizProps {
   deckTitle: string;
   accent?: AccentCode;
   audioUrl?: string | null;
+  defaultRate?: number;
   currentIndex: number;
   autoSpeak: boolean;
   score: number;
@@ -49,6 +50,7 @@ export function DictationPassageQuiz({
   deckTitle,
   accent: defaultAccent = 'en-GB',
   audioUrl,
+  defaultRate = 0.95,
   currentIndex,
   autoSpeak,
   score,
@@ -109,8 +111,10 @@ export function DictationPassageQuiz({
   const isExcellentCompletion =
     isCompleted && items.length > 0 && completionAccuracy >= 75;
 
+  const slowRate = Math.max(0.65, Number((defaultRate * 0.74).toFixed(2)));
+
   const triggerPlayAudio = (
-    rate = 0.95,
+    rate = defaultRate,
     loop = loopActive,
     targetItem: VocabItem | null = currentItem
   ) => {
@@ -159,7 +163,7 @@ export function DictationPassageQuiz({
 
     if (currentItem && autoSpeak) {
       const timer = window.setTimeout(() => {
-        triggerPlayAudio(0.95, false, currentItem);
+        triggerPlayAudio(defaultRate, false, currentItem);
       }, 90);
       return () => {
         window.clearTimeout(timer);
@@ -194,7 +198,7 @@ export function DictationPassageQuiz({
       if (isCompleted) return;
       if (e.key === 'F2' || (e.altKey && e.code === 'Space')) {
         e.preventDefault();
-        triggerPlayAudio(0.95, loopActive);
+        triggerPlayAudio(defaultRate, loopActive);
         return;
       }
 
@@ -472,7 +476,7 @@ export function DictationPassageQuiz({
                     </div>
                     <button
                       type="button"
-                      onClick={() => triggerPlayAudio(0.95, false, item)}
+                      onClick={() => triggerPlayAudio(defaultRate, false, item)}
                       aria-label={`Nghe câu ${idx + 1}`}
                       className="p-2 rounded-lg bg-white border border-slate-200 text-[#1769AA] hover:bg-slate-100 transition-colors shrink-0"
                     >
@@ -564,7 +568,7 @@ export function DictationPassageQuiz({
           </p>
           <button
             type="button"
-            onClick={() => triggerPlayAudio(0.95, false, previousItem)}
+            onClick={() => triggerPlayAudio(defaultRate, false, previousItem)}
             title="Nghe lại câu trước"
             className="text-[#1769AA] hover:underline font-medium shrink-0 whitespace-nowrap"
           >
@@ -584,7 +588,7 @@ export function DictationPassageQuiz({
         <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
           <button
             type="button"
-            onClick={() => triggerPlayAudio(0.95, loopActive)}
+            onClick={() => triggerPlayAudio(defaultRate, loopActive)}
             className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap shrink-0"
           >
             <Volume2 className="w-5 h-5" />
@@ -593,7 +597,7 @@ export function DictationPassageQuiz({
 
           <button
             type="button"
-            onClick={() => triggerPlayAudio(0.7, false)}
+            onClick={() => triggerPlayAudio(slowRate, false)}
             className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors whitespace-nowrap shrink-0"
           >
             <Volume2 className="w-4 h-4 text-[#1769AA]" />
@@ -607,7 +611,7 @@ export function DictationPassageQuiz({
               const next = !loopActive;
               setLoopActive(next);
               if (next) {
-                triggerPlayAudio(0.95, true);
+                triggerPlayAudio(defaultRate, true);
               } else {
                 stopAudioRef.current?.();
                 setIsPlayingAudio(false);

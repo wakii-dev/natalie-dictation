@@ -76,7 +76,7 @@ import {
   DictationCartoonStage,
   type SceneTransitionStyle,
 } from './DictationCartoonStage';
-import { detectSceneContext } from '../data/sceneDirector';
+import { detectSceneContext, type SceneId } from '../data/sceneDirector';
 import {
   type ResolvedWeather,
   SceneWeatherLayer,
@@ -117,6 +117,7 @@ interface VocabVideoPlayerProps {
   deckType?: DeckType;
   accent?: AccentCode;
   audioUrl?: string | null;
+  sceneId?: SceneId | null;
   currentIndex: number;
   onIndexChange: (index: number) => void;
   onProgress?: (watchedCount: number, completed: boolean) => void;
@@ -161,6 +162,7 @@ export function VocabVideoPlayer({
   deckType = 'vocab',
   accent = 'en-GB',
   audioUrl,
+  sceneId = null,
   currentIndex,
   onIndexChange,
   onProgress,
@@ -278,8 +280,10 @@ export function VocabVideoPlayer({
   const currentItem = items[safeIndex];
   const isActivelySpeaking = (isPlaying && stagePhase === 'word') || isReplayingSingle;
   const currentSceneId = useMemo(
-    () => detectSceneContext(`${currentItem?.en ?? ''} ${currentItem?.vi ?? ''} ${deckTitle}`).scene,
-    [currentItem?.en, currentItem?.vi, deckTitle]
+    () =>
+      sceneId ??
+      detectSceneContext(`${currentItem?.en ?? ''} ${currentItem?.vi ?? ''} ${deckTitle}`).scene,
+    [sceneId, currentItem?.en, currentItem?.vi, deckTitle]
   );
   const currentSceneIsIndoor = isSceneIndoor(currentSceneId);
   const resolvedVideoWeather = useMemo<ResolvedWeather>(
@@ -410,6 +414,23 @@ export function VocabVideoPlayer({
     setClozeCombo(0);
     setBlind3Step('listen');
     setClozeFlowStatus('idle');
+
+    if (urlPreset.autoplay && items.length > 0) {
+      singleLoopPendingRef.current = (urlPreset.loop ?? 'off') === 'single';
+      setHasInteracted(true);
+      setStagePhase('word');
+      setIsPlaying(true);
+      if (typeof window !== 'undefined') {
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete('autoplay');
+        window.history.replaceState({}, '', `${cleanUrl.pathname}${cleanUrl.search}${cleanUrl.hash}`);
+      }
+    } else {
+      stopDictationAudio();
+      stopSpeaking();
+      setIsPlaying(false);
+      setStagePhase('idle');
+    }
   }, [deckId]);
 
   useEffect(() => {
@@ -1517,6 +1538,7 @@ export function VocabVideoPlayer({
                 clozeDifficulty={clozeDifficulty}
                 presenterMode={presenterMode}
                 teacherRevealAll={teacherRevealAll}
+                overrideSceneId={sceneId}
               />
             </div>
           ) : (

@@ -6,6 +6,7 @@ import {
   Eye,
   Image as ImageIcon,
   Layers,
+  Lock,
   Mic,
   MicOff,
   Sparkles,
@@ -48,6 +49,12 @@ const DEFAULT_ACTOR_STAGE_SCENE: Record<ActorId, SceneId> = {
   maya: 'beach',
   oliver: 'bedroom',
   chloe: 'cafe',
+  whitaker: 'auditorium',
+  sam: 'school_gate',
+  claire: 'hobbies',
+  mason: 'sports',
+  hana: 'science_lab',
+  rose: 'canteen',
 };
 
 function ActorThumbnail({
@@ -107,6 +114,7 @@ export function CastShowcasePanel({
 }: CastShowcasePanelProps) {
   const [selectedId, setSelectedId] = useState<ActorId>(initialActorId);
   const [groupFilter, setGroupFilter] = useState<'all' | ActorGroup>('all');
+  const [unlockedUpToEpisode, setUnlockedUpToEpisode] = useState<number>(6);
   const [mood, setMood] = useState<MoodKind>('happy');
   const [gesture, setGesture] = useState<GestureKind>('wave');
   const [isTalking, setIsTalking] = useState<boolean>(true);
@@ -124,13 +132,13 @@ export function CastShowcasePanel({
     [selectedId]
   );
 
-  const filteredCast = useMemo(
-    () =>
+  const filteredCast = useMemo(() => {
+    const base =
       groupFilter === 'all'
         ? FIXED_CAST_LIST
-        : FIXED_CAST_LIST.filter((item) => item.group === groupFilter),
-    [groupFilter]
-  );
+        : FIXED_CAST_LIST.filter((item) => item.group === groupFilter);
+    return [...base].sort((a, b) => a.unlockEpisode - b.unlockEpisode);
+  }, [groupFilter]);
 
   useEffect(() => {
     if (!open) return;
@@ -289,40 +297,67 @@ export function CastShowcasePanel({
               />
             ) : (
             <>
-            {/* Actor Group Filters */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(['all', 'core', 'students', 'adults'] as const).map((grp) => {
-                  const active = groupFilter === grp;
-                  const count =
-                    grp === 'all'
-                      ? FIXED_CAST_LIST.length
-                      : FIXED_CAST_LIST.filter((a) => a.group === grp).length;
+            {/* Actor Group Filters & Progressive Episode Unlock Preview */}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(['all', 'core', 'students', 'adults'] as const).map((grp) => {
+                    const active = groupFilter === grp;
+                    const count =
+                      grp === 'all'
+                        ? FIXED_CAST_LIST.length
+                        : FIXED_CAST_LIST.filter((a) => a.group === grp).length;
+                    return (
+                      <button
+                        key={grp}
+                        type="button"
+                        onClick={() => setGroupFilter(grp)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors whitespace-nowrap shrink-0 ${
+                          active
+                            ? 'bg-[#1769AA] text-white border-[#1769AA] shadow-xs'
+                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        {ACTOR_GROUP_LABELS[grp]} ({count})
+                      </button>
+                    );
+                  })}
+                </div>
+                <span className="text-[11px] text-slate-500">
+                  {FIXED_CAST_LIST.length} nhân vật màu nước · Mở khoá dần từ Tập 1 → Tập 6
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-slate-50 border border-slate-200 px-3 py-2">
+                <span className="text-[11px] font-bold text-slate-600 mr-1">
+                  Xem lộ trình mở khoá:
+                </span>
+                {[1, 2, 3, 4, 5, 6].map((ep) => {
+                  const active = unlockedUpToEpisode === ep;
+                  const unlockedCount = FIXED_CAST_LIST.filter((a) => a.unlockEpisode <= ep).length;
                   return (
                     <button
-                      key={grp}
+                      key={ep}
                       type="button"
-                      onClick={() => setGroupFilter(grp)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors whitespace-nowrap shrink-0 ${
+                      onClick={() => setUnlockedUpToEpisode(ep)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors whitespace-nowrap shrink-0 ${
                         active
-                          ? 'bg-[#1769AA] text-white border-[#1769AA] shadow-xs'
-                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                       }`}
                     >
-                      {ACTOR_GROUP_LABELS[grp]} ({count})
+                      Tập {ep} ({unlockedCount}/{FIXED_CAST_LIST.length})
                     </button>
                   );
                 })}
               </div>
-              <span className="text-[11px] text-slate-500">
-                5 chân dung màu nước + 4 nhân vật hoạt hình mở rộng · Tự khớp tên trong bài nghe mới
-              </span>
             </div>
 
             {/* Actor Selector Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
               {filteredCast.map((item) => {
                 const isSelected = item.id === actor.id;
+                const isLocked = item.unlockEpisode > unlockedUpToEpisode;
                 const ip = item.look.personality;
                 return (
                   <button
@@ -330,28 +365,48 @@ export function CastShowcasePanel({
                     type="button"
                     onClick={() => handleSelectActor(item.id)}
                     className={`text-left rounded-xl p-2.5 border transition-all flex items-center gap-3 ${
-                      isSelected
-                        ? `bg-slate-50 ring-2 ${ip.ringClass} shadow-xs`
-                        : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/60'
+                      isLocked
+                        ? isSelected
+                          ? 'bg-slate-50 border-slate-300 ring-2 ring-slate-300'
+                          : 'bg-slate-50/70 border-dashed border-slate-300 hover:border-slate-400'
+                        : isSelected
+                          ? `bg-slate-50 ring-2 ${ip.ringClass} shadow-xs`
+                          : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/60'
                     }`}
                   >
-                    <ActorThumbnail item={item} sizeClass="w-13 h-13" />
+                    <div className="relative shrink-0">
+                      <div className={isLocked ? 'opacity-40 grayscale blur-[1.5px] transition-all' : 'transition-all'}>
+                        <ActorThumbnail item={item} sizeClass="w-13 h-13" />
+                      </div>
+                      {isLocked && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-0 flex items-center justify-center rounded-xl bg-slate-900/18 text-slate-800"
+                        >
+                          <Lock className="w-4 h-4" />
+                        </span>
+                      )}
+                    </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-sm font-bold text-slate-900 truncate">
-                          {item.name}
+                        <span className={`text-sm font-bold truncate ${isLocked ? 'text-slate-500' : 'text-slate-900'}`}>
+                          {isLocked ? `Nhân vật ẩn · Tập ${item.unlockEpisode}` : item.name}
                         </span>
                         <span
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold border shrink-0 whitespace-nowrap ${ip.badgeClass}`}
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold border shrink-0 whitespace-nowrap ${
+                            isLocked
+                              ? 'bg-slate-100 text-slate-500 border-slate-300'
+                              : ip.badgeClass
+                          }`}
                         >
-                          {item.shortTag}
+                          {isLocked ? 'Sắp mở' : `Tập ${item.unlockEpisode}`}
                         </span>
                       </div>
-                      <p className="text-xs font-semibold text-slate-700 mt-0.5 truncate">
-                        {ip.archetype}
+                      <p className={`text-xs font-semibold mt-0.5 truncate ${isLocked ? 'text-slate-400' : 'text-slate-700'}`}>
+                        {isLocked ? `Mở khoá ở Tập ${item.unlockEpisode}` : ip.archetype}
                       </p>
                       <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-1">
-                        {item.bestFor.join(' · ')}
+                        {isLocked ? `Gợi ý bối cảnh: ${item.bestFor[0]}` : item.bestFor.join(' · ')}
                       </p>
                     </div>
                   </button>

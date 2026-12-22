@@ -8,7 +8,7 @@ import type { TimeOfDayMode } from '../components/SceneTimeOfDayLayer';
 export type DictationDisplayStyle = 'subtitle' | 'cartoon' | 'cloze' | 'blind3';
 
 export interface PlayerPreset {
-  mode?: 'video';
+  mode?: 'video' | 'grammar';
   style?: DictationDisplayStyle;
   sub?: SubtitleMode;
   loop?: LoopMode;
@@ -24,6 +24,7 @@ export interface PlayerPreset {
   tod?: TimeOfDayMode;
   trans?: SceneTransitionStyle;
   present?: boolean;
+  autoplay?: boolean;
 }
 
 const VALID_STYLES = new Set<DictationDisplayStyle>(['subtitle', 'cartoon', 'cloze', 'blind3']);
@@ -43,7 +44,7 @@ export function parsePlayerPreset(search: string): PlayerPreset {
   const out: PlayerPreset = {};
 
   const mode = params.get('mode');
-  if (mode === 'video') out.mode = 'video';
+  if (mode === 'video' || mode === 'grammar') out.mode = mode;
 
   const style = params.get('style') as DictationDisplayStyle | null;
   if (style && VALID_STYLES.has(style)) out.style = style;
@@ -107,6 +108,10 @@ export function parsePlayerPreset(search: string): PlayerPreset {
   if (present === '1' || present === 'true') out.present = true;
   else if (present === '0' || present === 'false') out.present = false;
 
+  const autoplay = params.get('autoplay');
+  if (autoplay === '1' || autoplay === 'true') out.autoplay = true;
+  else if (autoplay === '0' || autoplay === 'false') out.autoplay = false;
+
   return out;
 }
 
@@ -117,7 +122,7 @@ export function hasAnyPlayerPreset(preset: PlayerPreset): boolean {
 export function buildPlayerPresetSearch(preset: PlayerPreset): string {
   const params = new URLSearchParams();
 
-  if (preset.mode === 'video') params.set('mode', 'video');
+  if (preset.mode === 'video' || preset.mode === 'grammar') params.set('mode', preset.mode);
   if (preset.style && VALID_STYLES.has(preset.style)) params.set('style', preset.style);
   if (preset.sub && VALID_SUBS.has(preset.sub)) params.set('sub', preset.sub);
   if (preset.loop && VALID_LOOPS.has(preset.loop)) params.set('loop', preset.loop);
@@ -141,6 +146,7 @@ export function buildPlayerPresetSearch(preset: PlayerPreset): string {
   if (preset.tod && VALID_TODS.has(preset.tod)) params.set('tod', preset.tod);
   if (preset.trans && VALID_TRANS.has(preset.trans)) params.set('trans', preset.trans);
   if (typeof preset.present === 'boolean') params.set('present', preset.present ? '1' : '0');
+  if (typeof preset.autoplay === 'boolean') params.set('autoplay', preset.autoplay ? '1' : '0');
 
   const qs = params.toString();
   return qs ? `?${qs}` : '';

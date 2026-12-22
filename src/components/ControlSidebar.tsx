@@ -1,4 +1,10 @@
-import { AlertCircle, Check, RotateCcw, Shuffle, Star, Volume2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AlertCircle, BookOpen, Check, Film, GraduationCap, RotateCcw, Shuffle, Star, Volume2 } from 'lucide-react';
+import {
+  SEASON_1_EPISODES,
+  SEASON_2_EPISODES,
+  getSeasonForDeckId,
+} from '../data/sitcomEpisodes';
 import { VocabDeck, VocabItem } from '../data/flyersDecks';
 import type { MistakeEntry } from '../utils/reviewMistakesStorage';
 import { Direction } from './TypingQuiz';
@@ -25,6 +31,9 @@ interface ControlSidebarProps {
   onToggleAutoSpeak: () => void;
   onRestart: () => void;
   onJumpToIndex: (idx: number) => void;
+  onSelectDeck?: (deckId: string) => void;
+  onWatchEpisode?: (deckId: string) => void;
+  onOpenGrammar?: (deckId: string) => void;
 }
 
 export function ControlSidebar({
@@ -49,8 +58,18 @@ export function ControlSidebar({
   onToggleAutoSpeak,
   onRestart,
   onJumpToIndex,
+  onSelectDeck,
+  onWatchEpisode,
+  onOpenGrammar,
 }: ControlSidebarProps) {
   const isDictation = activeDeck.deckType === 'dictation';
+  const [sidebarSeason, setSidebarSeason] = useState<1 | 2>(() =>
+    getSeasonForDeckId(activeDeck.id)
+  );
+  useEffect(() => {
+    setSidebarSeason(getSeasonForDeckId(activeDeck.id));
+  }, [activeDeck.id]);
+  const sidebarEpisodes = sidebarSeason === 1 ? SEASON_1_EPISODES : SEASON_2_EPISODES;
   const masteredInDeck = items.filter((item) => masteryMap[item.id]).length;
   const answeredInSession = items.filter((item) => answeredIds[item.id] !== undefined).length;
   const starredSet = new Set(starredIds);
@@ -355,6 +374,99 @@ export function ControlSidebar({
           })}
         </div>
       </div>
+
+      {onSelectDeck && (
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Film className="w-4 h-4 text-[#1769AA] shrink-0" aria-hidden="true" />
+              <h2 className="text-sm font-bold text-slate-900 truncate">
+                {sidebarSeason === 1 ? 'Mùa 1 · Starters–Movers' : 'Mùa 2 · Flyers–Key'}
+              </h2>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
+            <button
+              type="button"
+              onClick={() => setSidebarSeason(1)}
+              className={`px-2 py-1 text-[11px] font-bold rounded-md transition-colors whitespace-nowrap ${
+                sidebarSeason === 1
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              Mùa 1 (1–6)
+            </button>
+            <button
+              type="button"
+              onClick={() => setSidebarSeason(2)}
+              className={`px-2 py-1 text-[11px] font-bold rounded-md transition-colors whitespace-nowrap ${
+                sidebarSeason === 2
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              Mùa 2 (7–12)
+            </button>
+          </div>
+
+          <ul className="space-y-1.5">
+            {sidebarEpisodes.map((ep) => {
+              const isEpActive = activeDeck.id === ep.episodeDeckId;
+              const isVocabActive = activeDeck.id === ep.vocabDeckId;
+              return (
+                <li
+                  key={ep.ep}
+                  className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 transition-colors ${
+                    isEpActive || isVocabActive
+                      ? 'bg-sky-50/80 border-[#1769AA]/40'
+                      : 'bg-slate-50/60 border-slate-200/80 hover:border-slate-300'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onWatchEpisode) onWatchEpisode(ep.episodeDeckId);
+                      else onSelectDeck(ep.episodeDeckId);
+                    }}
+                    title={`Xem ngay Tập ${ep.ep}: ${ep.title}`}
+                    className={`flex-1 min-w-0 text-left text-xs font-bold truncate transition-colors ${
+                      isEpActive ? 'text-[#1769AA]' : 'text-slate-800 hover:text-[#1769AA]'
+                    }`}
+                  >
+                    Tập {ep.ep}: {ep.title}
+                  </button>
+                  {onOpenGrammar && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenGrammar(ep.episodeDeckId)}
+                      title={`Ngữ pháp Tập ${ep.ep}`}
+                      aria-label={`Ngữ pháp Tập ${ep.ep}`}
+                      className="inline-flex items-center justify-center p-1 rounded-md border border-teal-200 bg-teal-50 text-teal-700 hover:bg-teal-100 shrink-0 transition-colors"
+                    >
+                      <GraduationCap className="w-3 h-3" aria-hidden="true" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onSelectDeck(ep.vocabDeckId)}
+                    title={`Từ vựng Tập ${ep.ep} (${ep.vocabCount} mục)`}
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] font-bold shrink-0 whitespace-nowrap transition-colors ${
+                      isVocabActive
+                        ? 'bg-amber-500 text-white border-amber-500'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-slate-900'
+                    }`}
+                  >
+                    <BookOpen className="w-3 h-3" aria-hidden="true" />
+                    Từ vựng
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
     </aside>
   );
 }

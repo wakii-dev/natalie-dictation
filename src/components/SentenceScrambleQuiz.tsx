@@ -22,6 +22,7 @@ interface SentenceScrambleQuizProps {
   deckTitle: string;
   accent?: AccentCode;
   audioUrl?: string | null;
+  defaultRate?: number;
   currentIndex: number;
   autoSpeak: boolean;
   score: number;
@@ -61,6 +62,7 @@ export function SentenceScrambleQuiz({
   deckTitle,
   accent = 'en-GB',
   audioUrl,
+  defaultRate = 0.95,
   currentIndex,
   autoSpeak,
   score,
@@ -102,7 +104,9 @@ export function SentenceScrambleQuiz({
   const isExcellentCompletion =
     isCompleted && items.length > 0 && completionAccuracy >= 75;
 
-  const playAudio = (rate = 0.95) => {
+  const slowRate = Math.max(0.65, Number((defaultRate * 0.74).toFixed(2)));
+
+  const playAudio = (rate = defaultRate) => {
     if (!currentItem) return;
     stopAudioRef.current?.();
     stopAudioRef.current = playItemSegment({
@@ -131,7 +135,7 @@ export function SentenceScrambleQuiz({
     setFeedback(null);
 
     if (currentItem && autoSpeak) {
-      const timer = window.setTimeout(() => playAudio(0.95), 90);
+      const timer = window.setTimeout(() => playAudio(defaultRate), 90);
       return () => {
         window.clearTimeout(timer);
         stopAudioRef.current?.();
@@ -333,7 +337,7 @@ export function SentenceScrambleQuiz({
         <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
           <button
             type="button"
-            onClick={() => playAudio(0.95)}
+            onClick={() => playAudio(defaultRate)}
             className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-xl transition-colors whitespace-nowrap shrink-0"
           >
             <Volume2 className="w-5 h-5" />
@@ -341,7 +345,7 @@ export function SentenceScrambleQuiz({
           </button>
           <button
             type="button"
-            onClick={() => playAudio(0.7)}
+            onClick={() => playAudio(slowRate)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors whitespace-nowrap shrink-0"
           >
             <Volume2 className="w-4 h-4 text-[#1769AA]" />

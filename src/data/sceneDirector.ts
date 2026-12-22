@@ -1,3 +1,10 @@
+import bgCampus from '../assets/images/cartoon_bg_campus_1797765631332.jpg';
+import bgSchoolGate from '../assets/images/cartoon_bg_school_gate_1797770598150.jpg';
+import bgAuditorium from '../assets/images/cartoon_bg_auditorium_1797770600113.jpg';
+import bgStaffroom from '../assets/images/cartoon_bg_staffroom_1797770600344.jpg';
+import bgCanteen from '../assets/images/cartoon_bg_canteen_1797770599249.jpg';
+import bgScienceLab from '../assets/images/cartoon_bg_science_lab_1797770601008.jpg';
+import bgRooftop from '../assets/images/cartoon_bg_rooftop_1797770601951.jpg';
 import bgHobbies from '../assets/images/cartoon_bg_hobbies_1797439477738.jpg';
 import bgOutdoors from '../assets/images/cartoon_bg_outdoors_1797439476944.jpg';
 import bgSchool from '../assets/images/cartoon_bg_school_1797439476856.jpg';
@@ -24,10 +31,17 @@ import {
 } from './castActors';
 
 export type SceneId =
+  | 'school_gate'
+  | 'campus'
+  | 'auditorium'
   | 'school'
   | 'classroom'
   | 'library'
+  | 'science_lab'
   | 'hobbies'
+  | 'staffroom'
+  | 'canteen'
+  | 'rooftop'
   | 'cafe'
   | 'home'
   | 'bedroom'
@@ -57,6 +71,45 @@ export interface SceneVisualMeta {
 }
 
 export const SCENE_CATALOG: Record<SceneId, SceneVisualMeta> = {
+  school_gate: {
+    id: 'school_gate',
+    label: 'Cổng trường khai giảng',
+    description: 'Cổng sắt uốn nghệ thuật, trụ gạch đỏ treo đèn và dây cờ lễ hội đón học sinh buổi sáng.',
+    backdropSrc: bgSchoolGate,
+    tintClass: 'from-sky-950/60 via-slate-950/6 to-slate-950/34',
+    outfitTheme: 'school',
+    ambientBadge: '🚩 Cổng trường',
+    category: 'outdoor',
+    indoor: false,
+    triggerKeywords: ['gate', 'entrance', 'arrive', 'late', 'morning bell', 'welcome back', 'first day'],
+    suggestedTime: 'day',
+  },
+  campus: {
+    id: 'campus',
+    label: 'Sân trường & Tháp đồng hồ',
+    description: 'Khuôn viên gạch lát rộng rãi, hoa nở rộ, dây cờ nhiều màu và tháp đồng hồ trường học.',
+    backdropSrc: bgCampus,
+    tintClass: 'from-sky-950/58 via-amber-950/6 to-slate-950/34',
+    outfitTheme: 'school',
+    ambientBadge: '🏛️ Sân trường',
+    category: 'outdoor',
+    indoor: false,
+    triggerKeywords: ['campus', 'courtyard', 'clock tower', 'yard', 'schoolyard', 'flag', 'recess', 'break time'],
+    suggestedTime: 'day',
+  },
+  auditorium: {
+    id: 'auditorium',
+    label: 'Hội trường & Sân khấu',
+    description: 'Sân khấu gỗ sồi ấm áp, rèm nhung xanh ngọc - vàng, bục phát biểu và dây cờ khai giảng.',
+    backdropSrc: bgAuditorium,
+    tintClass: 'from-teal-950/68 via-slate-950/8 to-slate-950/42',
+    outfitTheme: 'school',
+    ambientBadge: '🎤 Hội trường',
+    category: 'indoor',
+    indoor: true,
+    triggerKeywords: ['auditorium', 'stage', 'ceremony', 'assembly', 'opening day', 'speech', 'microphone', 'curtain', 'show'],
+    suggestedTime: 'day',
+  },
   school: {
     id: 'school',
     label: 'Hành lang trường học',
@@ -64,7 +117,7 @@ export const SCENE_CATALOG: Record<SceneId, SceneVisualMeta> = {
     backdropSrc: bgSchool,
     tintClass: 'from-slate-950/70 via-slate-950/8 to-slate-950/42',
     outfitTheme: 'school',
-    ambientBadge: '🏫 Trường học',
+    ambientBadge: '🏫 Hành lang',
     category: 'indoor',
     indoor: true,
     triggerKeywords: ['school', 'award', 'dofe', 'email', 'number', 'hallway', 'locker'],
@@ -96,6 +149,19 @@ export const SCENE_CATALOG: Record<SceneId, SceneVisualMeta> = {
     triggerKeywords: ['library', 'study', 'homework', 'textbook', 'exam', 'test', 'book', 'read', 'notebook'],
     suggestedTime: 'day',
   },
+  science_lab: {
+    id: 'science_lab',
+    label: 'Phòng thí nghiệm',
+    description: 'Bàn gỗ bày ống nghiệm pastel, kính hiển vi đồng và bảng xanh vẽ hành tinh, nguyên tử.',
+    backdropSrc: bgScienceLab,
+    tintClass: 'from-emerald-950/66 via-teal-950/10 to-slate-950/40',
+    outfitTheme: 'school',
+    ambientBadge: '🧪 Thí nghiệm',
+    category: 'indoor',
+    indoor: true,
+    triggerKeywords: ['science', 'lab', 'laboratory', 'experiment', 'microscope', 'planet', 'atom', 'chemistry'],
+    suggestedTime: 'day',
+  },
   hobbies: {
     id: 'hobbies',
     label: 'Phòng câu lạc bộ',
@@ -108,6 +174,45 @@ export const SCENE_CATALOG: Record<SceneId, SceneVisualMeta> = {
     indoor: true,
     triggerKeywords: ['art', 'paint', 'draw', 'music', 'guitar', 'drums', 'dance', 'chess', 'club'],
     suggestedTime: 'day',
+  },
+  staffroom: {
+    id: 'staffroom',
+    label: 'Phòng giáo viên',
+    description: 'Góc bàn trà ấm cúng, tủ hồ sơ giáo án, bảng ghim thông báo và ghế bành êm ái.',
+    backdropSrc: bgStaffroom,
+    tintClass: 'from-stone-950/68 via-amber-950/10 to-slate-950/42',
+    outfitTheme: 'school',
+    ambientBadge: '🍵 Phòng giáo viên',
+    category: 'indoor',
+    indoor: true,
+    triggerKeywords: ['staffroom', 'teachers room', 'office', 'principal', 'meeting', 'schedule', 'plan'],
+    suggestedTime: 'day',
+  },
+  canteen: {
+    id: 'canteen',
+    label: 'Căn-tin trường học',
+    description: 'Nhà ăn sáng thoáng với bàn gỗ dài, quầy trái cây tươi và nước ép đầy màu sắc.',
+    backdropSrc: bgCanteen,
+    tintClass: 'from-amber-950/66 via-orange-950/12 to-stone-950/38',
+    outfitTheme: 'school',
+    ambientBadge: '🥪 Căn-tin',
+    category: 'indoor',
+    indoor: true,
+    triggerKeywords: ['canteen', 'cafeteria', 'dining hall', 'sandwich', 'juice', 'tray', 'snack', 'lunchtime'],
+    suggestedTime: 'day',
+  },
+  rooftop: {
+    id: 'rooftop',
+    label: 'Sân thượng trường học',
+    description: 'Ban công đá nhìn ra tháp đồng hồ, giàn nho dây đèn và hàng hoa cúc - oải hương lộng gió.',
+    backdropSrc: bgRooftop,
+    tintClass: 'from-rose-950/58 via-amber-900/10 to-slate-950/36',
+    outfitTheme: 'school',
+    ambientBadge: '🌇 Sân thượng',
+    category: 'outdoor',
+    indoor: false,
+    triggerKeywords: ['rooftop', 'roof', 'terrace', 'balcony', 'sky', 'view', 'sunset', 'breeze'],
+    suggestedTime: 'sunset',
   },
   cafe: {
     id: 'cafe',
@@ -248,9 +353,160 @@ export interface ScriptPreset {
 
 export const SCRIPT_PRESETS: ScriptPreset[] = [
   {
+    id: 'opening-day',
+    title: 'Starters Tập 1 · Lễ khai giảng',
+    settingLabel: '🚩 Cổng trường',
+    sceneId: 'school_gate',
+    script: [
+      'Daniel: Hello, everyone! I am Daniel. Welcome back to our school gate!',
+      'Grace: Hi, Daniel! I am Grace. Look—the flags are red, yellow, and blue!',
+      'Oliver: Good morning! Sorry, I am late! Is this my classroom?',
+      'Mr. Sam: No, Oliver! You are early. The gate is open and the clock is right there.',
+      'Ms. Natalie: Welcome to class, children! I am Ms. Natalie. Today is our first school day.',
+    ].join('\n'),
+  },
+  {
+    id: 'club-fair',
+    title: 'Starters Tập 2 · Ngày hội CLB',
+    settingLabel: '🎨 Mỹ thuật & Âm nhạc',
+    sceneId: 'hobbies',
+    script: [
+      'Daniel: Today is Club Fair Day! Hi, I am Daniel. Can you see all the club tables?',
+      'Finn: Hi! I am Finn. I can take cool photos with my small black camera.',
+      'Ms. Claire: Welcome to the club room! Here are brushes and colours. Who can paint?',
+      'Grace: I can paint flowers and cute cats! Look at my bright yellow poster.',
+      'Oliver: Can I draw a funny picture too? I cannot paint very well, but I can draw!',
+    ].join('\n'),
+  },
+  {
+    id: 'relay-race',
+    title: 'Starters Tập 3 · Chạy tiếp sức',
+    settingLabel: '🏃 Sân thể thao',
+    sceneId: 'sports',
+    script: [
+      'Coach Mason: Good morning, team! Look at the sunny sports field. Everyone is smiling today!',
+      'Leo: Hi! I am Leo. Coach Mason is blowing his whistle—it is time for the race!',
+      'Daniel: Look over there! Grace is painting a big banner on the grass.',
+      'Finn: Now Daniel is passing the baton to Leo! Leo is catching it cleanly!',
+      'Coach Mason: Well done, Blue Team! You are winning second place—and first place for smiles!',
+    ].join('\n'),
+  },
+  {
+    id: 'fundraiser-market',
+    title: 'Movers Tập 4 · Phố chợ',
+    settingLabel: '🛍️ Phố chợ',
+    sceneId: 'market',
+    script: [
+      'Emma: Good morning, everyone! Welcome to the sunny street market after yesterday’s race.',
+      'Chloe: Hi, I am Chloe! How many apples do we need for the whole class?',
+      'Emma: We need ten red apples and some yellow bananas. Are there any oranges here?',
+      'Leo: We have some milk in two glass bottles, but we don’t have any cheese yet.',
+      'Ms. Natalie: Well done! Let’s carry these bags to Mrs. Rose’s canteen before lunchtime!',
+    ].join('\n'),
+  },
+  {
+    id: 'canteen-secret',
+    title: 'Movers Tập 5 · Giờ ăn trưa',
+    settingLabel: '🍱 Căn-tin trường',
+    sceneId: 'canteen',
+    script: [
+      'Mrs. Rose: Welcome to my canteen! I always open the kitchen at seven every morning.',
+      'Emma: Thank you, Mrs. Rose! We usually buy fruit from the market on Fridays.',
+      'Chloe: Yum! I always feel hungry before lunch, so I eat a big cheese sandwich.',
+      'Ms. Natalie: I often drink warm tea in the staffroom after my morning class.',
+      'Mr. Carter: Have a good dinner tonight, class—tomorrow Ms. Hana and Mr. Whitaker are waiting!',
+    ].join('\n'),
+  },
+  {
+    id: 'science-fair',
+    title: 'Movers Tập 6 · Ngày hội Khoa học',
+    settingLabel: '🧪 Phòng thí nghiệm',
+    sceneId: 'science_lab',
+    script: [
+      'Ms. Hana: Welcome to the science lab! Yesterday our class prepared an exciting volcano project.',
+      'Mr. Whitaker: Good afternoon! I was very happy when I saw all sixteen students yesterday!',
+      'Finn: Hello, Mr. Whitaker! Yesterday I painted our model volcano brown and red.',
+      'Ms. Natalie: Three, two, one! Look—the bright orange foam climbed right out of the top!',
+      'Mr. Whitaker: Before we go home—wait! Did someone lock the school gate for next term’s adventure?',
+    ].join('\n'),
+  },
+  {
+    id: 'locked-gate',
+    title: 'Sitcom Tập 7 · Cánh cổng khoá sớm',
+    settingLabel: '🚪 Cổng trường',
+    sceneId: 'school_gate',
+    script: [
+      'Mr. Whitaker: Well, good morning! While I was joking about the school gate last term, somebody actually locked it early.',
+      'Mr. Sam: Easy there, sir! I was watering the pink blossoms when the spare padlock clicked shut.',
+      'Oliver: Uh-oh! I was eating a warm croissant when I heard the big clank!',
+      'Grace: Look—while you were panicking, a folded paper note slipped through the bars.',
+      'Ms. Natalie: Good news, class—I was carrying the master key in my green coat pocket the whole time!',
+    ].join('\n'),
+  },
+  {
+    id: 'library-map',
+    title: 'Sitcom Tập 8 · Bản đồ thư viện cổ',
+    settingLabel: '📚 Thư viện',
+    sceneId: 'library',
+    script: [
+      'Finn: Shh—keep it down, Oliver! We’re hunting inside the quietest room in school.',
+      'Ms. Claire: That brown atlas is definitely the oldest book on this wooden shelf.',
+      'Finn: Bingo! Inside page forty-two—here’s the rolled leather map Mr. Sam spotted last week!',
+      'Mr. Carter: That folded map is the most exciting treasure chart I’ve checked all year!',
+    ].join('\n'),
+  },
+  {
+    id: 'cafe-clue',
+    title: 'Flyers Tập 9 · Kế hoạch quán cà phê',
+    settingLabel: '☕ Quán cà phê',
+    sceneId: 'cafe',
+    script: [
+      'Emma: Welcome to the corner cafe! Show us the map—where are we going to go tomorrow?',
+      'Maya: Look at the photo beside the window! We are going to visit Sunny Bay beach!',
+      'Mrs. Rose: How lovely! I am going to bake two boxes of warm honey muffins for your trip.',
+      'Chloe: Awesome! And Coach Mason is going to drive the yellow school minibus at six.',
+    ].join('\n'),
+  },
+  {
+    id: 'sleepover-pack',
+    title: 'Sitcom Tập 10 · Đêm soạn vali',
+    settingLabel: '🛏️ Phòng ngủ',
+    sceneId: 'bedroom',
+    script: [
+      'Daniel: Okay, team—we must pack everything neatly before bedtime.',
+      'Oliver: Do I really have to leave my desk lamp and giant cushion in my bedroom?',
+      'Grace: You mustn’t cram your whole bedroom into one backpack—it’s only a day trip!',
+      'Coach Mason: Sleep tight, explorers! At six sharp, the minibus rolls straight out to Sunny Bay beach!',
+    ].join('\n'),
+  },
+  {
+    id: 'beach-camp',
+    title: 'Sitcom Tập 11 · Dã ngoại bãi biển',
+    settingLabel: '🏖️ Bãi biển',
+    sceneId: 'beach',
+    script: [
+      'Coach Mason: Good morning, Sunny Bay! Everyone who set two alarms last night deserves a medal!',
+      'Leo: Look—there’s the white lighthouse that marks the northern edge of the bay.',
+      'Ms. Hana: Hold on—hear that metallic knock? You just uncovered the steel time capsule!',
+      'Emma: All aboard! Next stop is the auditorium stage where we finally crack open the time capsule!',
+    ].join('\n'),
+  },
+  {
+    id: 'time-capsule',
+    title: 'Key Tập 12 · Mở hộp thời gian',
+    settingLabel: '🎭 Hội trường',
+    sceneId: 'auditorium',
+    script: [
+      'Mr. Whitaker: Good evening, everyone! We have finally arrived on stage with the steel time capsule!',
+      'Grace: No, I haven’t! Look—Finn has already lifted the brass lid carefully!',
+      'Mr. Sam: Ha! I have kept a secret for ten years—I wrote that letter in the first Adventure Club!',
+      'Ms. Natalie: Congratulations, class! You have finished your first two seasons of English adventures!',
+    ].join('\n'),
+  },
+  {
     id: 'dofe-school',
     title: 'Dự án trường học',
-    settingLabel: '🏫 Trường học',
+    settingLabel: '🏫 Hành lang',
     sceneId: 'school',
     script: [
       'Daniel: Hey Grace! What activities are you going to choose for your award?',
@@ -373,6 +629,27 @@ export function detectSceneContext(text: string): SceneContext {
   if (/\b(market|flower shop|supermarket|bakery|fruit stall|shopping|grocer|vegetables?|lavender|price|how much|buy)\b|chợ|tiệm hoa|mua sắm/i.test(lower)) {
     return build('market', { topicTag: 'Phố chợ · Mua sắm' });
   }
+  if (/\b(auditorium|stage|ceremony|assembly|opening day|speech|microphone|curtain)\b|hội trường|sân khấu|khai giảng/i.test(lower)) {
+    return build('auditorium', { topicTag: 'Hội trường · Lễ khai giảng' });
+  }
+  if (/\b(school gate|gate|entrance|first day|welcome back|running late)\b|cổng trường/i.test(lower)) {
+    return build('school_gate', { topicTag: 'Cổng trường · Buổi sáng' });
+  }
+  if (/\b(campus|courtyard|clock tower|schoolyard|recess|break time)\b|sân trường|tháp đồng hồ|khuôn viên/i.test(lower)) {
+    return build('campus', { topicTag: 'Sân trường · Khuôn viên' });
+  }
+  if (/\b(staffroom|teachers'? room|principal|office|faculty)\b|phòng giáo viên|hiệu trưởng/i.test(lower)) {
+    return build('staffroom', { topicTag: 'Phòng giáo viên', handProp: 'book' });
+  }
+  if (/\b(science|lab|laboratory|experiment|experiments|microscope|chemistry|beaker|test tube|atom|planet|volcano|goggles|science fair|bubbles|foam|ms\.?\s*hana)\b|phòng thí nghiệm|thí nghiệm/i.test(lower)) {
+    return build('science_lab', { topicTag: 'Phòng thí nghiệm', handProp: 'book' });
+  }
+  if (/\b(canteen|cafeteria|dining hall|lunchtime|sandwich|sandwiches|tray|trays|soup|mascot|pancake|mrs\.?\s*rose)\b|căn-tin|nhà ăn/i.test(lower)) {
+    return build('canteen', { topicTag: 'Căn-tin trường học', handProp: 'cup' });
+  }
+  if (/\b(rooftop|roof terrace|terrace|balcony|sunset|skyline|next term)\b|sân thượng|hoàng hôn/i.test(lower)) {
+    return build('rooftop', { topicTag: 'Sân thượng · Hoàng hôn' });
+  }
   if (/\b(classroom|chalkboard|blackboard|world map|geography|whiteboard|lesson|pupil|mr\.?\s*carter|mrs\.?|miss)\b|lớp học|bảng xanh|bài giảng/i.test(lower)) {
     return build('classroom', { topicTag: 'Lớp học · Bài giảng', handProp: 'book' });
   }
@@ -395,16 +672,16 @@ export function detectSceneContext(text: string): SceneContext {
         : undefined,
     });
   }
-  if (/\b(running|swimming|stretch|race|park|hockey|team sports?|football|soccer|basketball|tennis|pitch|goal|match)\b|thể thao|bóng đá/i.test(lower)) {
+  if (/\b(running|swimming|stretch|race|relay|baton|track|sprint|warm up|finish line|whistle|trophy|medal|lap|shoelace|trainers|coach mason|park|hockey|team sports?|football|soccer|basketball|tennis|pitch|goal|match)\b|thể thao|bóng đá|chạy tiếp sức|đường chạy/i.test(lower)) {
     return build('sports', { topicTag: 'Thể lực · Thể thao', handProp: 'sports' });
   }
-  if (/\b(art|paint|draw|painting)\b|mỹ thuật|vẽ/i.test(lower)) {
+  if (/\b(art|paint|draw|drawing|painting|brush|sketch|poster|posters|artists?|ms\.?\s*claire)\b|mỹ thuật|vẽ|áp phích|phác hoạ/i.test(lower)) {
     return build('hobbies', { topicTag: 'Kỹ năng · Mỹ thuật', handProp: 'art' });
   }
-  if (/\b(modern dance|dance|drums|guitar|keyboard|instruments?|music|sing)\b|âm nhạc|nhảy/i.test(lower)) {
+  if (/\b(modern dance|dance|drums|guitar|keyboard|instruments?|music|sing|choir)\b|âm nhạc|nhảy|hợp xướng/i.test(lower)) {
     return build('hobbies', { topicTag: 'Kỹ năng · Âm nhạc', handProp: 'music' });
   }
-  if (/\b(chess|computer games|website|club)\b|cờ vua|câu lạc bộ/i.test(lower)) {
+  if (/\b(chess|computer games|website|club|club fair|photography|noticeboard)\b|cờ vua|câu lạc bộ|bảng tin/i.test(lower)) {
     return build('hobbies', { topicTag: 'Kỹ năng · Cờ vua & CLB', handProp: 'chess' });
   }
   if (/\b(home|living room|sofa|mum|dad|kitchen|family|house)\b|ở nhà|phòng khách|gia đình/i.test(lower)) {
