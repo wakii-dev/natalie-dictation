@@ -1,8 +1,9 @@
 import { type CefrLevel } from './cefrLevels';
 import { LOOK1_IMAGES } from './look1Images';
 import type { SceneId } from './sceneDirector';
+import { READALOUD_UNIT3_P25_DECK } from './readAloudDecks';
 
-export type DeckType = 'vocab' | 'dictation';
+export type DeckType = 'vocab' | 'dictation' | 'readaloud';
 export type AudioStorageMode = 'none' | 'url' | 'storage' | 'chunks';
 export type AccentCode = 'en-GB' | 'en-US';
 
@@ -10,6 +11,7 @@ export interface VocabItem {
   id: string;
   vi: string;
   en: string;
+  spokenText?: string;
   acceptedEn?: string[];
   pos?: string;
   ipa?: string;
@@ -36,6 +38,7 @@ export interface VocabDeck {
   audioDurationSec?: number;
   videoUrl?: string;
   videoPoster?: string;
+  boardImageUrl?: string;
   sceneId?: SceneId;
   isCustom?: boolean;
   items: VocabItem[];
@@ -2643,6 +2646,7 @@ const PREPARE2_L3_T36_FINLAND_ITEMS: VocabItem[] = [
 ];
 
 export const DEFAULT_DECKS: VocabDeck[] = [
+  READALOUD_UNIT3_P25_DECK,
   {
     id: 'sitcom-ep1-opening-day',
     title: 'Sitcom · Tập 1: Ngày Khai Giảng & Chiếc Cặp Lạ',

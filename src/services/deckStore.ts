@@ -197,7 +197,14 @@ function docDataToDeck(id: string, data: Record<string, unknown>): VocabDeck | n
   if (typeof data.title !== 'string' || !data.title.trim() || !Array.isArray(data.items)) {
     return null;
   }
-  const deckType: DeckType = data.deckType === 'dictation' ? 'dictation' : 'vocab';
+  const rawGrade = typeof data.grade === 'string' && data.grade ? data.grade : undefined;
+  const isReadAloudMarker = Boolean(rawGrade && /^Tập đọc(\s*·|$)/i.test(rawGrade.trim()));
+  const deckType: DeckType =
+    data.deckType === 'dictation'
+      ? 'dictation'
+      : data.deckType === 'readaloud' || isReadAloudMarker
+      ? 'readaloud'
+      : 'vocab';
   const items = data.items
     .filter((it): it is VocabItem => Boolean(it && typeof it === 'object'))
     .map((it, idx) => sanitizeDeckItem(it, idx, id, deckType))
@@ -223,8 +230,10 @@ function docDataToDeck(id: string, data: Record<string, unknown>): VocabDeck | n
         ? data.subtitle
         : deckType === 'dictation'
         ? `Dictation · ${items.length} câu`
+        : deckType === 'readaloud'
+        ? `Bảng tập đọc · ${items.length} từ`
         : `Bộ từ vựng · ${items.length} từ`,
-    grade: typeof data.grade === 'string' && data.grade ? data.grade : undefined,
+    grade: rawGrade,
     deckType,
     accent,
     audioUrl: typeof data.audioUrl === 'string' && data.audioUrl ? data.audioUrl : undefined,
@@ -292,23 +301,47 @@ export async function saveDeckToFirestore(deck: VocabDeck, user: User): Promise<
     throw new Error('Tên bộ học liệu không được để trống.');
   }
 
-  const deckType: DeckType = deck.deckType === 'dictation' ? 'dictation' : 'vocab';
+  const deckType: DeckType =
+    deck.deckType === 'dictation'
+      ? 'dictation'
+      : deck.deckType === 'readaloud'
+      ? 'readaloud'
+      : 'vocab';
+  // Store readaloud decks as 'vocab' in Firestore to match deployed firestore.rules
+  // while marking grade with 'Tập đọc' so reloading on any device restores readaloud mode.
+  const firestoreDeckType: 'vocab' | 'dictation' =
+    deckType === 'dictation' ? 'dictation' : 'vocab';
   const items = deck.items
     .slice(0, MAX_DECK_ITEMS)
     .map((it, idx) => sanitizeDeckItem(it, idx, cleanId, deckType))
     .filter((it): it is VocabItem => it !== null);
 
   if (items.length === 0) {
-    throw new Error(deckType === 'dictation' ? 'Cần ít nhất 1 câu hợp lệ.' : 'Cần ít nhất 1 từ vựng hợp lệ.');
+    throw new Error(
+      deckType === 'dictation' ? 'Cần ít nhất 1 câu hợp lệ.' : 'Cần ít nhất 1 từ vựng hợp lệ.'
+    );
   }
 
   const cleanSubtitle = (
     deck.subtitle ||
-    (deckType === 'dictation' ? `Dictation · ${items.length} câu` : `Bộ từ vựng · ${items.length} từ`)
+    (deckType === 'dictation'
+      ? `Dictation · ${items.length} câu`
+      : deckType === 'readaloud'
+      ? `Bảng tập đọc · ${items.length} từ`
+      : `Bộ từ vựng · ${items.length} từ`)
   )
     .trim()
     .slice(0, MAX_DECK_SUBTITLE_LEN);
-  const cleanGrade = typeof deck.grade === 'string' ? deck.grade.trim().slice(0, MAX_DECK_GRADE_LEN) : '';
+  const rawGrade = typeof deck.grade === 'string' ? deck.grade.trim() : '';
+  const cleanGrade =
+    deckType === 'readaloud'
+      ? (rawGrade && /^Tập đọc(\s*·|$)/i.test(rawGrade)
+          ? rawGrade
+          : rawGrade
+          ? `Tập đọc · ${rawGrade}`
+          : 'Tập đọc'
+        ).slice(0, MAX_DECK_GRADE_LEN)
+      : rawGrade.slice(0, MAX_DECK_GRADE_LEN);
   const cleanAccent: AccentCode = deck.accent === 'en-US' ? 'en-US' : 'en-GB';
   const cleanAudioUrl =
     typeof deck.audioUrl === 'string' && /^(https?:\/\/|\/[^/])/i.test(deck.audioUrl.trim())
@@ -344,7 +377,7 @@ export async function saveDeckToFirestore(deck: VocabDeck, user: User): Promise<
     title: cleanTitle,
     subtitle: cleanSubtitle,
     grade: cleanGrade,
-    deckType,
+    deckType: firestoreDeckType,
     accent: cleanAccent,
     audioUrl: cleanAudioUrl,
     audioStorageMode: cleanAudioStorageMode,

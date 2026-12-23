@@ -392,6 +392,279 @@ async function startServer() {
     }
   });
 
+  // ── Whiteboard image OCR → structured Read-Aloud vocab items ──────────────
+  const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif']);
+  const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+  const BOARD_EXTRACT_SCHEMA = {
+    type: 'object',
+    properties: {
+      titleSuggested: { type: 'string' },
+      subtitleSuggested: { type: 'string' },
+      accent: { type: 'string', enum: ['en-GB', 'en-US'] },
+      items: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            en: { type: 'string' },
+            spokenText: { type: 'string' },
+            pos: { type: 'string' },
+            ipa: { type: 'string' },
+            vi: { type: 'string' },
+            example: { type: 'string' },
+            exampleVi: { type: 'string' },
+          },
+          required: ['en', 'vi', 'example', 'exampleVi'],
+        },
+      },
+    },
+    required: ['titleSuggested', 'accent', 'items'],
+  } as const;
+
+  app.post('/api/admin/extract-board', async (req: Request, res: Response) => {
+    try {
+      const authHeader = req.headers.authorization || '';
+      const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      const verifiedUser = await verifyFirebaseIdToken(idToken);
+      if (!verifiedUser) {
+        res.status(401).json({ error: 'Bạn cần đăng nhập tài khoản giáo viên để tải ảnh bảng lên.' });
+        return;
+      }
+
+      const clients = getGeminiClients();
+      if (!clients) {
+        res.status(503).json({
+          error: 'Máy chủ chưa có GEMINI_API_KEY trong Settings > Secrets để nhận diện ảnh bảng.',
+        });
+        return;
+      }
+
+      const body = req.body as {
+        imageBase64?: unknown;
+        mimeType?: unknown;
+        accentHint?: unknown;
+      };
+
+      if (typeof body.imageBase64 !== 'string' || !body.imageBase64.trim()) {
+        res.status(400).json({ error: 'Thiếu dữ liệu hình ảnh.' });
+        return;
+      }
+
+      const rawMime = typeof body.mimeType === 'string' ? body.mimeType : '';
+      const baseMime = rawMime.split(';')[0].trim().toLowerCase();
+      if (!ALLOWED_IMAGE_MIMES.has(baseMime)) {
+        res.status(400).json({ error: 'Định dạng ảnh không hỗ trợ. Hãy dùng PNG, JPG, WEBP hoặc GIF.' });
+        return;
+      }
+      const normalizedMime = baseMime === 'image/jpg' ? 'image/jpeg' : baseMime;
+
+      const cleanBase64 = body.imageBase64.replace(/^data:[^;]+;base64,/, '').replace(/\s+/g, '');
+      const decodedBytes = Buffer.byteLength(cleanBase64, 'base64');
+      if (decodedBytes <= 0 || decodedBytes > MAX_IMAGE_BYTES) {
+        res.status(400).json({ error: 'Kích thước ảnh tối đa 8 MB.' });
+        return;
+      }
+
+      const accentHint = body.accentHint === 'en-US' ? 'en-US' : 'en-GB';
+      const prompt = [
+        'You are an expert English teacher converting a photo of a classroom vocabulary whiteboard into a clean Read-Aloud lesson.',
+        'Read EVERY numbered row on the board carefully in exact order without skipping any item:',
+        '1. "en": the exact English word/phrase written on the board (preserve forms like "say – said – said", "don\'t mind / doesn\'t mind", "a piece of + N").',
+        '2. "spokenText": natural English text to speak aloud. For shorthand like "+ N" omit "+ N" (e.g., "a piece of + N" -> "a piece of"). For slashes or dashes replace with ", " (e.g., "say – said – said" -> "say, said, said"). Otherwise keep identical to "en".',
+        '3. "pos": part of speech written on the board (e.g. "n", "v", "adj", "adv", "phr", "n, v", "det").',
+        '4. "ipa": clean British/international IPA transcription matching the word(s) (e.g. "/səˈpraɪz/").',
+        '5. "vi": exact Vietnamese meaning shown on the board.',
+        '6. "example": one SHORT, clear, kid-friendly English example sentence using the word/phrase naturally (6-11 words).',
+        '7. "exampleVi": natural Vietnamese translation of the example sentence.',
+        '8. "titleSuggested": concise lesson title from the board heading (e.g., "Unit 3: page 25 (Tập đọc)").',
+        '9. "subtitleSuggested": brief Vietnamese summary including date/item count if visible.',
+        `Preferred accent: ${accentHint}.`,
+        'Return valid JSON matching the schema.',
+      ].join('\n');
+
+      const interaction = await clients.ai.interactions.create({
+        model: 'gemini-helium',
+        input: [
+          { type: 'image', mime_type: normalizedMime, data: cleanBase64 },
+          { type: 'text', text: prompt },
+        ],
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: BOARD_EXTRACT_SCHEMA,
+        },
+        generation_config: { thinking_level: 'low' },
+        store: false,
+      });
+
+      const rawText = (interaction as { output_text?: string }).output_text?.trim() || '';
+      const cleaned = rawText
+        .replace(/^```json\s*/i, '')
+        .replace(/^```\s*/i, '')
+        .replace(/\s*```$/, '')
+        .trim();
+
+      let parsed: {
+        titleSuggested?: string;
+        subtitleSuggested?: string;
+        accent?: 'en-GB' | 'en-US';
+        items?: Array<Record<string, unknown>>;
+      } | null = null;
+      try {
+        parsed = JSON.parse(cleaned);
+      } catch {
+        parsed = null;
+      }
+
+      if (!parsed || !Array.isArray(parsed.items) || parsed.items.length === 0) {
+        res.status(502).json({
+          error: 'Không đọc được danh sách từ từ ảnh này. Thầy/cô hãy chọn ảnh rõ nét hơn hoặc nhập bổ sung thủ công.',
+        });
+        return;
+      }
+
+      const items = parsed.items
+        .map((row, idx) => {
+          const en = typeof row.en === 'string' ? row.en.trim().slice(0, 200) : '';
+          const vi = typeof row.vi === 'string' ? row.vi.trim().slice(0, 250) : '';
+          if (!en || !vi) return null;
+          const spokenText = typeof row.spokenText === 'string' ? row.spokenText.trim().slice(0, 200) : '';
+          const pos = typeof row.pos === 'string' ? row.pos.trim().slice(0, 40) : '';
+          const ipa = typeof row.ipa === 'string' ? row.ipa.trim().slice(0, 120) : '';
+          const example = typeof row.example === 'string' ? row.example.trim().slice(0, 240) : '';
+          const exampleVi = typeof row.exampleVi === 'string' ? row.exampleVi.trim().slice(0, 260) : '';
+          return {
+            id: `ra-${Date.now().toString(36)}-${idx + 1}`,
+            en,
+            ...(spokenText && spokenText !== en ? { spokenText } : {}),
+            ...(pos ? { pos } : {}),
+            ...(ipa ? { ipa } : {}),
+            vi,
+            ...(example ? { example } : {}),
+            ...(exampleVi ? { exampleVi } : {}),
+          };
+        })
+        .filter((it): it is NonNullable<typeof it> => it !== null)
+        .slice(0, 120);
+
+      if (items.length === 0) {
+        res.status(502).json({ error: 'Không tìm thấy cặp từ Anh–Việt hợp lệ trong ảnh.' });
+        return;
+      }
+
+      res.json({
+        titleSuggested:
+          typeof parsed.titleSuggested === 'string' && parsed.titleSuggested.trim()
+            ? parsed.titleSuggested.trim().slice(0, 120)
+            : 'Bảng từ tập đọc',
+        subtitleSuggested:
+          typeof parsed.subtitleSuggested === 'string' && parsed.subtitleSuggested.trim()
+            ? parsed.subtitleSuggested.trim().slice(0, 220)
+            : `${items.length} từ & cụm từ từ bảng học · Đọc 2 lần + 1 câu ví dụ`,
+        accent: parsed.accent === 'en-US' ? 'en-US' : 'en-GB',
+        items,
+      });
+    } catch (err) {
+      console.error('Unexpected error in /api/admin/extract-board:', err);
+      res.status(500).json({ error: 'Lỗi máy chủ khi nhận diện ảnh bảng học.' });
+    }
+  });
+
+  // ── Cached Text-to-Speech (alternating teacher voices) for Read-Aloud & Video export ──
+  const ALLOWED_TTS_VOICES = new Set(['Kore', 'Puck', 'Zephyr', 'Charon', 'Fenrir']);
+  const MAX_TTS_TEXT_CHARS = 300;
+  const MAX_TTS_CACHE_ITEMS = 120;
+  const ttsCache = new Map<string, { audioBase64: string; mimeType: string }>();
+
+  app.post('/api/readaloud/tts', async (req: Request, res: Response) => {
+    try {
+      const clients = getGeminiClients();
+      if (!clients) {
+        res.status(503).json({ error: 'Chưa cấu hình GEMINI_API_KEY để tạo giọng đọc AI.' });
+        return;
+      }
+
+      const body = req.body as {
+        text?: unknown;
+        voice?: unknown;
+        language?: unknown;
+        style?: unknown;
+      };
+
+      const text = typeof body.text === 'string' ? body.text.trim() : '';
+      if (!text || text.length > MAX_TTS_TEXT_CHARS) {
+        res.status(400).json({ error: 'Nội dung đọc phải từ 1 đến 300 ký tự.' });
+        return;
+      }
+
+      const voice =
+        typeof body.voice === 'string' && ALLOWED_TTS_VOICES.has(body.voice) ? body.voice : 'Kore';
+      const language: 'en-GB' | 'en-US' = body.language === 'en-US' ? 'en-US' : 'en-GB';
+      const style =
+        typeof body.style === 'string' && body.style.trim()
+          ? body.style.trim().slice(0, 120)
+          : 'Clear, friendly English teacher pronouncing slowly for students';
+
+      const cacheKey = `${language}|${voice}|${style}|${text}`;
+      const cached = ttsCache.get(cacheKey);
+      if (cached) {
+        // Refresh insertion order for simple LRU eviction
+        ttsCache.delete(cacheKey);
+        ttsCache.set(cacheKey, cached);
+        res.json(cached);
+        return;
+      }
+
+      const interaction = await clients.audioAi.interactions.create({
+        model: 'gemini-3.8-flash-lite-tts',
+        input: [
+          {
+            type: 'text',
+            text,
+            annotations: [
+              {
+                type: 'speech_metadata',
+                style,
+              },
+            ],
+          },
+        ],
+        response_format: { type: 'audio' },
+        generation_config: {
+          speech_config: [
+            {
+              language,
+              voice,
+            },
+          ],
+        },
+        store: false,
+      });
+
+      const audio = (interaction as { output_audio?: { data?: string; mime_type?: string } }).output_audio;
+      if (!audio?.data) {
+        res.status(502).json({ error: 'Không nhận được dữ liệu âm thanh từ dịch vụ giọng đọc.' });
+        return;
+      }
+
+      const payload = {
+        audioBase64: audio.data,
+        mimeType: audio.mime_type || 'audio/wav',
+      };
+
+      if (ttsCache.size >= MAX_TTS_CACHE_ITEMS) {
+        const oldestKey = ttsCache.keys().next().value;
+        if (oldestKey) ttsCache.delete(oldestKey);
+      }
+      ttsCache.set(cacheKey, payload);
+
+      res.json(payload);
+    } catch (err) {
+      console.error('Unexpected error in /api/readaloud/tts:', err);
+      res.status(502).json({ error: 'Không tạo được giọng đọc lúc này. Vui lòng thử lại.' });
+    }
+  });
+
   app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
     if (req.path.startsWith('/api/')) {
       const e = err as { status?: number; type?: string; message?: string };

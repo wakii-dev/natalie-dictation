@@ -10,6 +10,7 @@ import { MultipleChoiceQuiz } from './components/MultipleChoiceQuiz';
 import { FlashcardDeck } from './components/FlashcardDeck';
 import { WordBankView } from './components/WordBankView';
 import { type ClozeItemProgress, VocabVideoPlayer } from './components/VocabVideoPlayer';
+import { ReadAloudVideoPlayer } from './components/ReadAloudVideoPlayer';
 import { LessonVideoView } from './components/LessonVideoView';
 import { DictationPassageQuiz } from './components/DictationPassageQuiz';
 import { SentenceScrambleQuiz } from './components/SentenceScrambleQuiz';
@@ -479,6 +480,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
     [activeDeck?.id]
   );
   const isDictationDeck = activeDeck?.deckType === 'dictation';
+  const isReadAloudDeck = activeDeck?.deckType === 'readaloud';
   const [resolvedAudioUrl, setResolvedAudioUrl] = useState<string | null>(null);
   const [deckStarredIds, setDeckStarredIds] = useState<string[]>(() =>
     activeDeck ? loadVideoStudyPrefs(activeDeck.id).starredIds : []
@@ -497,7 +499,12 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
       saveRecentDeckLink({
         id: activeDeck.id,
         title: activeDeck.title,
-        deckType: activeDeck.deckType === 'dictation' ? 'dictation' : 'vocab',
+        deckType:
+          activeDeck.deckType === 'dictation'
+            ? 'dictation'
+            : activeDeck.deckType === 'readaloud'
+            ? 'readaloud'
+            : 'vocab',
         itemCount: activeDeck.items.length,
         url: nextUrl,
       })
@@ -553,6 +560,9 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
           ? cur
           : 'dictation'
       );
+    } else if (activeDeck.deckType === 'readaloud') {
+      setShuffled(false);
+      setMode('video');
     } else {
       setMode((cur) =>
         cur === 'cloze' ||
@@ -1658,7 +1668,23 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                   />
                 )}
 
-                {mode === 'video' && (
+                {mode === 'video' && isReadAloudDeck && (
+                  <ReadAloudVideoPlayer
+                    deckId={activeDeck.id}
+                    deckTitle={activeDeck.title}
+                    deckGrade={activeDeck.grade}
+                    deckCefrLevel={activeDeck.cefrLevel}
+                    accent={activeDeck.accent}
+                    items={orderedItems}
+                    prebuiltVideoUrl={activeDeck.videoUrl}
+                    prebuiltVideoPoster={activeDeck.videoPoster}
+                    currentIndex={currentIndex}
+                    onIndexChange={setCurrentIndex}
+                    onProgress={handleVideoProgress}
+                  />
+                )}
+
+                {mode === 'video' && !isReadAloudDeck && (
                   <VocabVideoPlayer
                     deckId={activeDeck.id}
                     items={orderedItems}

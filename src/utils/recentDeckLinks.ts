@@ -1,7 +1,7 @@
 export interface RecentDeckLink {
   id: string;
   title: string;
-  deckType: 'vocab' | 'dictation';
+  deckType: 'vocab' | 'dictation' | 'readaloud';
   itemCount: number;
   url: string;
   openedAt: number;

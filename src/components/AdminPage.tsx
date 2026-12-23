@@ -8,9 +8,11 @@ import {
   ChevronRight,
   CloudUpload,
   Copy,
+  Download,
   ExternalLink,
   FileText,
   Headphones,
+  ImagePlus,
   Loader2,
   Lock,
   LogOut,
@@ -236,6 +238,10 @@ export function AdminPage({
   const [audioTranscriptInput, setAudioTranscriptInput] = useState('');
   const [audioTranscriptViInput, setAudioTranscriptViInput] = useState('');
   const [dictationItems, setDictationItems] = useState<VocabItem[]>([]);
+  const [readAloudItems, setReadAloudItems] = useState<VocabItem[]>([]);
+  const [boardImagePreviewUrl, setBoardImagePreviewUrl] = useState<string | null>(null);
+  const [analyzingBoard, setAnalyzingBoard] = useState(false);
+  const [boardAnalyzeMsg, setBoardAnalyzeMsg] = useState('');
   const [analyzingAudio, setAnalyzingAudio] = useState(false);
   const [audioAnalyzeMsg, setAudioAnalyzeMsg] = useState('');
   const [title, setTitle] = useState('');
@@ -903,15 +909,91 @@ export function AdminPage({
     setActiveTab('editor');
   };
 
+  const handleBoardImageChange = async (file: File | null) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setFormError('Vui lòng chọn file ảnh (PNG, JPG, WEBP).');
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      setFormError('Kích thước ảnh bảng tối đa 8 MB.');
+      return;
+    }
+    setFormError('');
+    setBoardAnalyzeMsg('');
+    const previewUrl = URL.createObjectURL(file);
+    setBoardImagePreviewUrl(previewUrl);
+    setAnalyzingBoard(true);
+
+    try {
+      const idToken = firebaseUser ? await firebaseUser.getIdToken() : '';
+      if (!idToken) {
+        setFormError('Vui lòng đăng nhập tài khoản giáo viên trước khi nhận diện ảnh bảng.');
+        return;
+      }
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+        reader.onerror = () => reject(new Error('Không thể đọc file ảnh.'));
+        reader.readAsDataURL(file);
+      });
+      const base64Data = dataUrl.includes(',') ? dataUrl.slice(dataUrl.indexOf(',') + 1) : dataUrl;
+
+      const resp = await fetch('/api/admin/extract-board', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          imageBase64: base64Data,
+          mimeType: file.type || 'image/png',
+          accentHint: dictationAccent,
+        }),
+      });
+
+      const payload = (await resp.json()) as {
+        error?: string;
+        titleSuggested?: string;
+        subtitleSuggested?: string;
+        accent?: AccentCode;
+        items?: VocabItem[];
+      };
+
+      if (!resp.ok || !payload.items || payload.items.length === 0) {
+        setFormError(payload.error || 'Không nhận diện được từ vựng từ ảnh này.');
+        return;
+      }
+
+      if (!title.trim() && payload.titleSuggested) setTitle(payload.titleSuggested);
+      if (!subtitle.trim() && payload.subtitleSuggested) setSubtitle(payload.subtitleSuggested);
+      if (payload.accent === 'en-US' || payload.accent === 'en-GB') {
+        setDictationAccent(payload.accent);
+      }
+      setReadAloudItems(payload.items);
+      setBoardAnalyzeMsg(`Đã tách thành công ${payload.items.length} từ & câu ví dụ từ ảnh bảng! Hãy rà lại trước khi lưu.`);
+    } catch {
+      setFormError('Lỗi kết nối khi phân tích ảnh bảng. Thầy/cô vui lòng thử lại.');
+    } finally {
+      setAnalyzingBoard(false);
+    }
+  };
+
   const startEditDeck = (deck: VocabDeck) => {
     clearAudioDraft();
     setEditingDeckId(deck.isCustom ? deck.id : null);
-    const type: DeckType = deck.deckType === 'dictation' ? 'dictation' : 'vocab';
+    const type: DeckType =
+      deck.deckType === 'dictation'
+        ? 'dictation'
+        : deck.deckType === 'readaloud'
+        ? 'readaloud'
+        : 'vocab';
     setEditorDeckType(type);
     setTitle(deck.isCustom ? deck.title : `${deck.title} (Bản sao)`);
     setSubtitle(deck.subtitle);
     setGrade(deck.grade || '');
     setFormError('');
+    setBoardAnalyzeMsg('');
     setLastSavedDeck(null);
 
     if (type === 'dictation') {
@@ -928,9 +1010,18 @@ export function AdminPage({
       );
       setAudioTranscriptViInput(deck.items.map((it) => it.vi || '').join('\n'));
       setDictationInputMethod(deck.audioStorageMode && deck.audioStorageMode !== 'none' ? 'audio' : 'passage');
+      setReadAloudItems([]);
+      setBoardImagePreviewUrl(null);
+    } else if (type === 'readaloud') {
+      setDictationAccent(deck.accent || 'en-GB');
+      setReadAloudItems(deck.items.map((it) => ({ ...it })));
+      setBoardImagePreviewUrl(deck.boardImageUrl || null);
+      setDictationItems([]);
     } else {
       setRawLines(serializeDeckLines(deck.items));
       setDictationItems([]);
+      setReadAloudItems([]);
+      setBoardImagePreviewUrl(null);
     }
     setActiveTab('editor');
   };
@@ -939,7 +1030,13 @@ export function AdminPage({
     e.preventDefault();
     const cleanTitle = title.trim();
     if (!cleanTitle) {
-      setFormError(editorDeckType === 'dictation' ? 'Vui lòng nhập tên bài Dictation.' : 'Vui lòng nhập tên bộ từ vựng.');
+      setFormError(
+        editorDeckType === 'dictation'
+          ? 'Vui lòng nhập tên bài Dictation.'
+          : editorDeckType === 'readaloud'
+          ? 'Vui lòng nhập tên bảng từ tập đọc.'
+          : 'Vui lòng nhập tên bộ từ vựng.'
+      );
       return;
     }
     if (cleanTitle.length > MAX_DECK_TITLE_LEN) {
@@ -1014,6 +1111,49 @@ export function AdminPage({
       setLastSavedDeck(deck);
       setActiveTab('list');
       publishDeck(deck, Boolean(editingDeckId), pendingAudioFile);
+      return;
+    }
+
+    if (editorDeckType === 'readaloud') {
+      const normalizedItems: VocabItem[] = readAloudItems
+        .filter((it) => it.en.trim().length > 0 && it.vi.trim().length > 0)
+        .slice(0, MAX_DECK_ITEMS)
+        .map((it, idx) => ({
+          id: `${deckId}-${idx + 1}`,
+          en: it.en.trim(),
+          vi: it.vi.trim(),
+          ...(it.spokenText?.trim() ? { spokenText: it.spokenText.trim() } : {}),
+          ...(it.pos?.trim() ? { pos: it.pos.trim() } : {}),
+          ...(it.ipa?.trim() ? { ipa: it.ipa.trim() } : {}),
+          ...(it.example?.trim() ? { example: it.example.trim() } : {}),
+          ...(it.exampleVi?.trim() ? { exampleVi: it.exampleVi.trim() } : {}),
+        }));
+
+      if (normalizedItems.length === 0) {
+        setFormError('Vui lòng tải ảnh bảng học hoặc thêm ít nhất 1 từ vựng hợp lệ.');
+        return;
+      }
+
+      const cleanSubtitle = (
+        subtitle.trim() || `${normalizedItems.length} từ & cụm từ từ bảng học · Đọc 2 lần + 1 câu ví dụ`
+      ).slice(0, MAX_DECK_SUBTITLE_LEN);
+
+      const deck: VocabDeck = {
+        id: deckId,
+        title: cleanTitle,
+        subtitle: cleanSubtitle,
+        grade: cleanGrade || 'Tập đọc',
+        deckType: 'readaloud',
+        accent: dictationAccent,
+        isCustom: true,
+        items: normalizedItems,
+        createdAt: existingDeck?.createdAt,
+      };
+
+      onSaveCustomDeck(deck, Boolean(editingDeckId));
+      setLastSavedDeck(deck);
+      setActiveTab('list');
+      publishDeck(deck, Boolean(editingDeckId));
       return;
     }
 
@@ -1639,6 +1779,8 @@ export function AdminPage({
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border-[1.5px] border-[#1A3A5C] text-[10px] font-extrabold ${
                               deck.deckType === 'dictation'
                                 ? 'bg-[#E4F5FF] text-[#07539B]'
+                                : deck.deckType === 'readaloud'
+                                ? 'bg-[#DFF6F3] text-[#0B7A6F]'
                                 : 'bg-[#FFF9EC] text-[#8A6A00]'
                             }`}
                           >
@@ -1646,6 +1788,11 @@ export function AdminPage({
                               <>
                                 <Headphones className="w-3 h-3" />
                                 Dictation
+                              </>
+                            ) : deck.deckType === 'readaloud' ? (
+                              <>
+                                <Volume2 className="w-3 h-3" />
+                                Tập đọc
                               </>
                             ) : (
                               'Từ vựng'
@@ -1812,6 +1959,17 @@ export function AdminPage({
                             Phiếu
                           </button>
                         )}
+                        {deck.deckType === 'readaloud' && deck.videoUrl && (
+                          <a
+                            href={deck.videoUrl}
+                            download={`${deck.id}.mp4`}
+                            title="Tải video tập đọc HD (.mp4) dựng sẵn"
+                            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-extrabold text-[#1A3A5C] bg-[#E4F5FF] border-[2px] border-[#1A3A5C] rounded-full hover:bg-[#cbe9ff] transition-colors whitespace-nowrap"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            Tải MP4
+                          </a>
+                        )}
                         {isAiStudioDevHost() ? (
                           <a
                             href={sharePath || toShareUrl(`/deck/${deck.id}`)}
@@ -1893,6 +2051,8 @@ export function AdminPage({
                   {editingDeckId
                     ? editorDeckType === 'dictation'
                       ? 'Chỉnh sửa bài Dictation'
+                      : editorDeckType === 'readaloud'
+                      ? 'Chỉnh sửa bảng từ tập đọc'
                       : 'Chỉnh sửa bộ từ vựng'
                     : 'Tạo học liệu mới'}
                 </h1>
@@ -1905,19 +2065,19 @@ export function AdminPage({
                 </button>
               </div>
 
-              {/* Bộ chọn loại bài: Bộ từ vựng vs Bài Dictation */}
+              {/* Bộ chọn loại bài: Bộ từ vựng / Bài Dictation / Bảng từ tập đọc */}
               <div>
                 <p className="block text-sm font-bold text-[#1A3A5C] mb-2">
                   Loại học liệu (Giao diện học sinh tự động hiển thị theo loại này)
                 </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <button
                     type="button"
                     onClick={() => {
                       setEditorDeckType('vocab');
                       setFormError('');
                     }}
-                    className={`flex items-center gap-3 p-3 rounded-xl border-[2.5px] text-left transition-all ${
+                    className={`flex items-center gap-2.5 p-3 rounded-xl border-[2.5px] text-left transition-all ${
                       editorDeckType === 'vocab'
                         ? 'bg-[#FFF3CC] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C]'
                         : 'bg-[#FFF9EC] border-[#1A3A5C]/25 text-[#5C7A99] hover:border-[#1A3A5C]'
@@ -1925,8 +2085,8 @@ export function AdminPage({
                   >
                     <BookOpen className="w-5 h-5 text-[#1769AA] shrink-0" />
                     <div>
-                      <p className="text-sm font-extrabold text-[#1A3A5C]">Bộ từ vựng (8 chế độ)</p>
-                      <p className="text-[11px] text-[#5C7A99]">Gõ từ, Trắc nghiệm, Flashcard, Mini-game…</p>
+                      <p className="text-sm font-extrabold text-[#1A3A5C]">Bộ từ vựng</p>
+                      <p className="text-[11px] text-[#5C7A99]">Gõ từ, Trắc nghiệm, Flashcard…</p>
                     </div>
                   </button>
 
@@ -1936,7 +2096,7 @@ export function AdminPage({
                       setEditorDeckType('dictation');
                       setFormError('');
                     }}
-                    className={`flex items-center gap-3 p-3 rounded-xl border-[2.5px] text-left transition-all ${
+                    className={`flex items-center gap-2.5 p-3 rounded-xl border-[2.5px] text-left transition-all ${
                       editorDeckType === 'dictation'
                         ? 'bg-[#E4F5FF] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C]'
                         : 'bg-[#FFF9EC] border-[#1A3A5C]/25 text-[#5C7A99] hover:border-[#1A3A5C]'
@@ -1944,8 +2104,27 @@ export function AdminPage({
                   >
                     <Headphones className="w-5 h-5 text-[#C22568] shrink-0" />
                     <div>
-                      <p className="text-sm font-extrabold text-[#1A3A5C]">Bài Dictation (Đoạn văn / Audio)</p>
-                      <p className="text-[11px] text-[#5C7A99]">Nghe từng câu, điền từ, ghép câu &amp; Transcript</p>
+                      <p className="text-sm font-extrabold text-[#1A3A5C]">Bài Dictation</p>
+                      <p className="text-[11px] text-[#5C7A99]">Nghe từng câu, điền từ…</p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditorDeckType('readaloud');
+                      setFormError('');
+                    }}
+                    className={`flex items-center gap-2.5 p-3 rounded-xl border-[2.5px] text-left transition-all ${
+                      editorDeckType === 'readaloud'
+                        ? 'bg-[#DFF6F3] border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C]'
+                        : 'bg-[#FFF9EC] border-[#1A3A5C]/25 text-[#5C7A99] hover:border-[#1A3A5C]'
+                    }`}
+                  >
+                    <ImagePlus className="w-5 h-5 text-[#0B7A6F] shrink-0" />
+                    <div>
+                      <p className="text-sm font-extrabold text-[#1A3A5C]">Bảng tập đọc</p>
+                      <p className="text-[11px] text-[#5C7A99]">Ảnh bảng → Video đọc 2 lần</p>
                     </div>
                   </button>
                 </div>
@@ -1956,7 +2135,11 @@ export function AdminPage({
                   htmlFor="admin-deck-title"
                   className="block text-sm font-bold text-[#1A3A5C]"
                 >
-                  {editorDeckType === 'dictation' ? 'Tên bài Dictation' : 'Tên bộ từ'}
+                  {editorDeckType === 'dictation'
+                    ? 'Tên bài Dictation'
+                    : editorDeckType === 'readaloud'
+                    ? 'Tên bảng từ tập đọc'
+                    : 'Tên bộ từ'}
                 </label>
                 <input
                   id="admin-deck-title"
@@ -2333,6 +2516,77 @@ export function AdminPage({
                     </p>
                   )}
                 </div>
+              ) : editorDeckType === 'readaloud' ? (
+                <div className="space-y-4 pt-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-[#1A3A5C]">Giọng đọc video:</span>
+                    <div className="inline-flex rounded-full border-2 border-[#1A3A5C]/25 p-0.5 bg-[#FFF9EC]">
+                      {(['en-GB', 'en-US'] as AccentCode[]).map((code) => (
+                        <button
+                          key={code}
+                          type="button"
+                          onClick={() => setDictationAccent(code)}
+                          className={`px-3 py-1 text-xs font-extrabold rounded-full transition-colors ${
+                            dictationAccent === code
+                              ? 'bg-[#0B7A6F] text-white'
+                              : 'text-[#5C7A99] hover:text-[#1A3A5C]'
+                          }`}
+                        >
+                          {code === 'en-GB' ? 'Anh-Anh' : 'Anh-Mỹ'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <label className="block rounded-2xl border-2 border-dashed border-[#0B7A6F]/55 bg-[#F2FBF9] hover:bg-[#E7F8F5] transition-colors p-5 text-center cursor-pointer">
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/gif"
+                      className="sr-only"
+                      disabled={analyzingBoard}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        void handleBoardImageChange(file);
+                        e.target.value = '';
+                      }}
+                    />
+                    <div className="flex flex-col items-center gap-2">
+                      {analyzingBoard ? (
+                        <Loader2 className="w-7 h-7 text-[#0B7A6F] animate-spin" />
+                      ) : (
+                        <ImagePlus className="w-7 h-7 text-[#0B7A6F]" />
+                      )}
+                      <p className="text-sm font-extrabold text-[#1A3A5C]">
+                        {analyzingBoard
+                          ? 'Đang đọc ảnh bảng & tạo câu ví dụ…'
+                          : 'Tải ảnh bảng học chi tiết lên'}
+                      </p>
+                      <p className="text-xs text-[#5C7A99]">
+                        PNG, JPG hoặc WEBP (tối đa 8 MB). Hệ thống tự tách từ, từ loại, nghĩa, phiên âm và viết câu ví dụ dễ hiểu.
+                      </p>
+                    </div>
+                  </label>
+
+                  {boardImagePreviewUrl && (
+                    <div className="rounded-xl border-2 border-[#1A3A5C]/20 overflow-hidden bg-white p-2">
+                      <img
+                        src={boardImagePreviewUrl}
+                        alt="Ảnh bảng học đã tải lên"
+                        className="w-full max-h-56 object-contain rounded-lg"
+                      />
+                    </div>
+                  )}
+
+                  {boardAnalyzeMsg && (
+                    <p role="status" className="px-3 py-2 rounded-xl bg-[#DFF6F3] border-2 border-[#0B7A6F] text-xs font-bold text-[#0B7A6F]">
+                      {boardAnalyzeMsg}
+                    </p>
+                  )}
+
+                  <p className="text-xs text-[#5C7A99] leading-relaxed">
+                    Sau khi lưu, học sinh sẽ xem <strong>slide chữ lớn</strong> tự động đọc mỗi từ <strong>2 lần</strong> + <strong>1 câu ví dụ giọng xen kẽ</strong>, có nút <strong>Tải video</strong> và <strong>In phiếu (A: Chính tả, B: Vận dụng)</strong>.
+                  </p>
+                </div>
               ) : (
                 <div>
                   <div className="flex items-center justify-between">
@@ -2539,6 +2793,146 @@ export function AdminPage({
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Thêm câu mới
+                </button>
+              </div>
+            ) : editorDeckType === 'readaloud' ? (
+              <div className="lg:col-span-5 bg-[#FFF9EC] border-[2.5px] border-[#1A3A5C] rounded-2xl shadow-[4px_4px_0_#1A3A5C] p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-extrabold text-[#1A3A5C]">
+                    Rà soát &amp; chỉnh sửa từ ({readAloudItems.length})
+                  </h2>
+                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#DFF6F3] border-2 border-[#1A3A5C] text-[11px] font-extrabold text-[#0B7A6F] tabular-nums">
+                    {readAloudItems.length} từ
+                  </span>
+                </div>
+
+                {readAloudItems.length === 0 ? (
+                  <p className="text-xs text-[#5C7A99] leading-relaxed">
+                    Hãy tải ảnh bảng học ở cột bên trái để tự động bóc tách danh sách từ, hoặc bấm nút <strong>Thêm từ mới</strong> bên dưới để nhập tay.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5 max-h-[520px] overflow-y-auto pr-1">
+                    {readAloudItems.map((item, idx) => (
+                      <div
+                        key={item.id}
+                        className="rounded-xl bg-white border-2 border-[#1A3A5C]/15 p-3 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-xs font-extrabold text-[#0B7A6F]">
+                            #{idx + 1}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setReadAloudItems((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            aria-label={`Xóa từ ${idx + 1}`}
+                            className="p-1 text-[#5C7A99] hover:text-[#C22568]"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-1.5">
+                          <input
+                            type="text"
+                            value={item.en}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setReadAloudItems((prev) =>
+                                prev.map((it, i) => (i === idx ? { ...it, en: val } : it))
+                              );
+                            }}
+                            placeholder="Từ tiếng Anh"
+                            className="col-span-2 px-2 py-1 border border-[#1A3A5C]/20 rounded-lg text-xs font-bold text-[#1A3A5C]"
+                          />
+                          <input
+                            type="text"
+                            value={item.pos || ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setReadAloudItems((prev) =>
+                                prev.map((it, i) => (i === idx ? { ...it, pos: val || undefined } : it))
+                              );
+                            }}
+                            placeholder="Từ loại"
+                            className="px-2 py-1 border border-[#1A3A5C]/20 rounded-lg text-xs"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <input
+                            type="text"
+                            value={item.vi}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setReadAloudItems((prev) =>
+                                prev.map((it, i) => (i === idx ? { ...it, vi: val } : it))
+                              );
+                            }}
+                            placeholder="Nghĩa tiếng Việt"
+                            className="px-2 py-1 border border-[#1A3A5C]/20 rounded-lg text-xs text-[#334E68]"
+                          />
+                          <input
+                            type="text"
+                            value={item.ipa || ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setReadAloudItems((prev) =>
+                                prev.map((it, i) => (i === idx ? { ...it, ipa: val || undefined } : it))
+                              );
+                            }}
+                            placeholder="IPA (tuỳ chọn)"
+                            className="px-2 py-1 border border-[#1A3A5C]/20 rounded-lg text-xs font-mono text-[#5C7A99]"
+                          />
+                        </div>
+
+                        <input
+                          type="text"
+                          value={item.example || ''}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setReadAloudItems((prev) =>
+                              prev.map((it, i) => (i === idx ? { ...it, example: val || undefined } : it))
+                            );
+                          }}
+                          placeholder="Câu ví dụ ngắn bằng tiếng Anh..."
+                          className="w-full px-2 py-1 border border-[#1A3A5C]/20 rounded-lg text-xs text-[#1A3A5C]"
+                        />
+
+                        <input
+                          type="text"
+                          value={item.exampleVi || ''}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setReadAloudItems((prev) =>
+                              prev.map((it, i) => (i === idx ? { ...it, exampleVi: val || undefined } : it))
+                            );
+                          }}
+                          placeholder="Nghĩa câu ví dụ..."
+                          className="w-full px-2 py-1 border border-[#1A3A5C]/20 rounded-lg text-xs text-[#5C7A99]"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setReadAloudItems((prev) => [
+                      ...prev,
+                      {
+                        id: `${editingDeckId || 'ra'}-${Date.now().toString(36)}-${prev.length + 1}`,
+                        en: '',
+                        vi: '',
+                      },
+                    ])
+                  }
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-extrabold text-[#0B7A6F] bg-white border-2 border-[#1A3A5C]/30 hover:border-[#1A3A5C] rounded-xl transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Thêm từ mới
                 </button>
               </div>
             ) : (
