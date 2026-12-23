@@ -6,6 +6,7 @@ import {
   type PlayerPreset,
   appendPresetToUrl,
 } from '../utils/playerPreset';
+import { isAiStudioDevHost, toShareUrl } from '../utils/deckCodec';
 import type { LoopMode, ShadowPauseSec, SubtitleMode } from '../utils/videoStudyStorage';
 import type { CartoonClozeMode } from './CartoonClozeSentence';
 import type { ClozeDifficulty } from '../utils/passageParser';
@@ -105,7 +106,7 @@ export function AdminPresetModal({
       trans: preset.trans,
       ...(preset.present ? { present: true } : {}),
     };
-    return appendPresetToUrl(baseDeckUrl, clean);
+    return toShareUrl(appendPresetToUrl(baseDeckUrl, clean));
   }, [baseDeckUrl, preset]);
 
   if (!open || !deck) return null;
@@ -495,19 +496,31 @@ export function AdminPresetModal({
           </button>
 
           <div className="flex items-center gap-2">
-            {onOpenUrl && (
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenUrl(generatedUrl);
-                  onClose();
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-bold text-slate-800"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                <span>Mở thử</span>
-              </button>
-            )}
+            {onOpenUrl &&
+              (isAiStudioDevHost() ? (
+                <a
+                  href={generatedUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => onClose()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-bold text-slate-800"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Mở thử</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenUrl(generatedUrl);
+                    onClose();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-bold text-slate-800"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Mở thử</span>
+                </button>
+              ))}
             <button
               type="button"
               onClick={() => void handleCopy()}

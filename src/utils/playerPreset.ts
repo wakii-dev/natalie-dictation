@@ -155,6 +155,18 @@ export function buildPlayerPresetSearch(preset: PlayerPreset): string {
 export function appendPresetToUrl(baseUrl: string, preset: PlayerPreset): string {
   const qs = buildPlayerPresetSearch(preset);
   if (!qs) return baseUrl;
-  const cleanBase = baseUrl.split('?')[0];
-  return `${cleanBase}${qs}`;
+  const qIndex = baseUrl.indexOf('?');
+  const cleanBase = qIndex === -1 ? baseUrl : baseUrl.slice(0, qIndex);
+  const existingParams = new URLSearchParams(qIndex === -1 ? '' : baseUrl.slice(qIndex + 1));
+  const kept = new URLSearchParams();
+  for (const key of ['deck', 'd']) {
+    const val = existingParams.get(key);
+    if (val) kept.set(key, val);
+  }
+  const presetParams = new URLSearchParams(qs);
+  presetParams.forEach((value, key) => {
+    kept.set(key, value);
+  });
+  const finalQs = kept.toString();
+  return finalQs ? `${cleanBase}?${finalQs}` : cleanBase;
 }

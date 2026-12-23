@@ -38,6 +38,8 @@ import {
   X,
 } from 'lucide-react';
 import type { AccentCode, DeckType, VocabItem } from '../data/flyersDecks';
+import { SITCOM_ENABLED } from '../data/sitcomEpisodes';
+import { toShareUrl } from '../utils/deckCodec';
 import {
   getSharedAudioAmplitude,
   getSharedAudioCurrentTime,
@@ -180,7 +182,7 @@ export function VocabVideoPlayer({
   const [isPlaying, setIsPlaying] = useState(false);
   const [isReplayingSingle, setIsReplayingSingle] = useState(false);
   const [dictationStyle, setDictationStyle] = useState<'cartoon' | 'subtitle' | 'cloze' | 'blind3'>(
-    initialPreset.style ?? 'cartoon'
+    SITCOM_ENABLED ? (initialPreset.style ?? 'cartoon') : 'subtitle'
   );
   const [blind3Step, setBlind3Step] = useState<ActiveListeningStep>('listen');
   const [cartoonClozeMode, setCartoonClozeMode] = useState<CartoonClozeMode>(
@@ -1282,6 +1284,7 @@ export function VocabVideoPlayer({
     ? splitExampleHighlights(currentItem.example, currentItem)
     : [];
   const isCartoonStage =
+    SITCOM_ENABLED &&
     isDictation &&
     (dictationStyle === 'cartoon' || dictationStyle === 'cloze' || dictationStyle === 'blind3');
   const showEnSub = subtitleMode === 'both' || subtitleMode === 'en';
@@ -2286,7 +2289,7 @@ export function VocabVideoPlayer({
           {/* Moved out of the video frame: Display, Scene, Camera, Weather, Lighting, Transition & Library controls */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
             <div className="flex flex-wrap items-center gap-1.5">
-              {isDictation && (
+              {SITCOM_ENABLED && isDictation && (
                 <div
                   role="group"
                   aria-label="Chế độ hiển thị"
@@ -2515,15 +2518,17 @@ export function VocabVideoPlayer({
                     <GraduationCap className="w-3.5 h-3.5 shrink-0" />
                     <span>Giáo viên</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowCast(true)}
-                    title="Mở thư viện 9 nhân vật và 11 bối cảnh 2D"
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#1769AA] hover:bg-[#1E7CC6] text-white border border-sky-400/30 transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <Users className="w-3.5 h-3.5 shrink-0" />
-                    <span>Thư viện 2D</span>
-                  </button>
+                  {SITCOM_ENABLED && (
+                    <button
+                      type="button"
+                      onClick={() => setShowCast(true)}
+                      title="Mở thư viện 9 nhân vật và 11 bối cảnh 2D"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#1769AA] hover:bg-[#1E7CC6] text-white border border-sky-400/30 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Users className="w-3.5 h-3.5 shrink-0" />
+                      <span>Thư viện 2D</span>
+                    </button>
+                  )}
                 </>
               )}
             </div>
@@ -2778,7 +2783,9 @@ export function VocabVideoPlayer({
         )}
 
         <ShortcutHintsBar includeRoleplay />
-        <CastShowcasePanel open={showCast} onClose={() => setShowCast(false)} />
+        {SITCOM_ENABLED && (
+          <CastShowcasePanel open={showCast} onClose={() => setShowCast(false)} />
+        )}
         <WorksheetExportModal
           open={showWorksheetModal}
           onClose={() => setShowWorksheetModal(false)}
@@ -2793,7 +2800,7 @@ export function VocabVideoPlayer({
           deck={{ id: deckId, title: deckTitle, subtitle: '', deckType, accent, items }}
           baseDeckUrl={
             typeof window !== 'undefined'
-              ? `${window.location.origin}${window.location.pathname}`
+              ? toShareUrl(window.location.href)
               : `/deck/${deckId}`
           }
           initialPreset={currentLivePreset}

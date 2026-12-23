@@ -3,6 +3,7 @@ import { AlertCircle, BookOpen, Check, Film, GraduationCap, RotateCcw, Shuffle, 
 import {
   SEASON_1_EPISODES,
   SEASON_2_EPISODES,
+  SITCOM_ENABLED,
   getSeasonForDeckId,
 } from '../data/sitcomEpisodes';
 import { VocabDeck, VocabItem } from '../data/flyersDecks';
@@ -375,7 +376,7 @@ export function ControlSidebar({
         </div>
       </div>
 
-      {onSelectDeck && (
+      {SITCOM_ENABLED && onSelectDeck && (
         <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">

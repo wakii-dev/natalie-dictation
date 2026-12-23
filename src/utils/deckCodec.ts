@@ -79,28 +79,99 @@ export function getBasePath(): string {
   return path || '/';
 }
 
-function isAiStudioSharedHost(): boolean {
+export function isAiStudioDevHost(hostname?: string): boolean {
+  if (hostname) return /^ais-dev-.*\.run\.app$/i.test(hostname);
+  return (
+    typeof window !== 'undefined' && /^ais-dev-.*\.run\.app$/i.test(window.location.hostname)
+  );
+}
+
+export function isAiStudioSharedHost(hostname?: string): boolean {
+  if (hostname) return /^ais-pre-.*\.run\.app$/i.test(hostname);
   return (
     typeof window !== 'undefined' && /^ais-pre-.*\.run\.app$/i.test(window.location.hostname)
   );
 }
 
+export function getShareOrigin(): string {
+  if (typeof window === 'undefined') return '';
+  if (isAiStudioDevHost(window.location.hostname)) {
+    const preHost = window.location.hostname.replace(/^ais-dev-/i, 'ais-pre-');
+    const port = window.location.port ? `:${window.location.port}` : '';
+    return `${window.location.protocol}//${preHost}${port}`;
+  }
+  return window.location.origin;
+}
+
+export function toShareUrl(url: string): string {
+  if (typeof window === 'undefined') return url;
+  const targetOrigin = getShareOrigin();
+  const targetHost = (() => {
+    try {
+      return new URL(targetOrigin).hostname;
+    } catch {
+      return window.location.hostname;
+    }
+  })();
+  const useQueryRouting = isAiStudioSharedHost(targetHost);
+
+  try {
+    const parsed = new URL(url, window.location.origin);
+    const cleanPath = parsed.pathname.replace(/\/+$/, '');
+    if (useQueryRouting) {
+      if (cleanPath === '/admin') {
+        parsed.searchParams.set('page', 'admin');
+        return `${targetOrigin}/?${parsed.searchParams.toString()}`;
+      }
+      const deckSegIndex = cleanPath.indexOf('/deck/');
+      if (deckSegIndex !== -1) {
+        const id = decodeURIComponent(cleanPath.slice(deckSegIndex + '/deck/'.length));
+        if (id) {
+          parsed.searchParams.set('deck', id);
+          return `${targetOrigin}/?${parsed.searchParams.toString()}`;
+        }
+      }
+    }
+    return `${targetOrigin}${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return `${targetOrigin}${url.startsWith('/') ? url : `/${url}`}`;
+  }
+}
+
 export async function buildDeckUrl(deck: VocabDeck, absolute = true): Promise<string> {
-  const relative = isAiStudioSharedHost()
+  if (absolute && typeof window !== 'undefined') {
+    const targetOrigin = getShareOrigin();
+    const targetHost = (() => {
+      try {
+        return new URL(targetOrigin).hostname;
+      } catch {
+        return window.location.hostname;
+      }
+    })();
+    const relative = isAiStudioSharedHost(targetHost)
+      ? `/?deck=${encodeURIComponent(deck.id)}`
+      : `${getBasePath()}deck/${deck.id}`;
+    return `${targetOrigin}${relative}`;
+  }
+  return isAiStudioSharedHost()
     ? `/?deck=${encodeURIComponent(deck.id)}`
     : `${getBasePath()}deck/${deck.id}`;
-  if (!absolute || typeof window === 'undefined') {
-    return relative;
-  }
-  return `${window.location.origin}${relative}`;
 }
 
 export function buildAdminUrl(absolute = false): string {
-  const relative = isAiStudioSharedHost() ? '/?page=admin' : `${getBasePath()}admin`;
-  if (!absolute || typeof window === 'undefined') {
-    return relative;
+  if (absolute && typeof window !== 'undefined') {
+    const targetOrigin = getShareOrigin();
+    const targetHost = (() => {
+      try {
+        return new URL(targetOrigin).hostname;
+      } catch {
+        return window.location.hostname;
+      }
+    })();
+    const relative = isAiStudioSharedHost(targetHost) ? '/?page=admin' : `${getBasePath()}admin`;
+    return `${targetOrigin}${relative}`;
   }
-  return `${window.location.origin}${relative}`;
+  return isAiStudioSharedHost() ? '/?page=admin' : `${getBasePath()}admin`;
 }
 
 export function normalizeAppUrl(url: string): string {

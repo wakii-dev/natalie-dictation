@@ -408,21 +408,23 @@ export function Header({
         <button
           type="button"
           onClick={() => (onGoHome ? onGoHome() : onModeChange(homeMode))}
-          title="Quay về trang chủ Ms. Natalie English School"
-          aria-label="Quay về trang chủ Ms. Natalie English School"
+          title={onGoHome ? 'Quay về trang chủ Ms. Natalie English School' : 'Ms. Natalie English School'}
+          aria-label={onGoHome ? 'Quay về trang chủ Ms. Natalie English School' : 'Ms. Natalie English School'}
           className="inline-flex items-center gap-1.5 text-[14px] lg:text-[13px] xl:text-[17px] font-bold tracking-tight text-[#1769AA] hover:text-[#12558B] whitespace-nowrap shrink-0 text-left transition-colors"
         >
-          <svg
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-            className="w-4 h-4 shrink-0 stroke-current fill-none"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M3 10.5 12 3l9 7.5" />
-            <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5" />
-          </svg>
+          {onGoHome && (
+            <svg
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              className="w-4 h-4 shrink-0 stroke-current fill-none"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M3 10.5 12 3l9 7.5" />
+              <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5" />
+            </svg>
+          )}
           <span>Ms. Natalie English School</span>
         </button>
 

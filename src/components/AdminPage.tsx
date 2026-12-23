@@ -29,7 +29,7 @@ import {
 } from 'lucide-react';
 import { type AccentCode, type DeckType, VocabDeck, VocabItem } from '../data/flyersDecks';
 import { playItemSegment, stopDictationAudio } from '../utils/audioPlayer';
-import { buildDeckUrl } from '../utils/deckCodec';
+import { buildDeckUrl, isAiStudioDevHost, toShareUrl } from '../utils/deckCodec';
 import { AdminPresetModal } from './AdminPresetModal';
 import {
   estimateProportionalTimestamps,
@@ -430,7 +430,7 @@ export function AdminPage({
   useEffect(() => {
     let cancelled = false;
     void Promise.all(
-      allDecks.map(async (deck) => [deck.id, await buildDeckUrl(deck, false)] as const)
+      allDecks.map(async (deck) => [deck.id, await buildDeckUrl(deck, true)] as const)
     ).then((pairs) => {
       if (!cancelled) setDeckUrls(Object.fromEntries(pairs));
     });
@@ -1379,14 +1379,25 @@ export function AdminPage({
             <button type="button" onClick={() => setActiveTab('tracking')} className={navPill(activeTab === 'tracking')}>
               Theo dõi làm bài
             </button>
-            <button
-              type="button"
-              disabled={!builtInDecks[0]}
-              onClick={() => onOpenDeckLink(builtInDecks[0])}
-              className={navPill(false) + ' disabled:opacity-40'}
-            >
-              Trang học mặc định
-            </button>
+            {isAiStudioDevHost() && builtInDecks[0] ? (
+              <a
+                href={deckUrls[builtInDecks[0].id] || toShareUrl(`/deck/${builtInDecks[0].id}`)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={navPill(false)}
+              >
+                Trang học mặc định
+              </a>
+            ) : (
+              <button
+                type="button"
+                disabled={!builtInDecks[0]}
+                onClick={() => onOpenDeckLink(builtInDecks[0])}
+                className={navPill(false) + ' disabled:opacity-40'}
+              >
+                Trang học mặc định
+              </button>
+            )}
           </nav>
 
           <div className="flex items-center shrink-0">
@@ -1417,14 +1428,25 @@ export function AdminPage({
           <button type="button" onClick={() => setActiveTab('tracking')} className={navPill(activeTab === 'tracking')}>
             Theo dõi làm bài
           </button>
-          <button
-            type="button"
-            disabled={!builtInDecks[0]}
-            onClick={() => onOpenDeckLink(builtInDecks[0])}
-            className={navPill(false) + ' disabled:opacity-40'}
-          >
-            Trang học mặc định
-          </button>
+          {isAiStudioDevHost() && builtInDecks[0] ? (
+            <a
+              href={deckUrls[builtInDecks[0].id] || toShareUrl(`/deck/${builtInDecks[0].id}`)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={navPill(false)}
+            >
+              Trang học mặc định
+            </a>
+          ) : (
+            <button
+              type="button"
+              disabled={!builtInDecks[0]}
+              onClick={() => onOpenDeckLink(builtInDecks[0])}
+              className={navPill(false) + ' disabled:opacity-40'}
+            >
+              Trang học mặc định
+            </button>
+          )}
         </nav>
       </header>
 
@@ -1508,14 +1530,26 @@ export function AdminPage({
                 <SlidersHorizontal className="w-4 h-4" />
                 Setup link
               </button>
-              <button
-                type="button"
-                onClick={() => onOpenDeckLink(lastSavedDeck)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-extrabold text-white bg-[#1769AA] border-[2.5px] border-[#1A3A5C] rounded-full shadow-[2.5px_2.5px_0_#1A3A5C] hover:bg-[#12558B] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all whitespace-nowrap"
-              >
-                <ExternalLink className="w-4 h-4" />
-                Mở link
-              </button>
+              {isAiStudioDevHost() ? (
+                <a
+                  href={savedDeckUrl || toShareUrl(`/deck/${lastSavedDeck.id}`)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-extrabold text-white bg-[#1769AA] border-[2.5px] border-[#1A3A5C] rounded-full shadow-[2.5px_2.5px_0_#1A3A5C] hover:bg-[#12558B] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all whitespace-nowrap"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  Mở link
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onOpenDeckLink(lastSavedDeck)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-extrabold text-white bg-[#1769AA] border-[2.5px] border-[#1A3A5C] rounded-full shadow-[2.5px_2.5px_0_#1A3A5C] hover:bg-[#12558B] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all whitespace-nowrap"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  Mở link
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -1752,14 +1786,26 @@ export function AdminPage({
                           <SlidersHorizontal className="w-3.5 h-3.5" />
                           Setup
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => onOpenDeckLink(deck)}
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-extrabold text-white bg-[#1769AA] border-[2px] border-[#1A3A5C] rounded-full hover:bg-[#12558B] transition-colors whitespace-nowrap"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                          Mở bài học
-                        </button>
+                        {isAiStudioDevHost() ? (
+                          <a
+                            href={sharePath || toShareUrl(`/deck/${deck.id}`)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-extrabold text-white bg-[#1769AA] border-[2px] border-[#1A3A5C] rounded-full hover:bg-[#12558B] transition-colors whitespace-nowrap"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            Mở bài học
+                          </a>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onOpenDeckLink(deck)}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-extrabold text-white bg-[#1769AA] border-[2px] border-[#1A3A5C] rounded-full hover:bg-[#12558B] transition-colors whitespace-nowrap"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            Mở bài học
+                          </button>
+                        )}
                       </div>
                     </article>
                   );

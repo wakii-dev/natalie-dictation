@@ -1,6 +1,12 @@
 import { type ActorId } from './castActors';
 import { type SceneId } from './sceneDirector';
 
+export const SITCOM_ENABLED = false;
+
+export function isSitcomDeckId(deckId: string): boolean {
+  return deckId.startsWith('sitcom-');
+}
+
 export interface SitcomEpisodeEntry {
   ep: number;
   season: 1 | 2;

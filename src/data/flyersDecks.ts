@@ -1145,22 +1145,22 @@ const PREPARE2_L3_DOFE_ITEMS: VocabItem[] = [
 // ============================================================================
 
 export const SITCOM_EP1_OPENING_DAY_ITEMS: VocabItem[] = [
-  { id: 'ep1-1', speaker: 'Daniel', en: 'Hello, everyone! I am Daniel. Welcome back to our school gate!', vi: 'Xin chào mọi người! Mình là Daniel. Chào mừng quay lại cổng trường nhé!', clozeWords: ['I am', 'school gate'] },
-  { id: 'ep1-2', speaker: 'Grace', en: 'Hi, Daniel! I am Grace. Look—the flags are red, yellow, and blue!', vi: 'Chào Daniel! Mình là Grace. Nhìn kìa—mấy lá cờ có màu đỏ, vàng và xanh dương!', clozeWords: ['flags are', 'yellow'] },
-  { id: 'ep1-3', speaker: 'Oliver', en: 'Good morning! Sorry, I am late! Is this my classroom?', vi: 'Chào buổi sáng! Xin lỗi, mình tới trễ! Đây có phải lớp học của mình không?', clozeWords: ['I am late', 'classroom'] },
-  { id: 'ep1-4', speaker: 'Mr. Sam', en: 'No, Oliver! You are early. The gate is open and the clock is right there.', vi: 'Không đâu Oliver! Cháu tới sớm lắm. Cổng mở rồi và đồng hồ ở ngay kia kìa.', clozeWords: ['You are', 'clock is'] },
-  { id: 'ep1-5', speaker: 'Ms. Natalie', en: 'Welcome to class, children! I am Ms. Natalie. Today is our first school day.', vi: 'Chào mừng cả lớp nhé các em! Cô là cô Natalie. Hôm nay là ngày đầu đi học của chúng ta.', clozeWords: ['I am', 'first school day'] },
-  { id: 'ep1-6', speaker: 'Daniel', en: 'We are happy to be back! My desk is next to the big window.', vi: 'Tụi em vui lắm khi được quay lại! Bàn học của em ở ngay cạnh cửa sổ lớn.', clozeWords: ['We are', 'desk is'] },
-  { id: 'ep1-7', speaker: 'Oliver', en: 'My schoolbag is very big today. Wait—what is inside my bag?', vi: 'Cặp sách của mình hôm nay to lắm. Khoan đã—có gì bên trong cặp mình thế này?', clozeWords: ['schoolbag is', 'inside'] },
-  { id: 'ep1-8', speaker: 'Grace', en: 'Oh, Oliver! There is an orange, a funny comic book, and two green socks!', vi: 'Ôi Oliver ơi! Trong đó có một quả cam, một cuốn truyện tranh vui và hai chiếc tất xanh lá!', clozeWords: ['There is', 'two green socks'] },
-  { id: 'ep1-9', speaker: 'Daniel', en: 'Haha! Where are your pencil, your ruler, and your eraser?', vi: 'Haha! Vậy bút chì, thước kẻ và cục tẩy của cậu đâu rồi?', clozeWords: ['Where are', 'eraser'] },
-  { id: 'ep1-10', speaker: 'Oliver', en: 'They are on my desk at home! This is not my schoolbag—it is my picnic bag!', vi: 'Chúng đang ở trên bàn ở nhà rồi! Đây không phải cặp sách—đây là túi dã ngoại của mình!', clozeWords: ['They are', 'not my schoolbag'] },
-  { id: 'ep1-11', speaker: 'Mr. Sam', en: 'Wait a minute! Is this blue notebook yours? It is next to the school gate.', vi: 'Khoan đã nào! Quyển sổ xanh này có phải của cháu không? Nó ở ngay cạnh cổng trường đấy.', clozeWords: ['Is this', 'notebook'] },
-  { id: 'ep1-12', speaker: 'Oliver', en: 'Yes, it is! My blue notebook is right there! Thank you, Mr. Sam!', vi: 'Đúng rồi ạ! Quyển sổ xanh của cháu ở ngay đó! Cháu cảm ơn bác Sam nhiều ạ!', clozeWords: ['Yes, it is', 'Thank you'] },
-  { id: 'ep1-13', speaker: 'Grace', en: 'Here is a spare pencil and a yellow ruler for you, Oliver.', vi: 'Đây là một cây bút chì dự phòng và một cây thước màu vàng cho cậu nè Oliver.', clozeWords: ['Here is', 'ruler'] },
-  { id: 'ep1-14', speaker: 'Ms. Natalie', en: 'Are you ready for a happy year together, everyone? You are a great class!', vi: 'Cả lớp sẵn sàng cho một năm học vui vẻ cùng nhau chưa? Các em là một lớp tuyệt vời!', clozeWords: ['Are you', 'great class'] },
-  { id: 'ep1-15', speaker: 'Daniel', en: 'We are ready! Look at Oliver—his comic book is now on our class shelf!', vi: 'Tụi em sẵn sàng rồi ạ! Nhìn Oliver kìa—cuốn truyện tranh đã nằm trên kệ sách của lớp rồi!', clozeWords: ['We are', 'class shelf'] },
-  { id: 'ep1-16', speaker: 'Ms. Natalie', en: 'Good! Tomorrow is Club Fair Day. Come and show us what you can do!', vi: 'Tốt lắm! Ngày mai là Ngày hội Câu lạc bộ. Hãy tới và thể hiện những gì các em làm được nhé!', clozeWords: ['Tomorrow is', 'what you can do'] },
+  { id: 'ep1-1', speaker: 'Daniel', en: 'Hello, everyone! I am Daniel. Welcome back to our school gate!', vi: 'Xin chào mọi người! Mình là Daniel. Chào mừng quay lại cổng trường nhé!', startSec: 3.38, endSec: 7.66, clozeWords: ['I am', 'school gate'] },
+  { id: 'ep1-2', speaker: 'Grace', en: 'Hi, Daniel! I am Grace. Look—the flags are red, yellow, and blue!', vi: 'Chào Daniel! Mình là Grace. Nhìn kìa—mấy lá cờ có màu đỏ, vàng và xanh dương!', startSec: 7.78, endSec: 12.06, clozeWords: ['flags are', 'yellow'] },
+  { id: 'ep1-3', speaker: 'Oliver', en: 'Good morning! Sorry, I am late! Is this my classroom?', vi: 'Chào buổi sáng! Xin lỗi, mình tới trễ! Đây có phải lớp học của mình không?', startSec: 12.18, endSec: 16.36, clozeWords: ['I am late', 'classroom'] },
+  { id: 'ep1-4', speaker: 'Mr. Sam', en: 'No, Oliver! You are early. The gate is open and the clock is right there.', vi: 'Không đâu Oliver! Cháu tới sớm lắm. Cổng mở rồi và đồng hồ ở ngay kia kìa.', startSec: 16.48, endSec: 21.16, clozeWords: ['You are', 'clock is'] },
+  { id: 'ep1-5', speaker: 'Ms. Natalie', en: 'Welcome to class, children! I am Ms. Natalie. Today is our first school day.', vi: 'Chào mừng cả lớp nhé các em! Cô là cô Natalie. Hôm nay là ngày đầu đi học của chúng ta.', startSec: 21.28, endSec: 25.96, clozeWords: ['I am', 'first school day'] },
+  { id: 'ep1-6', speaker: 'Daniel', en: 'We are happy to be back! My desk is next to the big window.', vi: 'Tụi em vui lắm khi được quay lại! Bàn học của em ở ngay cạnh cửa sổ lớn.', startSec: 26.08, endSec: 30.46, clozeWords: ['We are', 'desk is'] },
+  { id: 'ep1-7', speaker: 'Oliver', en: 'My schoolbag is very big today. Wait—what is inside my bag?', vi: 'Cặp sách của mình hôm nay to lắm. Khoan đã—có gì bên trong cặp mình thế này?', startSec: 30.58, endSec: 34.86, clozeWords: ['schoolbag is', 'inside'] },
+  { id: 'ep1-8', speaker: 'Grace', en: 'Oh, Oliver! There is an orange, a funny comic book, and two green socks!', vi: 'Ôi Oliver ơi! Trong đó có một quả cam, một cuốn truyện tranh vui và hai chiếc tất xanh lá!', startSec: 34.98, endSec: 39.66, clozeWords: ['There is', 'two green socks'] },
+  { id: 'ep1-9', speaker: 'Daniel', en: 'Haha! Where are your pencil, your ruler, and your eraser?', vi: 'Haha! Vậy bút chì, thước kẻ và cục tẩy của cậu đâu rồi?', startSec: 39.78, endSec: 43.86, clozeWords: ['Where are', 'eraser'] },
+  { id: 'ep1-10', speaker: 'Oliver', en: 'They are on my desk at home! This is not my schoolbag—it is my picnic bag!', vi: 'Chúng đang ở trên bàn ở nhà rồi! Đây không phải cặp sách—đây là túi dã ngoại của mình!', startSec: 43.98, endSec: 48.86, clozeWords: ['They are', 'not my schoolbag'] },
+  { id: 'ep1-11', speaker: 'Mr. Sam', en: 'Wait a minute! Is this blue notebook yours? It is next to the school gate.', vi: 'Khoan đã nào! Quyển sổ xanh này có phải của cháu không? Nó ở ngay cạnh cổng trường đấy.', startSec: 48.98, endSec: 53.66, clozeWords: ['Is this', 'notebook'] },
+  { id: 'ep1-12', speaker: 'Oliver', en: 'Yes, it is! My blue notebook is right there! Thank you, Mr. Sam!', vi: 'Đúng rồi ạ! Quyển sổ xanh của cháu ở ngay đó! Cháu cảm ơn bác Sam nhiều ạ!', startSec: 53.78, endSec: 58.16, clozeWords: ['Yes, it is', 'Thank you'] },
+  { id: 'ep1-13', speaker: 'Grace', en: 'Here is a spare pencil and a yellow ruler for you, Oliver.', vi: 'Đây là một cây bút chì dự phòng và một cây thước màu vàng cho cậu nè Oliver.', startSec: 58.28, endSec: 62.56, clozeWords: ['Here is', 'ruler'] },
+  { id: 'ep1-14', speaker: 'Ms. Natalie', en: 'Are you ready for a happy year together, everyone? You are a great class!', vi: 'Cả lớp sẵn sàng cho một năm học vui vẻ cùng nhau chưa? Các em là một lớp tuyệt vời!', startSec: 62.68, endSec: 67.36, clozeWords: ['Are you', 'great class'] },
+  { id: 'ep1-15', speaker: 'Daniel', en: 'We are ready! Look at Oliver—his comic book is now on our class shelf!', vi: 'Tụi em sẵn sàng rồi ạ! Nhìn Oliver kìa—cuốn truyện tranh đã nằm trên kệ sách của lớp rồi!', startSec: 67.48, endSec: 72.16, clozeWords: ['We are', 'class shelf'] },
+  { id: 'ep1-16', speaker: 'Ms. Natalie', en: 'Good! Tomorrow is Club Fair Day. Come and show us what you can do!', vi: 'Tốt lắm! Ngày mai là Ngày hội Câu lạc bộ. Hãy tới và thể hiện những gì các em làm được nhé!', startSec: 72.28, endSec: 76.96, clozeWords: ['Tomorrow is', 'what you can do'] },
 ];
 
 export const SITCOM_EP2_CLUB_FAIR_ITEMS: VocabItem[] = [
@@ -2651,6 +2651,8 @@ export const DEFAULT_DECKS: VocabDeck[] = [
     cefrLevel: 'A1',
     deckType: 'dictation',
     accent: 'en-GB',
+    videoUrl: '/assets/videos/sitcom-ep1-opening-day.mp4',
+    videoPoster: '/assets/videos/sitcom-ep1-opening-day-poster.jpg',
     items: SITCOM_EP1_OPENING_DAY_ITEMS,
   },
   {

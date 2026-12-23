@@ -17,12 +17,16 @@ import { GameHub, type GameProgressPayload } from './components/GameHub';
 import { ClassLeaderboard } from './components/ClassLeaderboard';
 import { ControlSidebar } from './components/ControlSidebar';
 import { EpisodeListModal } from './components/EpisodeListModal';
-import { LoggedInDashboard } from './components/LoggedInDashboard';
 import { AdminPage } from './components/AdminPage';
-import { HomeLandingPage } from './components/HomeLandingPage';
+import { LinkOnlyGate } from './components/LinkOnlyGate';
 import { GrammarLessonView } from './components/GrammarLessonView';
 import { getGrammarLessonForDeck } from './data/grammarLessons';
-import { buildEpisodeGrammarPath, buildEpisodeWatchPath } from './data/sitcomEpisodes';
+import {
+  SITCOM_ENABLED,
+  buildEpisodeGrammarPath,
+  buildEpisodeWatchPath,
+  isSitcomDeckId,
+} from './data/sitcomEpisodes';
 import { auth, googleProvider, isAdminEmail } from './firebase';
 import {
   type MistakeMap,
@@ -172,7 +176,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
 
   const [mode, setMode] = useState<PracticeMode>(() => {
     const preset = parsePlayerPreset(window.location.search);
-    if (preset.mode === 'grammar') {
+    if (SITCOM_ENABLED && preset.mode === 'grammar') {
       return 'grammar';
     }
     if (preset.mode === 'video' || hasAnyPlayerPreset(preset)) {
@@ -388,7 +392,9 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
       return { deck: null, notFound: false, decoding: false };
     }
 
-    const builtInMatch = DEFAULT_DECKS.find((d) => d.id === route.deckId);
+    const builtInMatch = DEFAULT_DECKS.find(
+      (d) => d.id === route.deckId && (SITCOM_ENABLED || !isSitcomDeckId(d.id))
+    );
     if (builtInMatch) {
       return { deck: builtInMatch, notFound: false, decoding: false };
     }
@@ -412,7 +418,9 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
       return;
     }
 
-    const builtInMatch = DEFAULT_DECKS.find((d) => d.id === deckId);
+    const builtInMatch = DEFAULT_DECKS.find(
+      (d) => d.id === deckId && (SITCOM_ENABLED || !isSitcomDeckId(d.id))
+    );
     if (builtInMatch) {
       setResolvedDeckResult({ deck: builtInMatch, notFound: false, decoding: false });
       return;
@@ -467,7 +475,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
 
   const activeDeck = resolvedDeckResult.deck;
   const activeGrammarLesson = useMemo(
-    () => (activeDeck ? getGrammarLessonForDeck(activeDeck.id) : null),
+    () => (SITCOM_ENABLED && activeDeck ? getGrammarLessonForDeck(activeDeck.id) : null),
     [activeDeck?.id]
   );
   const isDictationDeck = activeDeck?.deckType === 'dictation';
@@ -529,7 +537,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
   useEffect(() => {
     if (!activeDeck) return;
     const deckHasVideo = Boolean(activeDeck.videoUrl);
-    const deckHasGrammar = Boolean(getGrammarLessonForDeck(activeDeck.id));
+    const deckHasGrammar = SITCOM_ENABLED && Boolean(getGrammarLessonForDeck(activeDeck.id));
     if (activeDeck.deckType === 'dictation') {
       setShuffled(false);
       setDirection('vi-to-en');
@@ -1118,56 +1126,12 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
 
   const isAdminRoute = route.view === 'admin';
   const isHomeRoute = !isAdminRoute && !route.deckId;
-  const isLoggedIn = Boolean(studentProfile || firebaseUser);
 
   if (isHomeRoute) {
-    if (isLoggedIn) {
-      const displayName =
-        studentProfile?.displayName ||
-        studentProfile?.username ||
-        firebaseUser?.displayName ||
-        firebaseUser?.email?.split('@')[0] ||
-        'Học viên';
-      const isAdmin = Boolean(firebaseUser && isAdminEmail(firebaseUser.email));
-
-      return (
-        <LoggedInDashboard
-          displayName={displayName}
-          classLabel={studentProfile?.className}
-          isAdmin={isAdmin}
-          recentLinks={recentLinks}
-          onOpenPath={(path) => navigateTo(path)}
-          onOpenAdmin={() => navigateTo(buildAdminUrl(false))}
-          onLogout={() => {
-            if (studentProfile) {
-              sessionStorage.removeItem('flyers_student_profile');
-              sessionStorage.removeItem('flyers_role');
-              setStudentProfile(null);
-            }
-            if (firebaseUser) {
-              void signOut(auth).catch(() => {});
-            }
-            setAuthRole('');
-            resetAllSessions();
-          }}
-          onRemoveRecent={(id) => setRecentLinks(removeRecentDeckLink(id))}
-          onClearRecent={() => {
-            clearRecentDeckLinks();
-            setRecentLinks([]);
-          }}
-        />
-      );
-    }
-
     return (
-      <HomeLandingPage
-        recentLinks={recentLinks}
+      <LinkOnlyGate
         onOpenPath={(path) => navigateTo(path)}
-        onRemoveRecent={(id) => setRecentLinks(removeRecentDeckLink(id))}
-        onClearRecent={() => {
-          clearRecentDeckLinks();
-          setRecentLinks([]);
-        }}
+        onOpenAdmin={() => navigateTo(buildAdminUrl(false))}
       />
     );
   }
@@ -1196,22 +1160,20 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
 
         <div className="relative z-10 min-h-screen flex flex-col max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
           <header className="h-16 flex items-center justify-between gap-6">
-            <button
-              type="button"
-              onClick={() => navigateTo(getBasePath())}
-              className="text-lg sm:text-xl font-extrabold tracking-tight text-[#FFF9EC] whitespace-nowrap shrink-0"
-            >
+            <span className="text-lg sm:text-xl font-extrabold tracking-tight text-[#FFF9EC] whitespace-nowrap shrink-0">
               Ms. Natalie <span className="text-[#FFC93C]">English School</span>
-            </button>
+            </span>
 
-            <button
-              type="button"
-              onClick={() => navigateTo(getBasePath())}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-200 hover:text-[#FFF9EC] bg-white/8 hover:bg-white/14 border border-white/12 rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-              Về trang chủ
-            </button>
+            {needsAdminAuth && (
+              <button
+                type="button"
+                onClick={() => navigateTo(getBasePath())}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-200 hover:text-[#FFF9EC] bg-white/8 hover:bg-white/14 border border-white/12 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              >
+                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                Mở bằng link
+              </button>
+            )}
           </header>
 
           <main className="flex-1 flex items-center justify-center w-full max-w-[440px] mx-auto py-10">
@@ -1224,7 +1186,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                   Đăng nhập Admin
                 </h1>
                 <p className="text-sm sm:text-[15px] text-slate-300 leading-relaxed mb-7">
-                  Đăng nhập bằng tài khoản Google để quản lý lớp học, học sinh và các tập bài học trên Firebase.
+                  Đăng nhập bằng tài khoản Google để quản lý lớp học, học sinh và các bộ bài học trên Firebase.
                 </p>
 
                 {googleError && (
@@ -1312,7 +1274,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                   Chào mừng em đến lớp học Ms. Natalie!
                 </h1>
                 <p className="text-sm sm:text-[15px] text-slate-300 leading-relaxed mb-7">
-                  Nhập đúng username cô giáo đã cấp để bắt đầu tập phim bài học hôm nay nhé.
+                  Nhập đúng username cô giáo đã cấp để bắt đầu bài học hôm nay nhé.
                 </p>
 
                 <div className="mb-5">
@@ -1375,7 +1337,9 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
   if (route.view === 'admin' && firebaseUser) {
     return (
       <AdminPage
-        builtInDecks={DEFAULT_DECKS.filter((d) => !hiddenBuiltInIds.includes(d.id))}
+        builtInDecks={DEFAULT_DECKS.filter(
+          (d) => !hiddenBuiltInIds.includes(d.id) && (SITCOM_ENABLED || !isSitcomDeckId(d.id))
+        )}
         customDecks={customDecks}
         firebaseUser={firebaseUser}
         onGoogleSignOut={handleGoogleSignOut}
@@ -1437,7 +1401,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                 onClick={() => navigateTo(getBasePath())}
                 className="px-5 py-2.5 text-sm font-bold text-white bg-[#1769AA] hover:bg-[#12558B] rounded-lg transition-colors whitespace-nowrap"
               >
-                Về trang chủ
+                Nhập link bài học
               </button>
               <button
                 type="button"
@@ -1459,11 +1423,11 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
         mode={mode}
         deckType={activeDeck.deckType}
         hasVideo={Boolean(activeDeck.videoUrl)}
-        hasGrammar={Boolean(activeGrammarLesson)}
+        hasGrammar={SITCOM_ENABLED && Boolean(activeGrammarLesson)}
         onModeChange={handleModeChange}
         onRestart={() => resetSession(null)}
-        onGoHome={() => navigateTo(getBasePath())}
-        onOpenEpisodes={() => setEpisodesModalOpen(true)}
+        onGoHome={undefined}
+        onOpenEpisodes={SITCOM_ENABLED ? () => setEpisodesModalOpen(true) : undefined}
       />
 
       <main className="flex-1 max-w-[1200px] w-full mx-auto px-3 sm:px-6 py-3.5 sm:py-8">
@@ -1474,7 +1438,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
             activeDeck={activeDeck}
             syncRevision={leaderboardSyncRev}
           />
-        ) : mode === 'grammar' && activeGrammarLesson ? (
+        ) : mode === 'grammar' && SITCOM_ENABLED && activeGrammarLesson ? (
           <GrammarLessonView
             lesson={activeGrammarLesson}
             onWatchEpisode={(deckId) => navigateTo(buildEpisodeWatchPath(deckId))}
@@ -1756,8 +1720,16 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
                     }
                   }}
                   onSelectDeck={(deckId) => navigateTo(`/deck/${deckId}`)}
-                  onWatchEpisode={(deckId) => navigateTo(buildEpisodeWatchPath(deckId))}
-                  onOpenGrammar={(deckId) => navigateTo(buildEpisodeGrammarPath(deckId))}
+                  onWatchEpisode={
+                    SITCOM_ENABLED
+                      ? (deckId) => navigateTo(buildEpisodeWatchPath(deckId))
+                      : undefined
+                  }
+                  onOpenGrammar={
+                    SITCOM_ENABLED
+                      ? (deckId) => navigateTo(buildEpisodeGrammarPath(deckId))
+                      : undefined
+                  }
                 />
               </div>
             </div>
@@ -1813,14 +1785,16 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
           {reviewToast}
         </div>
       )}
-      <EpisodeListModal
-        open={episodesModalOpen}
-        activeDeckId={activeDeck.id}
-        onClose={() => setEpisodesModalOpen(false)}
-        onSelectDeck={(deckId) => navigateTo(`/deck/${deckId}`)}
-        onWatchEpisode={(deckId) => navigateTo(buildEpisodeWatchPath(deckId))}
-        onOpenGrammar={(deckId) => navigateTo(buildEpisodeGrammarPath(deckId))}
-      />
+      {SITCOM_ENABLED && (
+        <EpisodeListModal
+          open={episodesModalOpen}
+          activeDeckId={activeDeck.id}
+          onClose={() => setEpisodesModalOpen(false)}
+          onSelectDeck={(deckId) => navigateTo(`/deck/${deckId}`)}
+          onWatchEpisode={(deckId) => navigateTo(buildEpisodeWatchPath(deckId))}
+          onOpenGrammar={(deckId) => navigateTo(buildEpisodeGrammarPath(deckId))}
+        />
+      )}
     </div>
   );
 }

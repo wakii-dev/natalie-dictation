@@ -29,13 +29,15 @@ import 'swiper/css/free-mode';
 import 'swiper/css/pagination';
 import bgCampus from '../assets/images/cartoon_bg_campus_1797765631332.jpg';
 import { FIXED_CAST_ACTORS, type ActorId } from '../data/castActors';
-import { type VocabItem } from '../data/flyersDecks';
+import { DEFAULT_DECKS, type VocabItem } from '../data/flyersDecks';
+import { SITCOM_ENABLED, isSitcomDeckId } from '../data/sitcomEpisodes';
 import { SCENE_CATALOG, type SceneId } from '../data/sceneDirector';
 import { DictationCartoonStage } from './DictationCartoonStage';
 import { CharacterIntroModal, type CharacterIntroSpec } from './CharacterIntroModal';
 import { SceneTimeOfDayLayer } from './SceneTimeOfDayLayer';
 import { speakEnglishPromise, stopSpeaking } from '../utils/speech';
 import { type RecentDeckLink, parseDeckLinkInput } from '../utils/recentDeckLinks';
+import { buildAdminUrl } from '../utils/deckCodec';
 
 interface HomeLandingPageProps {
   recentLinks: RecentDeckLink[];
@@ -498,7 +500,368 @@ function formatRelativeDate(timestamp: number): string {
 const REVEAL_EASE = [0.16, 1, 0.3, 1] as const;
 const REVEAL_VIEWPORT = { once: true, amount: 'some' as const };
 
-export function HomeLandingPage({
+const CORE_PRACTICE_MODES = [
+  { label: 'Nghe chính tả', icon: Headphones, chip: 'bg-[#fff0f4] text-[#a51439] border-[#ed2455]/40' },
+  { label: 'Nghe điền từ', icon: CheckSquare, chip: 'bg-[#e4f5ff] text-[#07539b] border-[#0878d1]/40' },
+  { label: 'Nghe ghép câu', icon: Layers, chip: 'bg-[#edfff0] text-[#087526] border-[#25bd42]/40' },
+  { label: 'Gõ từ vựng', icon: Keyboard, chip: 'bg-[#e4f5ff] text-[#07539b] border-[#0878d1]/40' },
+  { label: 'Trắc nghiệm', icon: CheckCircle2, chip: 'bg-[#fff8dc] text-[#805400] border-[#e8a400]/40' },
+  { label: 'Thẻ ghi nhớ', icon: BookOpen, chip: 'bg-[#edfff0] text-[#087526] border-[#25bd42]/40' },
+  { label: 'Game ôn tập', icon: Gamepad2, chip: 'bg-[#fff7ed] text-[#9a3412] border-[#ea580c]/40' },
+  { label: 'Bảng xếp hạng', icon: Trophy, chip: 'bg-[#fffbeb] text-[#92400e] border-[#d97706]/40' },
+];
+
+function CoreHomeLanding({
+  recentLinks,
+  onOpenPath,
+  onRemoveRecent,
+  onClearRecent,
+}: HomeLandingPageProps) {
+  const [linkInput, setLinkInput] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [deckFilter, setDeckFilter] = useState<'all' | 'dictation' | 'vocab'>('all');
+
+  const coreDecks = useMemo(
+    () => DEFAULT_DECKS.filter((d) => !isSitcomDeckId(d.id)),
+    []
+  );
+  const visibleDecks = useMemo(
+    () =>
+      deckFilter === 'all'
+        ? coreDecks
+        : coreDecks.filter((d) =>
+            deckFilter === 'dictation' ? d.deckType === 'dictation' : d.deckType !== 'dictation'
+          ),
+    [coreDecks, deckFilter]
+  );
+  const visibleRecentLinks = useMemo(
+    () => recentLinks.filter((item) => !isSitcomDeckId(item.id)),
+    [recentLinks]
+  );
+
+  const handleOpenLink = (e: FormEvent) => {
+    e.preventDefault();
+    const parsed = parseDeckLinkInput(linkInput);
+    if ('error' in parsed) {
+      setErrorMsg(parsed.error);
+      return;
+    }
+    setErrorMsg('');
+    setLinkInput('');
+    onOpenPath(parsed.path);
+  };
+
+  const handlePasteLink = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) {
+        setLinkInput(text.trim());
+        setErrorMsg('');
+      }
+    } catch {
+      setErrorMsg('Không đọc được clipboard — hãy dán trực tiếp vào ô bên trái.');
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FFF9EC] text-[#1A3A5C]">
+      <header className="sticky top-0 z-30 bg-[#081524] border-b border-white/10 text-white">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-9 h-9 rounded-xl bg-[#FFC93C] text-[#081524] inline-flex items-center justify-center shrink-0">
+              <BookOpen className="w-5 h-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 leading-tight">
+              <p className="text-sm sm:text-base font-extrabold tracking-tight text-[#FFF9EC] truncate">
+                Ms. Natalie English School
+              </p>
+              <p className="text-[11px] font-semibold text-sky-200/80 truncate">
+                Luyện nghe chép &amp; từ vựng tiếng Anh
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onOpenPath(buildAdminUrl(false))}
+            className="px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-xs sm:text-sm font-bold text-white transition-colors whitespace-nowrap shrink-0"
+          >
+            Trang giáo viên
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 w-full">
+        {/* Hero */}
+        <section className="relative overflow-hidden bg-[#081524] text-[#FFF9EC] border-b-[3px] border-[#1A3A5C]">
+          <img
+            src={bgCampus}
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 w-full h-full object-cover opacity-20"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-br from-[#081524]/95 via-[#0B223C]/90 to-[#113761]/85"
+          />
+
+          <div className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-14 grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-8 items-center">
+            <div className="space-y-4">
+              <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight leading-[1.12] text-[#FFF9EC]">
+                Luyện nghe chép chính tả &amp; từ vựng tiếng Anh mỗi ngày
+              </h1>
+              <p className="text-sm sm:text-base text-sky-100/85 leading-relaxed max-w-xl">
+                Dán link bài học giáo viên gửi hoặc chọn ngay một bộ bài có sẵn để luyện nghe chính tả, đục lỗ, ghép câu, gõ từ, trắc nghiệm, thẻ ghi nhớ và trò chơi.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {CORE_PRACTICE_MODES.map((m) => {
+                  const Icon = m.icon;
+                  return (
+                    <span
+                      key={m.label}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-bold ${m.chip}`}
+                    >
+                      <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      {m.label}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+
+            <form
+              onSubmit={handleOpenLink}
+              noValidate
+              className="bg-white text-[#1A3A5C] border-[2.5px] border-[#1A3A5C] rounded-2xl p-5 sm:p-6 shadow-[6px_6px_0_rgba(0,0,0,0.35)] space-y-3"
+            >
+              <div>
+                <h2 className="text-base sm:text-lg font-extrabold text-[#1A3A5C]">
+                  Mở bài học bằng link hoặc mã bài
+                </h2>
+                <p className="text-xs text-[#5C7A99] mt-0.5">
+                  Ví dụ: <code className="font-mono text-[#1769AA]">/deck/ma-bai-hoc</code> hoặc link đầy đủ giáo viên gửi.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 bg-[#FFF9EC] border-2 border-[#1A3A5C]/30 rounded-xl px-3 h-12 focus-within:border-[#1769AA] transition-colors">
+                <Link2 className="w-4 h-4 text-[#5C7A99] shrink-0" aria-hidden="true" />
+                <input
+                  id="core-home-link-input"
+                  type="text"
+                  value={linkInput}
+                  onChange={(e) => {
+                    setLinkInput(e.target.value);
+                    if (errorMsg) setErrorMsg('');
+                  }}
+                  placeholder="Dán link hoặc mã bài học..."
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  className="flex-1 min-w-0 bg-transparent text-sm font-semibold text-[#1A3A5C] placeholder:text-[#5C7A99]/75 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handlePasteLink()}
+                  title="Dán từ clipboard"
+                  className="p-1.5 rounded-lg text-[#5C7A99] hover:text-[#1769AA] hover:bg-sky-50 transition-colors shrink-0"
+                >
+                  <ClipboardPaste className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+
+              {errorMsg && (
+                <p role="alert" className="flex items-center gap-1.5 text-xs font-bold text-[#C22568]">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{errorMsg}</span>
+                </p>
+              )}
+
+              <button
+                type="submit"
+                className="w-full h-11 rounded-xl bg-[#2EC4B6] hover:bg-[#27b2a5] text-[#081524] border-2 border-[#1A3A5C] shadow-[3px_3px_0_#1A3A5C] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none font-extrabold text-sm inline-flex items-center justify-center gap-1.5 transition-all"
+              >
+                Mở bài học
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </form>
+          </div>
+        </section>
+
+        {/* Built-in Core Decks */}
+        <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-9 sm:py-11 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl sm:text-2xl font-extrabold text-[#1A3A5C]">
+                Bộ bài học có sẵn ({visibleDecks.length})
+              </h2>
+              <p className="text-xs sm:text-sm text-[#5C7A99] mt-0.5">
+                Chọn bài nghe chép hoặc bộ từ vựng để bắt đầu luyện tập ngay.
+              </p>
+            </div>
+
+            <div className="inline-flex items-center gap-1 bg-white border-2 border-[#1A3A5C] rounded-full p-1 shadow-[3px_3px_0_#1A3A5C]">
+              {(
+                [
+                  { id: 'all', label: 'Tất cả' },
+                  { id: 'dictation', label: 'Nghe chép' },
+                  { id: 'vocab', label: 'Từ vựng' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setDeckFilter(tab.id)}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all whitespace-nowrap ${
+                    deckFilter === tab.id
+                      ? 'bg-[#FFC93C] text-[#1A3A5C] border-2 border-[#1A3A5C]'
+                      : 'text-[#5C7A99] hover:text-[#1A3A5C] border-2 border-transparent'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {visibleDecks.map((deck) => {
+              const isDict = deck.deckType === 'dictation';
+              return (
+                <article
+                  key={deck.id}
+                  className="bg-white border-[2.5px] border-[#1A3A5C] rounded-2xl shadow-[4px_4px_0_#1A3A5C] hover:-translate-y-0.5 hover:shadow-[5px_6px_0_#1A3A5C] transition-all p-5 flex flex-col justify-between gap-4"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border-2 border-[#1A3A5C] text-[11px] font-extrabold ${
+                          isDict
+                            ? 'bg-[#DFF6F3] text-[#0B7A6F]'
+                            : 'bg-[#FFF3CC] text-[#8A6A00]'
+                        }`}
+                      >
+                        {isDict ? (
+                          <Headphones className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <BookOpen className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        )}
+                        {isDict ? 'Nghe chép' : 'Từ vựng'}
+                      </span>
+                      <span className="text-[11px] font-extrabold text-[#5C7A99] tabular-nums">
+                        {deck.items.length} {isDict ? 'câu' : 'từ'}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => onOpenPath(`/deck/${deck.id}`)}
+                      className="text-left text-base font-extrabold text-[#1A3A5C] hover:text-[#1769AA] leading-snug transition-colors"
+                    >
+                      {deck.title}
+                    </button>
+                    {deck.subtitle && (
+                      <p className="mt-1.5 text-xs font-medium text-[#5C7A99] leading-relaxed line-clamp-2">
+                        {deck.subtitle}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="pt-3 border-t-2 border-dashed border-[#1A3A5C]/15 flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-[#5C7A99]">
+                      {deck.accent === 'en-US' ? 'Giọng Anh-Mỹ' : 'Giọng Anh-Anh'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onOpenPath(`/deck/${deck.id}`)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#1769AA] hover:bg-[#12558B] text-white border-2 border-[#1A3A5C] shadow-[2px_2px_0_#1A3A5C] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none text-xs font-extrabold transition-all whitespace-nowrap shrink-0"
+                    >
+                      Bắt đầu học
+                      <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Recent Links */}
+        {visibleRecentLinks.length > 0 && (
+          <section className="max-w-[1200px] mx-auto px-4 sm:px-6 pb-12 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base sm:text-lg font-extrabold text-[#1A3A5C]">
+                Bài học mở gần đây
+              </h2>
+              <button
+                type="button"
+                onClick={onClearRecent}
+                className="text-xs font-bold text-[#5C7A99] hover:text-[#C22568] transition-colors"
+              >
+                Xoá lịch sử
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {visibleRecentLinks.slice(0, 6).map((item) => (
+                <div
+                  key={item.id}
+                  className="bg-white border-2 border-[#1A3A5C] rounded-2xl shadow-[3px_3px_0_#1A3A5C] px-4 py-3 flex items-center justify-between gap-2"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onOpenPath(item.url)}
+                    className="flex-1 min-w-0 text-left flex items-center justify-between gap-2 group"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs sm:text-sm font-extrabold text-[#1A3A5C] group-hover:text-[#1769AA] truncate">
+                        {item.title}
+                      </p>
+                      <p className="text-[11px] font-semibold text-[#5C7A99] mt-0.5">
+                        {item.deckType === 'dictation' ? 'Nghe chép' : 'Từ vựng'} · {item.itemCount} mục · {formatRelativeDate(item.openedAt)}
+                      </p>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-[#1769AA] shrink-0" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveRecent(item.id)}
+                    aria-label={`Xoá ${item.title}`}
+                    className="p-1.5 text-[#5C7A99] hover:text-[#C22568] rounded-full hover:bg-[#FFE3EE] transition-colors shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+      </main>
+
+      <footer className="border-t border-slate-200 bg-white">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#5C7A99]">
+          <span>Ms. Natalie English School</span>
+          <button
+            type="button"
+            onClick={() => onOpenPath(buildAdminUrl(false))}
+            className="hover:text-[#1769AA] font-semibold transition-colors"
+          >
+            Quản trị bộ từ (Admin)
+          </button>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+export function HomeLandingPage(props: HomeLandingPageProps) {
+  if (!SITCOM_ENABLED) {
+    return <CoreHomeLanding {...props} />;
+  }
+  return <SitcomHomeLanding {...props} />;
+}
+
+function SitcomHomeLanding({
   recentLinks,
   onOpenPath,
   onRemoveRecent,

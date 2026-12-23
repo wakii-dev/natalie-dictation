@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import type { AccentCode, VocabItem } from '../data/flyersDecks';
+import { SITCOM_ENABLED } from '../data/sitcomEpisodes';
 import { formatSecLabel } from '../utils/passageParser';
 import {
   type LoopMode,
@@ -568,7 +569,7 @@ export function LessonVideoView({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {uniqueSpeakers.length > 0 && (
+              {SITCOM_ENABLED && uniqueSpeakers.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setShowCast(true)}
@@ -1209,7 +1210,9 @@ export function LessonVideoView({
         </aside>
       )}
 
-      <CastShowcasePanel open={showCast} onClose={() => setShowCast(false)} />
+      {SITCOM_ENABLED && (
+        <CastShowcasePanel open={showCast} onClose={() => setShowCast(false)} />
+      )}
     </div>
   );
 }
