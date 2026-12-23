@@ -158,6 +158,13 @@ export function ReadAloudVideoPlayer({
   }, []);
 
   useEffect(() => {
+    setShowPrebuiltVideo(Boolean(prebuiltVideoUrl));
+    stopLivePlayback();
+    setIsPlaying(false);
+    setPhase('word1');
+  }, [deckId, prebuiltVideoUrl, stopLivePlayback]);
+
+  useEffect(() => {
     return () => {
       stopLivePlayback();
       exportAbortRef.current?.abort();
@@ -373,12 +380,52 @@ export function ReadAloudVideoPlayer({
   const handleJumpTo = (idx: number) => {
     const clamped = Math.max(0, Math.min(items.length - 1, idx));
     stopLivePlayback();
+    if (showPrebuiltVideo) {
+      setShowPrebuiltVideo(false);
+    }
     onIndexChange(clamped);
     if (!isPlaying) {
       setPhase('word1');
       setPhaseProgress(0);
     }
   };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (showPrebuiltVideo || showExportModal || showWorksheet) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (isPlaying) {
+          stopLivePlayback();
+          setIsPlaying(false);
+        } else {
+          setIsPlaying(true);
+        }
+      } else if (e.key === 'ArrowRight') {
+        if (safeIndex < items.length - 1) handleJumpTo(safeIndex + 1);
+      } else if (e.key === 'ArrowLeft') {
+        if (safeIndex > 0) handleJumpTo(safeIndex - 1);
+      } else if (e.key === 'r' || e.key === 'R') {
+        stopLivePlayback();
+        setIsPlaying(false);
+        const controller = new AbortController();
+        playAbortRef.current = controller;
+        void runSlideSequence(safeIndex, controller.signal, false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
 
   // Build clean export slice options (all, chunks of 10, current word)
   const exportRangeOptions = useMemo(() => {
@@ -476,8 +523,9 @@ export function ReadAloudVideoPlayer({
 
   return (
     <div className="space-y-4">
-      {prebuiltVideoUrl && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#EEF7FF] border border-[#1769AA]/20 px-4 py-2.5">
+      {/* Unified Header Action Bar (single source of truth for View / Print / Download) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#EEF7FF] border border-[#1769AA]/20 px-3.5 sm:px-4 py-2.5">
+        {prebuiltVideoUrl ? (
           <div className="inline-flex items-center gap-1 rounded-full bg-white p-1 border border-[#1A3A5C]/15">
             <button
               type="button"
@@ -486,46 +534,65 @@ export function ReadAloudVideoPlayer({
                 setIsPlaying(false);
                 setShowPrebuiltVideo(true);
               }}
-              className={`px-3 py-1 rounded-full text-xs font-extrabold transition-colors ${
+              className={`px-3 py-1 rounded-full text-xs font-extrabold transition-colors whitespace-nowrap ${
                 showPrebuiltVideo
                   ? 'bg-[#1769AA] text-white'
                   : 'text-[#334E68] hover:bg-slate-100'
               }`}
             >
-              Video MP4 dựng sẵn
+              Video MP4
             </button>
             <button
               type="button"
               onClick={() => setShowPrebuiltVideo(false)}
-              className={`px-3 py-1 rounded-full text-xs font-extrabold transition-colors ${
+              className={`px-3 py-1 rounded-full text-xs font-extrabold transition-colors whitespace-nowrap ${
                 !showPrebuiltVideo
                   ? 'bg-[#1769AA] text-white'
                   : 'text-[#334E68] hover:bg-slate-100'
               }`}
             >
-              Slide tương tác
+              Slide tập đọc
             </button>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowWorksheet(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#DFF6F3] hover:bg-[#c5efe9] text-[#0B7A6F] border border-[#0B7A6F]/30 text-xs font-extrabold transition-colors whitespace-nowrap"
-            >
-              <FileText className="w-3.5 h-3.5" />
-              In phiếu
-            </button>
+        ) : (
+          <span className="text-xs sm:text-sm font-extrabold text-[#1A3A5C] truncate">
+            Bảng tập đọc · {items.length} từ
+          </span>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowWorksheet(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#DFF6F3] hover:bg-[#c5efe9] text-[#0B7A6F] border border-[#0B7A6F]/30 text-xs font-extrabold transition-colors whitespace-nowrap"
+          >
+            <FileText className="w-3.5 h-3.5" />
+            In phiếu
+          </button>
+          {prebuiltVideoUrl ? (
             <a
               href={prebuiltVideoUrl}
               download={downloadSlug}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#1A3A5C] hover:bg-[#102A43] text-white text-xs font-extrabold transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#1A3A5C] hover:bg-[#102A43] text-white text-xs font-extrabold transition-colors whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
-              Tải video MP4 (5.2 MB)
+              Tải MP4
             </a>
-          </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setExportError('');
+                setShowExportModal(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#1A3A5C] hover:bg-[#102A43] text-white text-xs font-extrabold transition-colors whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Tải video
+            </button>
+          )}
         </div>
-      )}
+      </div>
 
       {prebuiltVideoUrl && showPrebuiltVideo ? (
         <div className="rounded-3xl bg-white border-[2.5px] border-[#1A3A5C]/15 shadow-sm overflow-hidden p-3 sm:p-4 space-y-3">
@@ -541,7 +608,7 @@ export function ReadAloudVideoPlayer({
             />
           </div>
           <p className="text-xs text-[#5C7A99] text-center">
-            Video HD 1280×720 đã dựng sẵn trọn bộ {items.length} từ · Giọng đọc Anh–Anh 2 lần + nghỉ lặp lại + câu ví dụ giọng xen kẽ. Bấm <strong>Tải video MP4</strong> để lưu về máy hoặc gửi Zalo.
+            Video HD 1280×720 trọn bộ {items.length} từ · Đọc 2 lần có khoảng nghỉ lặp lại + câu ví dụ giọng xen kẽ. Bấm <strong>Tải MP4</strong> để lưu về máy hoặc chuyển sang <strong>Slide tập đọc</strong> để luyện từng từ.
           </p>
         </div>
       ) : (
@@ -684,27 +751,9 @@ export function ReadAloudVideoPlayer({
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setShowWorksheet(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-[#DFF6F3] hover:bg-[#c5efe9] text-[#0B7A6F] border border-[#0B7A6F]/30 text-xs font-extrabold transition-colors whitespace-nowrap"
-            >
-              <FileText className="w-3.5 h-3.5" />
-              In phiếu
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setExportError('');
-                setShowExportModal(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#1A3A5C] hover:bg-[#102A43] text-white text-xs font-extrabold transition-colors whitespace-nowrap"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Tải video
-            </button>
-          </div>
+          <span className="hidden sm:inline text-[11px] font-medium text-[#5C7A99]">
+            Phím tắt: Space phát/dừng · ←/→ đổi từ · R nghe lại
+          </span>
         </div>
 
         {/* Clean Settings Strip */}
@@ -792,7 +841,11 @@ export function ReadAloudVideoPlayer({
           <span className="text-xs font-extrabold text-[#1A3A5C] uppercase tracking-wider">
             Danh sách từ trong video ({items.length})
           </span>
-          <span className="text-[11px] text-[#5C7A99]">Chạm vào từng dòng để nhảy tới slide</span>
+          <span className="text-[11px] text-[#5C7A99]">
+            {prebuiltVideoUrl && showPrebuiltVideo
+              ? 'Chạm vào từ để mở slide tương ứng'
+              : 'Chạm vào từng dòng để nhảy tới slide'}
+          </span>
         </div>
         <div className="max-h-64 overflow-y-auto divide-y divide-slate-100">
           {items.map((item, idx) => {
@@ -884,7 +937,7 @@ export function ReadAloudVideoPlayer({
                       className="inline-flex items-center justify-center gap-1.5 w-full px-4 py-2 rounded-full bg-[#1769AA] hover:bg-[#12558B] text-white text-xs font-extrabold transition-colors"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      Tải ngay video MP4 (5.2 MB)
+                      Tải ngay video MP4
                     </a>
                   </div>
                 )}

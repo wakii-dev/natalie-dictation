@@ -357,7 +357,19 @@ export function Header({
   onGoHome,
   onOpenEpisodes,
 }: HeaderProps) {
-  const baseNavItems = deckType === 'dictation' ? DICTATION_NAV_ITEMS : VOCAB_NAV_ITEMS;
+  const baseNavItems: NavItemConfig[] =
+    deckType === 'dictation'
+      ? DICTATION_NAV_ITEMS
+      : deckType === 'readaloud'
+      ? (() => {
+          const videoTab = VOCAB_NAV_ITEMS.find((it) => it.id === 'video');
+          if (!videoTab) return VOCAB_NAV_ITEMS;
+          return [
+            { ...videoTab, label: 'Video tập đọc' },
+            ...VOCAB_NAV_ITEMS.filter((it) => it.id !== 'video'),
+          ];
+        })()
+      : VOCAB_NAV_ITEMS;
   const withVideoItems = hasVideo
     ? (() => {
         const videoItem: NavItemConfig = {
@@ -400,7 +412,8 @@ export function Header({
         ];
       })()
     : withVideoItems;
-  const homeMode: PracticeMode = deckType === 'dictation' ? 'dictation' : 'typing';
+  const homeMode: PracticeMode =
+    deckType === 'dictation' ? 'dictation' : deckType === 'readaloud' ? 'video' : 'typing';
 
   return (
     <header className="bg-white border-b border-slate-200">

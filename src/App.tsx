@@ -1432,7 +1432,7 @@ const EMPTY_MODE_SESSION: ModeSessionState = {
       <Header
         mode={mode}
         deckType={activeDeck.deckType}
-        hasVideo={Boolean(activeDeck.videoUrl)}
+        hasVideo={Boolean(activeDeck.videoUrl) && !isReadAloudDeck}
         hasGrammar={SITCOM_ENABLED && Boolean(activeGrammarLesson)}
         onModeChange={handleModeChange}
         onRestart={() => resetSession(null)}

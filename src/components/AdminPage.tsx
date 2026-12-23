@@ -1123,6 +1123,7 @@ export function AdminPage({
           en: it.en.trim(),
           vi: it.vi.trim(),
           ...(it.spokenText?.trim() ? { spokenText: it.spokenText.trim() } : {}),
+          ...(it.acceptedEn?.length ? { acceptedEn: it.acceptedEn } : {}),
           ...(it.pos?.trim() ? { pos: it.pos.trim() } : {}),
           ...(it.ipa?.trim() ? { ipa: it.ipa.trim() } : {}),
           ...(it.example?.trim() ? { example: it.example.trim() } : {}),
@@ -2911,6 +2912,19 @@ export function AdminPage({
                           }}
                           placeholder="Nghĩa câu ví dụ..."
                           className="w-full px-2 py-1 border border-[#1A3A5C]/20 rounded-lg text-xs text-[#5C7A99]"
+                        />
+
+                        <input
+                          type="text"
+                          value={item.spokenText || ''}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setReadAloudItems((prev) =>
+                              prev.map((it, i) => (i === idx ? { ...it, spokenText: val || undefined } : it))
+                            );
+                          }}
+                          placeholder="Cách đọc thành tiếng (tuỳ chọn, VD: a piece of)"
+                          className="w-full px-2 py-1 border border-dashed border-[#0B7A6F]/35 rounded-lg text-[11px] font-mono text-[#0B7A6F] bg-[#F2FBF9]"
                         />
                       </div>
                     ))}
