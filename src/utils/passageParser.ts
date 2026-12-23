@@ -614,7 +614,16 @@ export function formatSecLabel(sec?: number): string {
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
-function encodeWav16BitMono(samples: Float32Array, sampleRate: number): Blob {
+export function formatSecPrecise(sec?: number): string {
+  if (typeof sec !== 'number' || !Number.isFinite(sec) || sec < 0) return '0:00.0';
+  const mins = Math.floor(sec / 60);
+  const rem = sec - mins * 60;
+  const whole = Math.floor(rem);
+  const tenths = Math.floor((rem - whole) * 10);
+  return `${mins}:${whole.toString().padStart(2, '0')}.${tenths}`;
+}
+
+export function encodeWav16BitMono(samples: Float32Array, sampleRate: number): Blob {
   const dataBytes = samples.length * 2;
   const buffer = new ArrayBuffer(44 + dataBytes);
   const view = new DataView(buffer);
@@ -646,6 +655,55 @@ function encodeWav16BitMono(samples: Float32Array, sampleRate: number): Blob {
     offset += 2;
   }
   return new Blob([buffer], { type: 'audio/wav' });
+}
+
+/**
+ * Slices a Blob/File audio source to [trimStartSec, trimEndSec] purely in the browser
+ * and returns a compact mono 16-bit WAV File guaranteed to stay lightweight for upload.
+ */
+export async function sliceAudioBlobToWavFile(
+  source: Blob,
+  trimStartSec: number,
+  trimEndSec: number,
+  originalName = 'audio'
+): Promise<{ file: File; durationSec: number }> {
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx || typeof OfflineAudioContext === 'undefined') {
+    throw new Error('Trình duyệt không hỗ trợ cắt audio trực tiếp.');
+  }
+
+  const ctx = new AudioCtx();
+  let decoded: AudioBuffer;
+  try {
+    const arrayBuffer = await source.arrayBuffer();
+    decoded = await ctx.decodeAudioData(arrayBuffer);
+  } finally {
+    void ctx.close().catch(() => {});
+  }
+
+  const safeStart = Math.max(0, Math.min(trimStartSec, Math.max(0, decoded.duration - 0.3)));
+  const safeEnd = Math.max(safeStart + 0.3, Math.min(trimEndSec, decoded.duration));
+  const sliceDuration = safeEnd - safeStart;
+
+  // Choose clean speech sample rate that stays comfortably under 10 MB for up to 5 min
+  const targetRate = sliceDuration > 180 ? 12000 : sliceDuration > 90 ? 16000 : 22050;
+  const frameCount = Math.max(1, Math.ceil(sliceDuration * targetRate));
+  const offline = new OfflineAudioContext(1, frameCount, targetRate);
+  const bufferSrc = offline.createBufferSource();
+  bufferSrc.buffer = decoded;
+  bufferSrc.connect(offline.destination);
+  bufferSrc.start(0, safeStart, sliceDuration);
+  const rendered = await offline.startRendering();
+
+  const wavBlob = encodeWav16BitMono(rendered.getChannelData(0), targetRate);
+  const baseName = originalName.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_') || 'audio';
+  const file = new File([wavBlob], `${baseName}_trimmed.wav`, { type: 'audio/wav' });
+  return {
+    file,
+    durationSec: Math.round(rendered.duration * 100) / 100,
+  };
 }
 
 export async function prepareCompactAudioForAI(
