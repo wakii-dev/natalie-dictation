@@ -9,6 +9,7 @@ import {
   CloudUpload,
   Copy,
   ExternalLink,
+  FileText,
   Headphones,
   Loader2,
   Lock,
@@ -31,6 +32,8 @@ import { type AccentCode, type DeckType, VocabDeck, VocabItem } from '../data/fl
 import { playItemSegment, stopDictationAudio } from '../utils/audioPlayer';
 import { buildDeckUrl, isAiStudioDevHost, toShareUrl } from '../utils/deckCodec';
 import { AdminPresetModal } from './AdminPresetModal';
+import { WorksheetExportModal } from './WorksheetExportModal';
+import { VocabWorksheetModal } from './VocabWorksheetModal';
 import {
   estimateProportionalTimestamps,
   formatSecLabel,
@@ -246,6 +249,8 @@ export function AdminPage({
   const [deckPublishStates, setDeckPublishStates] = useState<Record<string, 'publishing' | 'published' | 'error'>>({});
   const [presetTargetDeck, setPresetTargetDeck] = useState<VocabDeck | null>(null);
   const [presetBaseUrl, setPresetBaseUrl] = useState('');
+  const [worksheetTargetDeck, setWorksheetTargetDeck] = useState<VocabDeck | null>(null);
+  const [vocabWorksheetTargetDeck, setVocabWorksheetTargetDeck] = useState<VocabDeck | null>(null);
   const [grade, setGrade] = useState('');
   const [gradeFilter, setGradeFilter] = useState('');
   const [page, setPage] = useState(1);
@@ -1786,6 +1791,27 @@ export function AdminPage({
                           <SlidersHorizontal className="w-3.5 h-3.5" />
                           Setup
                         </button>
+                        {deck.deckType === 'dictation' ? (
+                          <button
+                            type="button"
+                            onClick={() => setWorksheetTargetDeck(deck)}
+                            title="Mở cửa sổ chọn từ đục lỗ & xuất phiếu bài tập điền từ"
+                            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-extrabold text-[#0B7A6F] bg-[#DFF6F3] border-[2px] border-[#1A3A5C] rounded-full hover:bg-[#c5efe9] transition-colors whitespace-nowrap"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            Phiếu
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setVocabWorksheetTargetDeck(deck)}
+                            title="Xuất phiếu bài tập từ vựng (Phần A: Chính tả, Phần B: Vận dụng)"
+                            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-extrabold text-[#0B7A6F] bg-[#DFF6F3] border-[2px] border-[#1A3A5C] rounded-full hover:bg-[#c5efe9] transition-colors whitespace-nowrap"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            Phiếu
+                          </button>
+                        )}
                         {isAiStudioDevHost() ? (
                           <a
                             href={sharePath || toShareUrl(`/deck/${deck.id}`)}
@@ -3487,6 +3513,24 @@ export function AdminPage({
             setPresetTargetDeck(null);
           }
         }}
+      />
+      <WorksheetExportModal
+        open={Boolean(worksheetTargetDeck)}
+        onClose={() => setWorksheetTargetDeck(null)}
+        deckId={worksheetTargetDeck?.id}
+        deckTitle={worksheetTargetDeck?.title || ''}
+        items={worksheetTargetDeck?.items || []}
+        starredIds={[]}
+      />
+      <VocabWorksheetModal
+        open={Boolean(vocabWorksheetTargetDeck)}
+        onClose={() => setVocabWorksheetTargetDeck(null)}
+        deckId={vocabWorksheetTargetDeck?.id}
+        deckTitle={vocabWorksheetTargetDeck?.title || ''}
+        deckGrade={vocabWorksheetTargetDeck?.grade}
+        deckCefrLevel={vocabWorksheetTargetDeck?.cefrLevel}
+        items={vocabWorksheetTargetDeck?.items || []}
+        starredIds={[]}
       />
     </div>
   );

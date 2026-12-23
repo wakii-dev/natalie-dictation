@@ -38,6 +38,7 @@ import {
   X,
 } from 'lucide-react';
 import type { AccentCode, DeckType, VocabItem } from '../data/flyersDecks';
+import type { CefrLevel } from '../data/cefrLevels';
 import { SITCOM_ENABLED } from '../data/sitcomEpisodes';
 import { toShareUrl } from '../utils/deckCodec';
 import {
@@ -56,6 +57,7 @@ import {
 import { type PlayerPreset, parsePlayerPreset } from '../utils/playerPreset';
 import { AdminPresetModal } from './AdminPresetModal';
 import { WorksheetExportModal } from './WorksheetExportModal';
+import { VocabWorksheetModal } from './VocabWorksheetModal';
 import { playCelebrationFanfareFx } from '../utils/soundFx';
 import { speakEnglishPromise, stopSpeaking, formatPos } from '../utils/speech';
 import {
@@ -117,6 +119,8 @@ interface VocabVideoPlayerProps {
   items: VocabItem[];
   deckTitle: string;
   deckType?: DeckType;
+  deckGrade?: string;
+  deckCefrLevel?: CefrLevel;
   accent?: AccentCode;
   audioUrl?: string | null;
   sceneId?: SceneId | null;
@@ -162,6 +166,8 @@ export function VocabVideoPlayer({
   items,
   deckTitle,
   deckType = 'vocab',
+  deckGrade,
+  deckCefrLevel,
   accent = 'en-GB',
   audioUrl,
   sceneId = null,
@@ -2502,7 +2508,7 @@ export function VocabVideoPlayer({
                 <span>{isCurrentStarred ? 'Đã lưu' : 'Lưu câu'}</span>
               </button>
 
-              {isDictation && (
+              {isDictation ? (
                 <>
                   <button
                     type="button"
@@ -2530,6 +2536,16 @@ export function VocabVideoPlayer({
                     </button>
                   )}
                 </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowWorksheetModal(true)}
+                  title="Xuất phiếu bài tập từ vựng (Phần A: Chính tả, Phần B: Vận dụng)"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-emerald-200 border border-emerald-500/35 hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <FileText className="w-3.5 h-3.5 shrink-0" />
+                  <span>In phiếu</span>
+                </button>
               )}
             </div>
           </div>
@@ -2786,14 +2802,28 @@ export function VocabVideoPlayer({
         {SITCOM_ENABLED && (
           <CastShowcasePanel open={showCast} onClose={() => setShowCast(false)} />
         )}
-        <WorksheetExportModal
-          open={showWorksheetModal}
-          onClose={() => setShowWorksheetModal(false)}
-          deckTitle={deckTitle}
-          items={items}
-          starredIds={starredIds}
-          initialDifficulty={clozeDifficulty}
-        />
+        {isDictation ? (
+          <WorksheetExportModal
+            open={showWorksheetModal}
+            onClose={() => setShowWorksheetModal(false)}
+            deckId={deckId}
+            deckTitle={deckTitle}
+            items={items}
+            starredIds={starredIds}
+            initialDifficulty={clozeDifficulty}
+          />
+        ) : (
+          <VocabWorksheetModal
+            open={showWorksheetModal}
+            onClose={() => setShowWorksheetModal(false)}
+            deckId={deckId}
+            deckTitle={deckTitle}
+            deckGrade={deckGrade}
+            deckCefrLevel={deckCefrLevel}
+            items={items}
+            starredIds={starredIds}
+          />
+        )}
         <AdminPresetModal
           open={showPresetModal}
           onClose={() => setShowPresetModal(false)}
