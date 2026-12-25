@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { ArrowLeft, ArrowRight, Shuffle, TriangleAlert, UserRound, Volume2, VolumeX } from 'lucide-react';
-import bgCampus from './assets/images/cartoon_bg_campus_1797765631332.jpg';
+import bgCampus from './assets/images/cartoon_bg_school_gate_1797770598150.jpg';
 import { getCefrMeta, inferDeckCefrLevel } from './data/cefrLevels';
 import { DEFAULT_DECKS, VocabDeck, VocabItem } from './data/flyersDecks';
 import { Header, PracticeMode } from './components/Header';

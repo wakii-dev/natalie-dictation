@@ -37,7 +37,35 @@
 
 @page {
   size: A4;
-  margin: 14mm;
+  margin: 0;
+
+  @top-left {
+    content: none;
+  }
+  @top-center {
+    content: none;
+  }
+  @top-right {
+    content: none;
+  }
+  @bottom-left {
+    content: none;
+  }
+  @bottom-center {
+    content: none;
+  }
+  @bottom-right {
+    content: none;
+  }
+}
+
+.worksheet-print-frame {
+  display: block;
+}
+
+.worksheet-print-spacer-head,
+.worksheet-print-spacer-foot {
+  display: none;
 }
 
 @media print {
@@ -61,6 +89,49 @@
     margin: 0 !important;
     padding: 0 !important;
     background: #ffffff !important;
+  }
+
+  .worksheet-print-frame {
+    display: table !important;
+    width: 100% !important;
+    border-collapse: collapse !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .worksheet-print-spacer-head {
+    display: table-header-group !important;
+  }
+
+  .worksheet-print-spacer-foot {
+    display: table-footer-group !important;
+  }
+
+  .worksheet-print-spacer-row {
+    display: table-row !important;
+  }
+
+  .worksheet-print-spacer-cell {
+    display: table-cell !important;
+    height: 14mm !important;
+    padding: 0 !important;
+    border: none !important;
+  }
+
+  .worksheet-print-body-group {
+    display: table-row-group !important;
+  }
+
+  .worksheet-print-body-row {
+    display: table-row !important;
+  }
+
+  .worksheet-print-body-cell {
+    display: table-cell !important;
+    padding: 0 14mm !important;
+    border: none !important;
+    vertical-align: top !important;
   }
 
   .worksheet-print-item {

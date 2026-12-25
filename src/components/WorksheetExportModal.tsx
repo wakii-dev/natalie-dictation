@@ -442,7 +442,17 @@ export function WorksheetExportModal({
   };
 
   const worksheetSheetContent = (
-    <div className="mx-auto max-w-3xl bg-white border border-slate-200 rounded-xl shadow-xs p-6 sm:p-8 text-slate-900 space-y-5 print:max-w-none print:border-none print:rounded-none print:shadow-none print:p-0">
+    <div className="mx-auto max-w-3xl bg-white border border-slate-200 rounded-xl shadow-xs p-6 sm:p-8 text-slate-900 space-y-5 print:max-w-none print:border-none print:rounded-none print:shadow-none print:p-0 print:space-y-0">
+      <div className="worksheet-print-frame">
+        <div className="worksheet-print-spacer-head" aria-hidden="true">
+          <div className="worksheet-print-spacer-row">
+            <div className="worksheet-print-spacer-cell" />
+          </div>
+        </div>
+        <div className="worksheet-print-body-group">
+          <div className="worksheet-print-body-row">
+            <div className="worksheet-print-body-cell">
+              <div className="space-y-5">
       <div className="border-b-2 border-slate-800 pb-3 space-y-2">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -517,9 +527,28 @@ export function WorksheetExportModal({
           </li>
         ))}
       </ol>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="worksheet-print-spacer-foot" aria-hidden="true">
+          <div className="worksheet-print-spacer-row">
+            <div className="worksheet-print-spacer-cell" />
+          </div>
+        </div>
+      </div>
 
       {includeAnswerKey && (
-        <div className="worksheet-page-break border-t-2 border-dashed border-slate-300 pt-5 print:border-t-0 print:pt-0 space-y-3">
+        <div className="worksheet-page-break worksheet-print-frame border-t-2 border-dashed border-slate-300 pt-5 print:border-t-0 print:pt-0">
+          <div className="worksheet-print-spacer-head" aria-hidden="true">
+            <div className="worksheet-print-spacer-row">
+              <div className="worksheet-print-spacer-cell" />
+            </div>
+          </div>
+          <div className="worksheet-print-body-group">
+            <div className="worksheet-print-body-row">
+              <div className="worksheet-print-body-cell">
+                <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h4 className="text-sm font-bold uppercase tracking-wider text-slate-800">
               Đáp án (Answer Key) — {deckTitle}
@@ -540,6 +569,15 @@ export function WorksheetExportModal({
               </li>
             ))}
           </ol>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="worksheet-print-spacer-foot" aria-hidden="true">
+            <div className="worksheet-print-spacer-row">
+              <div className="worksheet-print-spacer-cell" />
+            </div>
+          </div>
         </div>
       )}
     </div>

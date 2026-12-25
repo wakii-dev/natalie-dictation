@@ -843,7 +843,16 @@ export function VocabWorksheetModal({
         <>
           {/* PAGE 1: SECTION A — VOCABULARY SPELLING */}
           {includeSectionA && (
-            <div className={pageCardClass}>
+            <div className={`${pageCardClass} worksheet-print-frame print:space-y-0`}>
+              <div className="worksheet-print-spacer-head" aria-hidden="true">
+                <div className="worksheet-print-spacer-row">
+                  <div className="worksheet-print-spacer-cell" />
+                </div>
+              </div>
+              <div className="worksheet-print-body-group">
+                <div className="worksheet-print-body-row">
+                  <div className="worksheet-print-body-cell">
+                    <div className="space-y-5 print:space-y-4">
               <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 print:hidden">
                 <span>Trang {pageANum} / {pageCount} · Phần A</span>
                 <span>Khi in sẽ nằm riêng 1 trang</span>
@@ -885,17 +894,17 @@ export function VocabWorksheetModal({
                   </span>
                 </div>
 
-                <div className="overflow-hidden rounded-lg border border-slate-300">
+                <div className="overflow-hidden rounded-lg border border-slate-300 print:overflow-visible print:rounded-none print:border-0">
                   <table className="w-full text-left border-collapse text-xs sm:text-sm">
                     <thead>
                       <tr className="bg-slate-100 text-slate-700 text-[11px] uppercase tracking-wider print:bg-slate-50">
-                        <th className="py-1.5 px-2.5 border-b border-slate-300 w-9 text-center">
+                        <th className="py-1.5 px-2.5 border-b border-slate-300 print:border w-9 text-center">
                           #
                         </th>
-                        <th className="py-1.5 px-2.5 border-b border-r border-slate-300 w-[44%]">
+                        <th className="py-1.5 px-2.5 border-b border-r border-slate-300 print:border w-[44%]">
                           Nghĩa tiếng Việt
                         </th>
-                        <th className="py-1.5 px-2.5 border-b border-slate-300">
+                        <th className="py-1.5 px-2.5 border-b border-slate-300 print:border">
                           Viết từ tiếng Anh
                         </th>
                       </tr>
@@ -906,12 +915,12 @@ export function VocabWorksheetModal({
                         return (
                           <tr
                             key={`spell-${item.id}`}
-                            className="worksheet-print-item border-b border-slate-200 last:border-b-0"
+                            className="worksheet-print-item border-b border-slate-200 last:border-b-0 print:border-slate-300"
                           >
-                            <td className="py-2 px-2 text-center font-mono font-bold text-slate-600 text-xs">
+                            <td className="py-2 px-2 text-center font-mono font-bold text-slate-600 text-xs print:border print:border-slate-300">
                               {idx + 1}
                             </td>
-                            <td className="py-2 px-2.5 border-r border-slate-200 align-middle">
+                            <td className="py-2 px-2.5 border-r border-slate-200 align-middle print:border print:border-slate-300">
                               <span className="font-semibold text-slate-900">{item.vi}</span>
                               {includePos && item.pos && (
                                 <span className="ml-1.5 text-[11px] italic text-slate-500">
@@ -924,7 +933,7 @@ export function VocabWorksheetModal({
                                 </span>
                               )}
                             </td>
-                            <td className="py-2 px-2.5 align-middle">
+                            <td className="py-2 px-2.5 align-middle print:border print:border-slate-300">
                               {activeTier === 'advanced' ? (
                                 <div className="border-b border-slate-500 h-5 w-full max-w-[230px]" />
                               ) : (
@@ -945,14 +954,32 @@ export function VocabWorksheetModal({
                   </table>
                 </div>
               </section>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className="worksheet-print-spacer-foot" aria-hidden="true">
+                <div className="worksheet-print-spacer-row">
+                  <div className="worksheet-print-spacer-cell" />
+                </div>
+              </div>
             </div>
           )}
 
           {/* PAGE 2: SECTION B — VOCABULARY & GRAMMAR APPLICATION (separate printed page) */}
           {hasAnySectionB && (
             <div
-              className={`${pageCardClass} ${includeSectionA ? 'worksheet-page-break' : ''}`}
+              className={`${pageCardClass} worksheet-print-frame print:space-y-0 ${includeSectionA ? 'worksheet-page-break' : ''}`}
             >
+              <div className="worksheet-print-spacer-head" aria-hidden="true">
+                <div className="worksheet-print-spacer-row">
+                  <div className="worksheet-print-spacer-cell" />
+                </div>
+              </div>
+              <div className="worksheet-print-body-group">
+                <div className="worksheet-print-body-row">
+                  <div className="worksheet-print-body-cell">
+                    <div className="space-y-5 print:space-y-4">
               <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 print:hidden">
                 <span>Trang {pageBNum} / {pageCount} · Phần B</span>
                 <span>Tự động ngắt sang trang mới khi in</span>
@@ -1216,12 +1243,30 @@ export function VocabWorksheetModal({
                   </div>
                 )}
               </section>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className="worksheet-print-spacer-foot" aria-hidden="true">
+                <div className="worksheet-print-spacer-row">
+                  <div className="worksheet-print-spacer-cell" />
+                </div>
+              </div>
             </div>
           )}
 
           {/* PAGE 3: ANSWER KEY (separate printed page) */}
           {includeAnswerKey && (
-            <div className={`${pageCardClass} worksheet-page-break`}>
+            <div className={`${pageCardClass} worksheet-print-frame print:space-y-0 worksheet-page-break`}>
+              <div className="worksheet-print-spacer-head" aria-hidden="true">
+                <div className="worksheet-print-spacer-row">
+                  <div className="worksheet-print-spacer-cell" />
+                </div>
+              </div>
+              <div className="worksheet-print-body-group">
+                <div className="worksheet-print-body-row">
+                  <div className="worksheet-print-body-cell">
+                    <div className="space-y-5 print:space-y-4">
               <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 print:hidden">
                 <span>Trang {pageKeyNum} / {pageCount} · Đáp án</span>
                 <span>Tách riêng trang cuối để giáo viên giữ lại</span>
@@ -1321,6 +1366,15 @@ export function VocabWorksheetModal({
                   )}
                 </div>
               )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className="worksheet-print-spacer-foot" aria-hidden="true">
+                <div className="worksheet-print-spacer-row">
+                  <div className="worksheet-print-spacer-cell" />
+                </div>
+              </div>
             </div>
           )}
         </>

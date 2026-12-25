@@ -27,7 +27,7 @@ import type { Swiper as SwiperInstance } from 'swiper';
 import 'swiper/css';
 import 'swiper/css/free-mode';
 import 'swiper/css/pagination';
-import bgCampus from '../assets/images/cartoon_bg_campus_1797765631332.jpg';
+import bgCampus from '../assets/images/cartoon_bg_school_gate_1797770598150.jpg';
 import { FIXED_CAST_ACTORS, type ActorId } from '../data/castActors';
 import { DEFAULT_DECKS, type VocabItem } from '../data/flyersDecks';
 import { SITCOM_ENABLED, isSitcomDeckId } from '../data/sitcomEpisodes';

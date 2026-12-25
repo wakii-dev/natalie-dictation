@@ -1,21 +1,21 @@
-import bgCampus from '../assets/images/cartoon_bg_campus_1797765631332.jpg';
+import bgCampus from '../assets/images/cartoon_bg_school_gate_1797770598150.jpg';
 import bgSchoolGate from '../assets/images/cartoon_bg_school_gate_1797770598150.jpg';
-import bgAuditorium from '../assets/images/cartoon_bg_auditorium_1797770600113.jpg';
+import bgAuditorium from '../assets/images/cartoon_bg_school_1797439476856.jpg';
 import bgStaffroom from '../assets/images/cartoon_bg_staffroom_1797770600344.jpg';
-import bgCanteen from '../assets/images/cartoon_bg_canteen_1797770599249.jpg';
+import bgCanteen from '../assets/images/cartoon_bg_hobbies_1797439477738.jpg';
 import bgScienceLab from '../assets/images/cartoon_bg_science_lab_1797770601008.jpg';
 import bgRooftop from '../assets/images/cartoon_bg_rooftop_1797770601951.jpg';
 import bgHobbies from '../assets/images/cartoon_bg_hobbies_1797439477738.jpg';
 import bgOutdoors from '../assets/images/cartoon_bg_outdoors_1797439476944.jpg';
 import bgSchool from '../assets/images/cartoon_bg_school_1797439476856.jpg';
-import bgCafe from '../assets/images/cartoon_bg_cafe_1797759710734.jpg';
-import bgLibrary from '../assets/images/cartoon_bg_library_1797759712174.jpg';
-import bgHome from '../assets/images/cartoon_bg_home_1797759713348.jpg';
+import bgCafe from '../assets/images/cartoon_bg_hobbies_1797439477738.jpg';
+import bgLibrary from '../assets/images/cartoon_bg_staffroom_1797770600344.jpg';
+import bgHome from '../assets/images/cartoon_bg_hobbies_1797439477738.jpg';
 import bgSports from '../assets/images/cartoon_bg_sports_1797759710846.jpg';
-import bgClassroom from '../assets/images/cartoon_bg_classroom_1797759805924.jpg';
-import bgBeach from '../assets/images/cartoon_bg_beach_1797759807916.jpg';
+import bgClassroom from '../assets/images/cartoon_bg_staffroom_1797770600344.jpg';
+import bgBeach from '../assets/images/cartoon_bg_outdoors_1797439476944.jpg';
 import bgMarket from '../assets/images/cartoon_bg_market_1797759808901.jpg';
-import bgBedroom from '../assets/images/cartoon_bg_bedroom_1797759809021.jpg';
+import bgBedroom from '../assets/images/cartoon_bg_hobbies_1797439477738.jpg';
 import {
   type CharacterLook,
   GESTURE_OPTIONS,

@@ -15,7 +15,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import bgCampus from '../assets/images/cartoon_bg_campus_1797765631332.jpg';
+import bgCampus from '../assets/images/cartoon_bg_school_gate_1797770598150.jpg';
 import { FIXED_CAST_ACTORS } from '../data/castActors';
 import { DEFAULT_DECKS } from '../data/flyersDecks';
 import { SCENE_CATALOG } from '../data/sceneDirector';
